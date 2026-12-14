@@ -1,0 +1,286 @@
+import { readFileSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
+import { parse } from 'yaml'
+import { END, GATE, SKIP, flowProblem } from './flow.ts'
+import { complete, each, inLanguage, readLocalized } from './i18n.ts'
+import type { Localized } from './i18n.ts'
+import { logProblem } from './log.ts'
+import type { LogLine } from './log.ts'
+import { ROOT } from './paths.ts'
+import { sectionsProblem } from './report.ts'
+import type { Section } from './report.ts'
+import { DEFAULT_BRANCH_RULE, DEFAULT_TEMPLATE, DEFAULT_TITLE_RULE, templateProblem } from './template.ts'
+
+/**
+ * The factory's definition: the repositories it works on and the stages a
+ * task goes through. Reading one and checking one; where the definition in
+ * use is kept is the server's matter (`control/definition.ts`).
+ */
+
+export interface Repository {
+  github: string
+  /** The branch a task starts from and its pull request targets; the repository's default branch when left out. */
+  base?: string
+  /** The repository's pull request template (`template.ts`): a pull request's body is the template filled in and nothing else. `DEFAULT_TEMPLATE` when left out. */
+  pr_template?: string
+  /**
+   * The stages this repository's tasks go through, where they differ from the factory's: a stage of the factory
+   * by its ID, or a stage of the repository's own. The factory's stages when left out.
+   */
+  stages?: (string | Stage)[]
+  /** How a pull request's title is written here, in words: the convention as the repository states it for people. `DEFAULT_TITLE_RULE` when left out. */
+  pr_title?: string
+  /** How a branch is named here, in words; the last stage names the pull request's branch to it. `DEFAULT_BRANCH_RULE` when left out: the repository's own guides decide, and without any the branch is `actor/<task>`. */
+  pr_branch?: string
+  /** The line actor signs its pull requests' descriptions with; `PR_LABEL` when left out, none when `false`. */
+  pr_label?: string | false
+}
+
+/** The template a repository's pull requests are written into: its own, or actor's. */
+export const templateOf = (repo: Repository | undefined): string => repo?.pr_template || DEFAULT_TEMPLATE
+
+/** The rule a repository's pull request titles are written to: its own, or actor's. */
+export const titleRuleOf = (repo: Repository | undefined): string => repo?.pr_title || DEFAULT_TITLE_RULE
+
+/** The rule a repository's branches are named to: its own, or what the repository's guides say. */
+export const branchRuleOf = (repo: Repository | undefined): string => repo?.pr_branch || DEFAULT_BRANCH_RULE
+
+/** The line a pull request's description ends with where the definition names none: a badge, drawn by shields.io. */
+export const PR_LABEL = '![Powered by actor](https://img.shields.io/badge/powered%20by-actor-2B1CF0)'
+
+/** The line a repository's pull requests are signed with, if any. */
+export const labelOf = (repo: Repository): string | undefined => (repo.pr_label === false ? undefined : repo.pr_label || PR_LABEL)
+
+/** `owner/repo` from what an operator pastes: a GitHub URL of any form, or `owner/repo` itself. */
+export function parseGithub(input: string): string | undefined {
+  const match = input
+    .trim()
+    .replace(/^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])/, '')
+    .match(/^([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/.*)?$/)
+  return match ? `${match[1]}/${match[2]}` : undefined
+}
+
+export interface Stage {
+  id: string
+  /** Its name on the pages: one text, or one per language. Claude Code is told the English. */
+  title: Localized
+  /** What Claude Code is told in this stage; `{{task}}` and `{{feedback}}` are filled in. */
+  prompt: string
+  /** The form the stage's final answer has to fit; without one the stage ends in free text. */
+  report?: Section[]
+  /** The kinds of lines the stage's running record is made of; without them Claude Code comments as it likes. */
+  log?: LogLine[]
+  /** The model and the effort this stage runs with; the definition's `agent` when left out. A task's own choice comes before both. */
+  model?: string
+  effort?: Effort
+  /** A condition, in words, under which the task goes past this stage (`flow.ts`); the stage before judges it. */
+  skip?: string
+  /** A condition, in words, under which the task waits for the operator after this stage; the stage judges it. */
+  gate?: string
+}
+
+/** How much Claude Code thinks and does per turn; its own default when left out. */
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+
+export type Effort = (typeof EFFORTS)[number]
+
+export interface Factory {
+  repositories: Record<string, Repository>
+  /** `subagents` is the model Claude Code's subagents run on; the stage's own model when left out. */
+  agent: { model?: string; effort?: Effort; subagents?: string }
+  stages: Stage[]
+}
+
+/** A stage as written in a file: its prompt inline, or the path of a file that holds it. */
+type StageEntry = {
+  id: string
+  title: Localized
+  prompt?: string
+  instructions?: string
+  report?: Section[]
+  log?: LogLine[]
+  model?: string
+  effort?: string
+  skip?: string
+  gate?: string
+}
+
+/** A stage as it is written: its instructions inline, or `prompt` naming a file of this installation that holds them. */
+function readStage(stage: Partial<StageEntry> | undefined): Stage {
+  const file = resolve(ROOT, String(stage?.prompt ?? ''))
+  if (stage?.instructions === undefined && !stage?.prompt) throw new Error(`stage ${stage?.id} needs \`instructions\``)
+  if (stage?.instructions === undefined && !file.startsWith(ROOT + sep)) throw new Error(`stage ${stage?.id}: \`prompt\` must name a file under ${ROOT}`)
+  return {
+    id: String(stage?.id ?? ''),
+    title: readLocalized(stage?.title),
+    prompt: stage?.instructions === undefined ? readFileSync(file, 'utf8') : String(stage.instructions),
+    ...(Array.isArray(stage?.report) && stage.report.length
+      ? {
+          report: stage.report.map(section => ({
+            key: String(section?.key ?? ''),
+            title: readLocalized(section?.title),
+            type: String(section?.type ?? 'text') as Section['type'],
+            ...(section?.description ? { description: String(section.description) } : {}),
+            ...(section?.attention === true ? { attention: true } : {}),
+          })),
+        }
+      : {}),
+    ...(Array.isArray(stage?.log) && stage.log.length
+      ? {
+          log: stage.log.map(line => ({
+            key: String(line?.key ?? ''),
+            title: readLocalized(line?.title),
+            ...(line?.description ? { description: String(line.description) } : {}),
+          })),
+        }
+      : {}),
+    ...flowOf(stage),
+  }
+}
+
+/** A stage's model, effort and conditions as they are written. */
+export function flowOf(stage: Partial<StageEntry> | undefined): Pick<Stage, 'model' | 'effort' | 'skip' | 'gate'> {
+  return {
+    ...(stage?.model ? { model: String(stage.model).trim() } : {}),
+    // Checked by `factoryProblem`, which names the levels there are.
+    ...(stage?.effort ? { effort: String(stage.effort) as Effort } : {}),
+    ...(stage?.skip && String(stage.skip).trim() ? { skip: String(stage.skip).trim() } : {}),
+    ...(stage?.gate && String(stage.gate).trim() ? { gate: String(stage.gate).trim() } : {}),
+  }
+}
+
+/**
+ * The repository a definition has under a name; none under a name it does not have. Asked this way wherever the
+ * name comes from outside, because under a name such as `constructor` every object has something.
+ */
+export const repositoryOf = (factory: Pick<Factory, 'repositories'>, name: string): Repository | undefined =>
+  Object.hasOwn(factory.repositories, name) ? factory.repositories[name] : undefined
+
+/** The stages a repository's tasks go through: its own list, with the factory's stages it names by ID, or the factory's. */
+export function stagesOf(factory: Factory, repository: string): Stage[] {
+  const own = factory.repositories[repository]?.stages
+  if (!own?.length) return factory.stages
+  return own.flatMap(entry => (typeof entry === 'string' ? factory.stages.filter(stage => stage.id === entry) : [entry]))
+}
+
+/** The definition as a task of this repository sees it: with the repository's stages as the stages. */
+export const forRepository = (factory: Factory, repository: string): Factory => ({ ...factory, stages: stagesOf(factory, repository) })
+
+/** A definition from its YAML. A stage's `prompt` is a file of this installation, named from its root. */
+export function parseFactory(text: string): Factory {
+  const raw = parse(text) as
+    | {
+        repositories?: Record<string, (Partial<Omit<Repository, 'stages'>> & { stages?: unknown[] }) | null>
+        agent?: { model?: string; effort?: string; subagents?: string }
+        stages?: Partial<StageEntry>[]
+      }
+    | undefined
+  if (!raw?.repositories || typeof raw.repositories !== 'object' || !Array.isArray(raw.stages) || raw.stages.length === 0) {
+    throw new Error('factory.yaml needs `repositories` and at least one entry in `stages`')
+  }
+  return {
+    repositories: Object.fromEntries(
+      Object.entries(raw.repositories).map(([name, repo]) => [
+        name,
+        {
+          github: String(repo?.github ?? ''),
+          ...(repo?.base ? { base: String(repo.base) } : {}),
+          ...(repo?.pr_template ? { pr_template: String(repo.pr_template) } : {}),
+          ...(repo?.pr_title ? { pr_title: String(repo.pr_title).trim() } : {}),
+          ...(repo?.pr_branch ? { pr_branch: String(repo.pr_branch).trim() } : {}),
+          ...(Array.isArray(repo?.stages) && repo.stages.length
+            ? { stages: (repo.stages as unknown[]).map(entry => (typeof entry === 'string' ? entry : readStage(entry as Partial<StageEntry>))) }
+            : {}),
+          ...(repo?.pr_label === false ? { pr_label: false as const } : repo?.pr_label ? { pr_label: String(repo.pr_label).trim() } : {}),
+        },
+      ]),
+    ),
+    agent: {
+      ...(raw.agent?.model ? { model: String(raw.agent.model) } : {}),
+      // Checked by `factoryProblem`, which names the levels there are.
+      ...(raw.agent?.effort ? { effort: String(raw.agent.effort) as Effort } : {}),
+      ...(raw.agent?.subagents ? { subagents: String(raw.agent.subagents) } : {}),
+    },
+    stages: raw.stages.map(readStage),
+  }
+}
+
+/** Names actor uses for its own steps; a stage cannot take one. */
+const RESERVED = ['prepare', 'review', 'publish', 'queued', 'done', END, SKIP, GATE]
+
+/** What is wrong with a line of stages, if anything. */
+function stagesProblem(stages: Stage[]): Localized | undefined {
+  if (stages.length === 0) return { ja: '段階が 1 つは要ります。', en: 'At least one stage is needed.' }
+  const ids = new Set<string>()
+  for (const stage of stages) {
+    if (!/^[a-z][a-z0-9-]*$/.test(stage.id) || RESERVED.includes(stage.id))
+      return { ja: `段階の ID「${stage.id}」は使えません。`, en: `The stage ID "${stage.id}" cannot be used.` }
+    if (ids.has(stage.id)) return { ja: `段階の ID「${stage.id}」が重なっています。`, en: `The stage ID "${stage.id}" is used twice.` }
+    ids.add(stage.id)
+    if (typeof stage.title === 'string' && !stage.title.trim()) return { ja: '名前のない段階があります。', en: 'A stage has no name.' }
+    if (!complete(stage.title))
+      return { ja: `段階「${stage.id}」の title は ja と en の両方を書いてください。`, en: `The title of the stage "${stage.id}" needs both ja and en.` }
+    if (!stage.prompt.trim())
+      return { ja: `「${inLanguage(stage.title, 'ja')}」の指示が空です。`, en: `"${inLanguage(stage.title, 'en')}" has no instructions.` }
+    const problem = (stage.report && sectionsProblem(stage.title, stage.report)) || (stage.log && logProblem(stage.title, stage.log))
+    if (problem) return problem
+    if (stage.model && /\s/.test(stage.model))
+      return {
+        ja: `「${inLanguage(stage.title, 'ja')}」のモデル名に空白は使えません。`,
+        en: `The model name of "${inLanguage(stage.title, 'en')}" cannot have spaces.`,
+      }
+    if (stage.effort && !EFFORTS.includes(stage.effort))
+      return {
+        ja: `「${inLanguage(stage.title, 'ja')}」の effort は ${EFFORTS.join('、')} のどれかです。`,
+        en: `The effort of "${inLanguage(stage.title, 'en')}" is one of ${EFFORTS.join(', ')}.`,
+      }
+  }
+  return flowProblem(stages)
+}
+
+/** Check a definition that came from the page. Returns what is wrong with it, in the operator's language. */
+export function factoryProblem(factory: Factory): Localized | undefined {
+  const names = Object.keys(factory.repositories)
+  if (names.length === 0) return { ja: 'リポジトリが 1 つは要ります。', en: 'At least one repository is needed.' }
+  for (const [name, repo] of Object.entries(factory.repositories)) {
+    if (!name) return { ja: '名前のないリポジトリがあります。', en: 'A repository has no name.' }
+    if (!/^[\w.-]+$/.test(name))
+      return {
+        ja: `リポジトリの名前「${name}」に使えない文字があります（英数字と . _ - のみ）。`,
+        en: `The repository name "${name}" has characters that cannot be used (letters, digits and . _ - only).`,
+      }
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo.github ?? ''))
+      return { ja: `${name}: GitHub は owner/repo の形で入れてください。`, en: `${name}: enter GitHub as owner/repo.` }
+    if (repo.base && !/^[\w./-]+$/.test(repo.base))
+      return { ja: `${name}: ベースブランチの名前に使えない文字があります。`, en: `${name}: the base branch's name has characters that cannot be used.` }
+    if (typeof repo.pr_label === 'string' && (repo.pr_label.length > 200 || repo.pr_label.includes('\n')))
+      return { ja: `${name}: PR のラベルは 1 行で、200 文字までです。`, en: `${name}: a pull request's label is one line of at most 200 characters.` }
+    if (repo.pr_branch && repo.pr_branch.length > 4000)
+      return {
+        ja: `${name}: ブランチ名の決まりが長すぎます（4,000 字まで）。`,
+        en: `${name}: the rule for branch names is too long (4,000 characters at most).`,
+      }
+    if (repo.pr_title && repo.pr_title.length > 4000)
+      return {
+        ja: `${name}: PR のタイトルの決まりが長すぎます（4,000 字まで）。`,
+        en: `${name}: the rule for pull request titles is too long (4,000 characters at most).`,
+      }
+    const problem = repo.pr_template && templateProblem(repo.pr_template)
+    if (problem) return each(language => `${name}: ${inLanguage(problem, language)}`)
+  }
+  if (factory.agent.model && /\s/.test(factory.agent.model)) return { ja: 'モデル名に空白は使えません。', en: 'A model name cannot have spaces.' }
+  if (factory.agent.subagents && /\s/.test(factory.agent.subagents))
+    return { ja: 'サブエージェントのモデル名に空白は使えません。', en: "The subagents' model name cannot have spaces." }
+  if (factory.agent.effort && !EFFORTS.includes(factory.agent.effort))
+    return { ja: `effort は ${EFFORTS.join('、')} のどれかです。`, en: `effort is one of ${EFFORTS.join(', ')}.` }
+  const problem = stagesProblem(factory.stages)
+  if (problem) return problem
+  for (const [name, repo] of Object.entries(factory.repositories)) {
+    if (!repo.stages) continue
+    const missing = repo.stages.find(entry => typeof entry === 'string' && !factory.stages.some(stage => stage.id === entry))
+    if (missing) return { ja: `${name}: 段階「${missing}」は工場の段階にありません。`, en: `${name}: the factory has no stage "${missing}".` }
+    const own = stagesProblem(stagesOf(factory, name))
+    if (own) return each(language => `${name}: ${inLanguage(own, language)}`)
+  }
+  return undefined
+}

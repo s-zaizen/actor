@@ -1,0 +1,561 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { after, before, describe, it } from 'node:test'
+import { Factory, MODEL, shippedFor } from '../support/factory.ts'
+import type { Task } from '../../src/core/task.ts'
+
+/**
+ * What the page asks the server besides running tasks: asking for one, what can be done to one, its record as a
+ * stream, the definition, each repository's variables and recipe, the connections, the skills and tools, and
+ * the figures. The factory here has no node, so a task gets no further than the line.
+ */
+describe("the page's API", () => {
+  let factory: Factory
+
+  const get = (path: string) => factory.api(path)
+  const post = (path: string, body: unknown = {}) => factory.api(path, { method: 'POST', body })
+  const repository = async (name: string) => (await get('/api/config')).body.repositories.find((repo: { name: string }) => repo.name === name)
+  /** A task that waits in the line. */
+  const queued = async (prompt: string) => factory.request('app', prompt)
+
+  const skill = '---\nname: writing\ndescription: Write plainly.\n---\n\nSay it in plain words.\n'
+
+  before(async () => {
+    factory = await Factory.start({
+      repositories: {
+        'acme/app': { 'README.md': '# app\n', '.github/pull_request_template.md': '## What changed\n\n<!-- what -->\n' },
+        'acme/lib': { 'README.md': '# lib\n' },
+        'acme/skills': { 'README.md': '# skills\n', 'writing/SKILL.md': skill, 'writing/scripts/check.sh': 'exit 0\n' },
+      },
+      definition: shippedFor({ app: 'acme/app' }),
+      local: false,
+    })
+  })
+
+  after(() => factory.stop())
+
+  describe('a request for a task', () => {
+    it('needs words, and a repository of the definition', async () => {
+      assert.deepEqual(await post('/api/tasks', { repo: 'app' }).then(answer => [answer.status, answer.body.error]), [400, 'A task needs a request.'])
+      assert.deepEqual(await post('/api/tasks', { repo: 'app', prompt: '  \n ' }).then(answer => answer.status), 400)
+      assert.deepEqual(await post('/api/tasks', { prompt: 'Add a licence.' }).then(answer => [answer.status, answer.body.error]), [
+        400,
+        'Choose a repository from factory.yaml.',
+      ])
+      assert.equal((await post('/api/tasks', { repo: 'lib', prompt: 'Add a licence.' })).status, 400)
+      // A name every object has something under is no repository either.
+      assert.equal((await post('/api/tasks', { repo: 'constructor', prompt: 'Add a licence.' })).status, 400)
+    })
+
+    it('is named by its first line, cut to a hundred characters, and waits in the line', async () => {
+      const long = `${'word '.repeat(30)}end`
+      const task = await queued(`  ${long}\n\nAnd more below.`)
+      assert.equal(task.title, long.slice(0, 100).trim())
+      assert.equal(task.prompt, `${long}\n\nAnd more below.`)
+      assert.deepEqual([task.status, task.node, task.cost_usd], ['queued', null, 0])
+      assert.match(task.id, /^t[a-z0-9]+$/)
+    })
+
+    it('can be told to wait after a stage, but not after the last or one there is not', async () => {
+      assert.equal((await factory.request('app', 'Add a licence.', { hold: 'plan' })).hold, 'plan')
+      const last = await post('/api/tasks', { repo: 'app', prompt: 'Add a licence.', hold: 'verify' })
+      assert.deepEqual([last.status, last.body.error.en], [400, 'The task cannot wait after "verify". Choose a stage before the last.'])
+      assert.equal((await post('/api/tasks', { repo: 'app', prompt: 'Add a licence.', hold: 'deploy' })).status, 400)
+    })
+
+    it('can name a model and an effort of its own, when they can be one', async () => {
+      const task = await factory.request('app', 'Add a licence.', { model: ' claude-opus-5-5 ', effort: 'xhigh' })
+      assert.deepEqual([task.model, task.effort], ['claude-opus-5-5', 'xhigh'])
+      const effort = await post('/api/tasks', { repo: 'app', prompt: 'Add a licence.', effort: 'enormous' })
+      assert.deepEqual([effort.status, effort.body.error.en], [400, 'effort is one of low, medium, high, xhigh, max.'])
+      const model = await post('/api/tasks', { repo: 'app', prompt: 'Add a licence.', model: 'two words' })
+      assert.deepEqual([model.status, model.body.error.en], [400, 'A model name cannot have spaces.'])
+    })
+
+    it('comes with at most two hundred files', async () => {
+      const form = new FormData()
+      form.set('repo', 'app')
+      form.set('prompt', 'Import these.')
+      for (let index = 0; index < 201; index++) form.append('files', new File(['x'], `file-${index}.txt`))
+      const answer = await factory.api('/api/tasks', { body: form })
+      assert.deepEqual([answer.status, answer.body.error.en], [400, 'At most 200 files can be attached.'])
+    })
+  })
+
+  describe('a task', () => {
+    let task: Task
+
+    before(async () => {
+      task = await queued('Add a changelog.')
+    })
+
+    it('is listed with the others, newest first, without the body of its pull request', async () => {
+      const { body } = await get('/api/tasks')
+      assert.equal(body[0].id, task.id)
+      assert.ok(body.length > 1)
+      assert.ok(!('pr_body' in body[0]) && !('diff' in body[0]))
+      assert.ok('pr_body' in (await get(`/api/tasks/${task.id}`)).body)
+    })
+
+    it('is not there under an ID that is not one', async () => {
+      for (const path of ['', '/diff', '/comparison', '/events', '/events/1'])
+        assert.equal((await get(`/api/tasks/tnothing${path}`)).status, 404, path || '(the task)')
+      for (const action of ['approve', 'message', 'retry', 'stop', 'discard', 'repeat'])
+        assert.equal((await post(`/api/tasks/tnothing/${action}`)).status, 404, action)
+      assert.equal((await get(`/api/tasks/${task.id}/shots/plan-0.png`)).status, 404)
+    })
+
+    it('takes only what can be done to it where it stands', async () => {
+      for (const action of ['approve', 'retry', 'message']) {
+        const answer = await factory.act(task, action, { text: 'Hello.' })
+        assert.deepEqual([answer.status, answer.body.error], [409, 'Not possible while the task is queued.'], action)
+      }
+      assert.equal((await factory.act(task, 'stop')).status, 200)
+      task = await factory.until(task.id, 'failed')
+      assert.equal((await factory.act(task, 'stop')).status, 409)
+      assert.equal((await factory.act(task, 'retry')).status, 200)
+      assert.equal((await factory.task(task.id)).status, 'queued')
+    })
+
+    it('has no changes to show before it has a clone', async () => {
+      assert.deepEqual((await get(`/api/tasks/${task.id}/diff`)).body, { diff: null, live: false })
+    })
+
+    describe('its record, as a stream', () => {
+      interface Sent {
+        event: string
+        id?: string
+        data: any
+      }
+
+      /** Read the stream until `enough` holds, then hang up. */
+      async function stream(path: string, enough: (sent: Sent[]) => boolean, headers: Record<string, string> = {}): Promise<Sent[]> {
+        const hangUp = new AbortController()
+        const response = await fetch(`${factory.url}${path}`, { headers, signal: AbortSignal.any([hangUp.signal, AbortSignal.timeout(10_000)]) })
+        const sent: Sent[] = []
+        let text = ''
+        const decoder = new TextDecoder()
+        try {
+          for await (const chunk of response.body!) {
+            text += decoder.decode(chunk, { stream: true })
+            for (let end = text.indexOf('\n\n'); end !== -1; end = text.indexOf('\n\n')) {
+              const fields = Object.fromEntries(
+                text
+                  .slice(0, end)
+                  .split('\n')
+                  .map(line => [line.slice(0, line.indexOf(': ')), line.slice(line.indexOf(': ') + 2)]),
+              )
+              text = text.slice(end + 2)
+              sent.push({ event: fields.event, id: fields.id, data: JSON.parse(fields.data) })
+              if (enough(sent)) {
+                hangUp.abort()
+                return sent
+              }
+            }
+          }
+        } catch (error) {
+          if (!hangUp.signal.aborted) throw error
+        }
+        return sent
+      }
+
+      const notes = (sent: Sent[]) => sent.filter(entry => entry.event === 'event').map(entry => entry.data.data.text.en ?? entry.data.data.text)
+
+      it('begins with what is in the record already, each event under its number, and says what the task is doing right now', async () => {
+        const sent = await stream(`/api/tasks/${task.id}/events`, all => all.some(entry => entry.event === 'progress'))
+        assert.deepEqual(notes(sent), [
+          'There are no nodes. Add one under "Where tasks run" in the factory\'s settings.',
+          'Stopped.',
+          'There are no nodes. Add one under "Where tasks run" in the factory\'s settings.',
+        ])
+        assert.deepEqual(
+          sent.filter(entry => entry.event === 'event').map(entry => entry.id),
+          factory.record(task.id).map(event => String(event.seq)),
+        )
+        assert.deepEqual(sent.at(-1), { event: 'progress', id: undefined, data: '' })
+      })
+
+      it('goes on from where a page left off, by `after` or by the last number the browser saw', async () => {
+        const [first, second] = factory.record(task.id)
+        const later = (sent: Sent[]) => sent.some(entry => entry.event === 'progress')
+        assert.deepEqual(notes(await stream(`/api/tasks/${task.id}/events?after=${second.seq}`, later)).length, 1)
+        assert.deepEqual(notes(await stream(`/api/tasks/${task.id}/events`, later, { 'last-event-id': String(first.seq) })).length, 2)
+      })
+
+      it('sends what happens while the page listens: each new event, and the task whenever it changes', async () => {
+        const listening = stream(`/api/tasks/${task.id}/events?after=${factory.record(task.id).at(-1)!.seq}`, all => all.some(entry => entry.event === 'event'))
+        // Let the stream be open before something happens.
+        await new Promise(resolve => setTimeout(resolve, 100))
+        await factory.act(task, 'stop')
+        const sent = await listening
+        assert.deepEqual(notes(sent), ['Stopped.'])
+        task = await factory.until(task.id, 'failed')
+        const changed = await stream(`/api/tasks/${task.id}/events`, all => all.some(entry => entry.event === 'progress'))
+        assert.equal(changed.filter(entry => entry.event === 'task').length, 0)
+      })
+
+      it('gives one event whole when it is asked for by its number', async () => {
+        const [first] = factory.record(task.id)
+        assert.deepEqual((await get(`/api/tasks/${task.id}/events/${first.seq}`)).body, { ...first })
+        assert.equal((await get(`/api/tasks/${task.id}/events/999999`)).status, 404)
+      })
+    })
+
+    it('is discarded from wherever it stands, and takes nothing after that', async () => {
+      assert.equal((await factory.act(task, 'discard')).status, 200)
+      task = await factory.until(task.id, 'discarded')
+      assert.equal((await factory.act(task, 'retry')).status, 409)
+    })
+  })
+
+  describe('the definition', () => {
+    it('is given to the page with what belongs to each repository', async () => {
+      const { body } = await get('/api/config')
+      assert.deepEqual([body.model, body.effort, body.subagents, body.signedIn, body.custom], [MODEL, null, null, true, true])
+      assert.deepEqual(
+        body.stages.map((stage: { id: string }) => stage.id),
+        ['plan', 'implement', 'verify'],
+      )
+      const [app] = body.repositories
+      assert.deepEqual(
+        { name: app.name, github: app.github, base: app.base, ownStages: app.ownStages, recipe: app.recipe, env: app.env, resources: app.resources },
+        { name: 'app', github: 'acme/app', base: 'main', ownStages: false, recipe: null, env: [], resources: { cpus: 4, memory: 8 } },
+      )
+      assert.match(app.pr_label, /^!\[Powered by actor\]/)
+      assert.match(body.prTemplateDefault, /^## Summary/)
+    })
+
+    it('is saved as it is written, comments and all, when it reads as a definition', async () => {
+      const text = `# Ours.\n${(await get('/api/factory/yaml')).body.text}`
+      assert.equal((await post('/api/factory/yaml', { text })).status, 200)
+      assert.equal((await get('/api/factory/yaml')).body.text, text)
+    })
+
+    it('is refused with what is wrong with it when it does not', async () => {
+      const unreadable = await post('/api/factory/yaml', { text: 'repositories: [' })
+      assert.equal(unreadable.status, 400)
+      assert.match(unreadable.body.error.en, /^This cannot be read as a definition: /)
+      const text = (await get('/api/factory/yaml')).body.text as string
+      const reserved = await post('/api/factory/yaml', { text: text.replace('id: plan', 'id: review') })
+      assert.deepEqual([reserved.status, reserved.body.error.en], [400, 'The stage ID "review" cannot be used.'])
+      assert.deepEqual(
+        (await post('/api/factory/yaml', { text: text.replace(`model: ${MODEL}`, 'model: two words') })).body.error.en,
+        'A model name cannot have spaces.',
+      )
+      assert.equal((await get('/api/factory/yaml')).body.text, text)
+    })
+
+    it('cannot lose a repository that a task still on the line works on', async () => {
+      const text = (await get('/api/factory/yaml')).body.text as string
+      const answer = await post('/api/factory/yaml', { text: text.replace(/^  app:\n    github: acme\/app/m, '  application:\n    github: acme/app') })
+      assert.equal(answer.status, 400)
+      assert.match(answer.body.error.en, /^app is in use by a task in progress \(/)
+    })
+
+    it('takes a repository as its URL, and asks GitHub for the branch it starts from', async () => {
+      const { body: config } = await get('/api/config')
+      const rows = [
+        { name: 'app', github: 'https://github.com/acme/app', base: 'main', pr_label: config.repositories[0].pr_label },
+        { github: 'git@github.com:acme/lib.git', pr_label: '' },
+      ]
+      assert.equal((await post('/api/factory', { repositories: rows, model: 'opus', effort: 'high', stages: config.stages })).status, 200)
+      const lib = await repository('lib')
+      assert.deepEqual([lib.github, lib.base, lib.pr_label], ['acme/lib', 'main', ''])
+      const saved = (await get('/api/config')).body
+      assert.deepEqual([saved.model, saved.effort], ['opus', 'high'])
+      // The stages come back as they went: their instructions, forms and conditions.
+      assert.deepEqual(saved.stages, config.stages)
+    })
+
+    it('refuses a repository GitHub does not have, one it cannot read as one, and a name twice', async () => {
+      const { body: config } = await get('/api/config')
+      const save = (repositories: object[]) => post('/api/factory', { repositories, model: 'opus', stages: config.stages })
+      assert.match((await save([{ github: 'acme/nothing' }])).body.error.en, /^acme\/nothing was not found, or may not be read\./)
+      assert.match((await save([{ github: 'not a repository' }])).body.error.en, /cannot be read as a GitHub repository/)
+      assert.equal(
+        (
+          await save([
+            { github: 'acme/app', base: 'main' },
+            { github: 'other/app', base: 'main' },
+          ])
+        ).body.error.en,
+        'Two repositories have the same name (app).',
+      )
+      assert.equal((await get('/api/config')).body.repositories.length, 2)
+    })
+
+    it('takes a repository under a name every object has something under', async () => {
+      const { body: config } = await get('/api/config')
+      const save = (name: string) =>
+        post('/api/factory', {
+          repositories: [
+            { github: 'acme/app', base: 'main' },
+            { name, github: 'acme/lib', base: 'main' },
+          ],
+          model: 'opus',
+          effort: 'high',
+          stages: config.stages,
+        })
+      assert.equal((await save('toString')).status, 200)
+      assert.equal((await repository('toString')).github, 'acme/lib')
+      assert.equal((await post('/api/recipes/valueOf/reset')).status, 404)
+      assert.equal((await save('lib')).status, 200)
+    })
+
+    it("reads a repository's own pull request template from GitHub, for the operator to take over", async () => {
+      assert.deepEqual((await post('/api/github/pr-template', { github: 'acme/app' })).body, {
+        path: '.github/pull_request_template.md',
+        template: '## What changed\n\n<!-- what -->',
+      })
+      assert.equal((await post('/api/github/pr-template', { github: 'acme/lib', base: 'main' })).status, 404)
+      assert.equal((await post('/api/github/pr-template', { github: 'acme/app', base: 'main; rm -rf /' })).status, 400)
+    })
+  })
+
+  describe("a repository's variables", () => {
+    it('are kept under their names, and only the names come back', async () => {
+      assert.equal((await post('/api/repositories/app/env', { name: ' API_KEY ', value: 'the-secret-value' })).status, 200)
+      assert.equal((await post('/api/repositories/app/env', { name: 'REGION', value: 'tokyo' })).status, 200)
+      assert.deepEqual((await repository('app')).env, ['API_KEY', 'REGION'])
+      for (const path of ['/api/config', '/api/connections', '/api/tasks', '/api/factory/yaml', '/api/equipment', '/api/nodes'])
+        assert.ok(!JSON.stringify((await get(path)).body).includes('the-secret-value'), path)
+    })
+
+    it('are removed by an empty value, and belong to their repository alone', async () => {
+      await post('/api/repositories/app/env', { name: 'REGION', value: '' })
+      assert.deepEqual((await repository('app')).env, ['API_KEY'])
+      assert.deepEqual((await repository('lib')).env, [])
+    })
+
+    it('have names an environment variable can have, in a repository there is', async () => {
+      const answer = await post('/api/repositories/app/env', { name: '1ST-KEY', value: 'x' })
+      assert.equal(answer.status, 400)
+      assert.match(answer.body.error.en, /^A name has letters, digits and _/)
+      assert.equal((await post('/api/repositories/nothing/env', { name: 'KEY', value: 'x' })).status, 404)
+    })
+  })
+
+  describe("a repository's recipe", () => {
+    const recipe = { services: [{ name: 'db', image: 'postgres:16', port: 5432 }], setup: ['npm ci'], checks: ['npm test'] }
+
+    it("is the operator's own once they write it", async () => {
+      assert.equal((await post('/api/recipes/app', recipe)).status, 200)
+      const kept = (await repository('app')).recipe
+      assert.deepEqual([kept.source, kept.setup, kept.services[0].name, kept.services[0].port], ['operator', ['npm ci'], 'db', 5432])
+    })
+
+    it('is refused with what is wrong with it', async () => {
+      const answer = await post('/api/recipes/app', { services: [{ name: 'DB', image: 'postgres:16' }] })
+      assert.deepEqual([answer.status, answer.body.error.en], [400, 'The service name "DB" cannot be used (lower-case letters, digits and - only).'])
+      assert.equal((await post('/api/recipes/nothing', recipe)).status, 404)
+      assert.deepEqual((await repository('app')).recipe.setup, ['npm ci'])
+    })
+
+    it('takes a correction a task proposed when the operator accepts it, and stays theirs', async () => {
+      assert.equal((await post('/api/recipes/app/proposal', { accept: true })).status, 404)
+      // A task's stages hand the server a corrected recipe; here it is put where the server keeps it.
+      const proposed = { ...(await repository('app')).recipe, setup: ['npm ci', 'npm run build'], source: 'agent' }
+      mkdirSync(join(factory.data, 'proposals', 'acme'), { recursive: true })
+      const proposal = { task: 'tsome', title: 'Some task', at: new Date().toISOString(), reasons: ['The build was missing.'], recipe: proposed }
+      writeFileSync(join(factory.data, 'proposals', 'acme', 'app.json'), JSON.stringify(proposal))
+      const { recipes } = (await get('/api/improvements')).body
+      assert.deepEqual([recipes[0].name, recipes[0].reasons], ['app', ['The build was missing.']])
+      assert.equal((await post('/api/recipes/app/proposal', { accept: true })).status, 200)
+      const kept = (await repository('app')).recipe
+      assert.deepEqual([kept.setup, kept.source], [['npm ci', 'npm run build'], 'operator'])
+      assert.deepEqual((await get('/api/improvements')).body.recipes, [])
+    })
+
+    it('drops a correction the operator does not want', async () => {
+      writeFileSync(
+        join(factory.data, 'proposals', 'acme', 'app.json'),
+        JSON.stringify({ task: 't', title: '', at: '', reasons: [], recipe: { ...recipe, setup: [] } }),
+      )
+      assert.equal((await post('/api/recipes/app/proposal', { accept: false })).status, 200)
+      assert.deepEqual((await repository('app')).recipe.setup, ['npm ci', 'npm run build'])
+      assert.ok(!existsSync(join(factory.data, 'proposals', 'acme', 'app.json')))
+    })
+
+    it('is forgotten when the operator resets it, for the next task to work out again', async () => {
+      assert.equal((await post('/api/recipes/app/reset')).status, 200)
+      assert.equal((await repository('app')).recipe, null)
+    })
+  })
+
+  describe('the connections', () => {
+    it('are shown as what actor is signed in to and where each credential comes from', async () => {
+      const { body } = await get('/api/connections?fresh=1')
+      assert.deepEqual(body.claude, { connected: true, source: 'env', lastSuccess: null })
+      assert.deepEqual(body.git, { name: 'actor', email: 'actor@example.test', source: 'env' })
+      assert.deepEqual([body.github.connected, body.github.source, body.github.login, body.github.error], [true, 'env', 'standin', null])
+      assert.deepEqual(body.github.repositories, [
+        { name: 'app', github: 'acme/app', push: true, error: null },
+        { name: 'lib', github: 'acme/lib', push: true, error: null },
+      ])
+    })
+
+    it('say which repository actor may not push to', async () => {
+      factory.standins.update('read-only', [] as string[], repositories => void repositories.push('acme/lib'))
+      const { github } = (await get('/api/connections?fresh=1')).body
+      assert.deepEqual(
+        github.repositories.map((repo: { name: string; push: boolean }) => [repo.name, repo.push]),
+        [
+          ['app', true],
+          ['lib', false],
+        ],
+      )
+    })
+
+    it('take a Claude token only of the kind Claude Code signs in with', async () => {
+      const key = await post('/api/connections/claude', { token: 'sk-ant-api03-a-key-of-the-api' })
+      assert.equal(key.status, 400)
+      assert.match(key.body.error.en, /it starts with sk-ant-oat/)
+      const saved = await post('/api/connections/claude', { token: ' sk-ant-oat01-saved-on-the-page ' })
+      assert.deepEqual([saved.status, saved.body.claude.source], [200, 'saved'])
+      assert.equal(JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8')).claudeToken, 'sk-ant-oat01-saved-on-the-page')
+      // Taken away again, the one in the server's environment is in use.
+      assert.equal((await post('/api/connections/claude', { token: '' })).body.claude.source, 'env')
+    })
+
+    it('take a GitHub token and a git identity, and never give either back', async () => {
+      assert.equal((await post('/api/connections/github', { token: 'ghp with space' })).status, 400)
+      const github = await post('/api/connections/github', { token: 'ghp_saved-on-the-page' })
+      assert.equal(github.body.github.source, 'saved')
+      const half = await post('/api/connections/git', { name: 'Somebody' })
+      assert.deepEqual([half.status, half.body.error.en], [400, 'Enter both the name and the email address.'])
+      const git = await post('/api/connections/git', { name: 'Somebody', email: 'somebody@example.test' })
+      assert.deepEqual(git.body.git, { name: 'Somebody', email: 'somebody@example.test', source: 'saved' })
+      assert.ok(!JSON.stringify(git.body).includes('ghp_saved-on-the-page'))
+      // The file that holds them is for the operator alone.
+      assert.equal(existsSync(join(factory.data, 'secrets.json')), true)
+    })
+  })
+
+  describe('skills and tools', () => {
+    it('finds the skills of a repository, for the operator to read before taking any', async () => {
+      const { body } = await post('/api/skills/find', { source: 'https://github.com/acme/skills' })
+      const [found] = body.skills
+      assert.equal(body.skills.length, 1)
+      assert.deepEqual(
+        { name: found.name, path: found.path, description: found.description, scripts: found.scripts, text: found.text, sha: found.sha },
+        { name: 'writing', path: 'writing', description: 'Write plainly.', scripts: true, text: skill, sha: factory.remote('acme/skills').head() },
+      )
+      assert.deepEqual(found.files.map((file: { path: string }) => file.path).sort(), ['SKILL.md', 'scripts/check.sh'])
+    })
+
+    it('says so when there is none there, or no such place', async () => {
+      const none = await post('/api/skills/find', { source: 'acme/app' })
+      assert.deepEqual([none.status, none.body.error.en], [400, 'No folder with a SKILL.md was found there.'])
+      assert.equal((await post('/api/skills/find', { source: 'not a place' })).status, 400)
+      assert.equal((await post('/api/skills/find', { source: 'acme/nothing' })).status, 400)
+    })
+
+    it('takes a skill at a commit, keeps its files, and has it on from then', async () => {
+      const sha = factory.remote('acme/skills').head()
+      const { body } = await post('/api/skills', { github: 'acme/skills', sha, path: 'writing' })
+      assert.deepEqual(body.skill, {
+        name: 'writing',
+        description: 'Write plainly.',
+        github: 'acme/skills',
+        path: 'writing',
+        sha,
+        enabled: true,
+        files: 2,
+        scripts: true,
+      })
+      assert.equal(readFileSync(join(factory.data, 'skills', 'writing', 'SKILL.md'), 'utf8'), skill)
+      assert.equal((await post('/api/skills', { github: 'acme/skills', sha: 'main', path: 'writing' })).status, 400)
+    })
+
+    it('keeps it at that commit until the operator asks for the newest', async () => {
+      const taken = (await get('/api/equipment')).body.skills[0].sha
+      const newest = factory.remote('acme/skills').commit({ 'writing/SKILL.md': `${skill}Shorter is better.\n` }, 'Say more')
+      assert.equal((await get('/api/equipment')).body.skills[0].sha, taken)
+      assert.equal((await post('/api/skills/writing/update')).body.skill.sha, newest)
+      assert.match(readFileSync(join(factory.data, 'skills', 'writing', 'SKILL.md'), 'utf8'), /Shorter is better\.\n$/)
+    })
+
+    it('turns it off and on, and removes it with its files', async () => {
+      await post('/api/skills/writing/enabled', { enabled: false })
+      assert.equal((await get('/api/equipment')).body.skills[0].enabled, false)
+      await post('/api/skills/writing/enabled', { enabled: true })
+      assert.equal((await get('/api/equipment')).body.skills[0].enabled, true)
+      await post('/api/skills/writing/remove')
+      assert.deepEqual((await get('/api/equipment')).body.skills, [])
+      assert.ok(!existsSync(join(factory.data, 'skills', 'writing')))
+    })
+
+    it('lists the tools there are, all off until the operator turns one on', async () => {
+      const tools = async () => (await get('/api/equipment')).body.tools.map((tool: { id: string; enabled: boolean }) => [tool.id, tool.enabled])
+      assert.deepEqual(await tools(), [
+        ['agent-browser', false],
+        ['rtk', false],
+      ])
+      await post('/api/tools/rtk/enabled', { enabled: true })
+      await post('/api/tools/no-such-tool/enabled', { enabled: true })
+      assert.deepEqual(await tools(), [
+        ['agent-browser', false],
+        ['rtk', true],
+      ])
+    })
+  })
+
+  describe('the journal and the figures', () => {
+    it('answer for a factory that has run nothing yet', async () => {
+      const llm = (await get('/api/llm')).body
+      assert.deepEqual([llm.totals.runs, llm.totals.cost, llm.stages, llm.tasks], [0, 0, [], []])
+      const analytics = (await get('/api/factory-analytics')).body
+      assert.equal(analytics.funnel.reviewed, 0)
+      assert.ok(analytics.funnel.requested > 0)
+      const telemetry = (await get('/api/telemetry?range=7d')).body
+      assert.deepEqual([telemetry.nodes, telemetry.stages, telemetry.days.length >= 8], [{}, [], true])
+      assert.deepEqual(
+        (await get('/api/scores')).body.scorers.map((scorer: { id: string }) => scorer.id),
+        ['evidence', 'request'],
+      )
+      assert.deepEqual((await get('/api/improvements')).body.proposals, [])
+    })
+
+    it('keep a line for each thing that happened, which can be narrowed to a level or a task', async () => {
+      const all = (await get('/api/journal')).body.entries
+      assert.equal(all.at(-1).kind, 'start')
+      const [failed] = (await get('/api/tasks')).body.filter((task: Task) => task.status === 'discarded')
+      const errors = (await get('/api/journal?level=error')).body.entries
+      assert.ok(errors.length > 0 && errors.every((entry: { level: string }) => entry.level === 'error'))
+      const own = (await get(`/api/journal?task=${failed.id}`)).body.entries
+      assert.ok(own.length > 0 && own.every((entry: { task_id: string }) => entry.task_id === failed.id))
+      // Newest first; `before` pages back.
+      const older = (await get(`/api/journal?before=${all[1].seq}`)).body.entries
+      assert.deepEqual(older[0], all[2])
+    })
+
+    it('says so when the list of models cannot be fetched', async () => {
+      const answer = await get('/api/models')
+      assert.equal(answer.status, 502)
+      assert.match(answer.body.error.en, /^The list of models cannot be fetched: /)
+    })
+
+    it('has no trace viewer to send to unless one is set', async () => {
+      const [task] = (await get('/api/tasks')).body
+      const answer = await post(`/api/traces/${task.id}`)
+      assert.deepEqual([answer.status, answer.body.error.en], [400, 'No place to send traces is set (ACTOR_OTLP_ENDPOINT).'])
+    })
+  })
+
+  describe('at the end', () => {
+    it('goes back to the shipped definition when the saved one is reset', async () => {
+      assert.equal((await post('/api/factory/reset')).status, 200)
+      const { body } = await get('/api/config')
+      assert.equal(body.custom, false)
+      assert.deepEqual(
+        body.repositories.map((repo: { github: string }) => repo.github),
+        ['owner/app'],
+      )
+    })
+
+    it('asked nothing of gh that its stand-in does not know', () => {
+      assert.deepEqual(factory.notUnderstood(), [])
+    })
+  })
+})

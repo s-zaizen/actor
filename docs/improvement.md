@@ -1,0 +1,58 @@
+# Measuring and improving the factory
+
+actor keeps everything Claude Code did in a task. Four things are built on that record: the Journal, which counts; the scorers, which judge results; Self Improvement, which proposes changes to the definition; and comparisons, which run a request again under another model or effort.
+
+## The Journal
+
+The Journal page has two views over the last 24 hours, 7 days or 14 days.
+
+- **The factory**: what came of the requests (asked, reviewed, published, merged), where the time went (Claude Code at work against the task waiting for the operator), what was done twice (work after the first review), what was lost (discarded, failed, closed), why tasks failed, and each version of a stage (its instructions, model and effort) with its runs, time and cost. A few findings at the top say what the figures point at.
+- **Claude Code**: cost and tokens over time and by stage, the cache's share of what was sent, the tool calls and the time they took, the cost by model, how much text each tool's results gave the model to read, how the context grew within a stage and the subagents' share of it, and every task with its figures.
+
+Under them, folded away, are the factory's journal (one line for each thing that happened: a status, a stage that ended, an error, a node that came or went, a pull request merged) and, per node, its memory and CPUs minute by minute. The journal keeps 90 days and the samples two weeks.
+
+Repeats (below) are left out of the figures of what came of the operator's requests, and so out of what Self Improvement reads. What Claude Code spent on them is in the figures of tokens and cost, with every other run.
+
+## Scorers
+
+The scorers, on the Journal page, judge results with questions the figures cannot answer: was the request done, no less and no more; is what the reports claim backed by checks that ran. Each scorer is a file, `scorers/<id>/scorer.md`:
+
+```markdown
+---
+title: { ja: 依頼どおり, en: As requested }
+question:
+  ja: 依頼されたことを過不足なくやったか。
+  en: Did the result do what the request asked, no less and no more?
+sampling_rate: 100
+---
+Pass: the stages' reports show that everything the request asked for was done, …
+Fail: …
+```
+
+Between the `---` lines are a `title` and a `question` for the pages (a text, or `{ ja: …, en: … }`) and optionally `sampling_rate` (of a hundred tasks, how many it scores; 100 when left out); under them is what passes and what fails, as Claude Code is told it. A new folder there is a new scorer at the next scoring; nothing else has to change.
+
+Scoring starts when the operator asks for it. One `claude -p` call on the server, without tools, labels up to 20 results that have none yet as pass, fail or unclear, each with a sentence that names what the label rests on. The page shows each scorer's share of passes and the results that did not pass, with their reasons. Outside the container image, the server needs the `claude` command on its `PATH`.
+
+## Self Improvement
+
+The Self Improvement page has Claude Code read what the tasks of the last 14 days left behind (the figures, what the operator said when sending work back, the errors, the stages' reports) and propose changes to the definition. Each proposal is a replacement in the definition's YAML, with the problem it answers, what it should change and the tasks it rests on.
+
+Nothing changes until the operator approves a proposal. An approved one is written into the definition for the next task, and can be taken out again; one whose text no longer stands in the definition cannot be approved. A rejection, with the reason given, is told to the next look. The look is one `claude -p` call on the server, without tools, on the model and the effort of the definition; it starts when the operator asks for it.
+
+The same page lists the corrections that tasks proposed to repositories' recipes ([environments](environments.md#the-recipe)), to approve or reject in the same queue.
+
+## Comparing runs
+
+Which model or effort a kind of work needs is settled by trying it. The Compare tab of a task's page runs the task's request again: the same request and attachments, from the commit the task started from, with the model and the effort chosen there. A repeat is a task like any other that names the task it repeats and the commit it starts from (`repeats` and `start_sha` in its row); nothing else is kept for a comparison.
+
+The tab shows the task and its repeats side by side, one row per run: model, effort, where it stands, cost, time at work, turns, tokens, how the checks went in its last report that listed any, and the scorers' labels once it has been scored. A repeat's page shows the same table.
+
+A repeat never becomes a pull request. Its review offers sending it back or discarding it, and the server refuses to publish one. Discarding removes its environment and its clone as for any task; its record, its figures and its scores stay, and the comparison goes on showing it. A repeat runs through to the review without the wait its original was asked for after a stage; a stage's `gate` still holds it.
+
+A task can be repeated once it has been cloned. One whose attachments are gone (they are removed when their task is done or discarded) cannot be, and a repeat whose commit the repository no longer has fails and says so. Only the commit is the original's: the definition, the recipe and the services beside the repository are the ones of the day the repeat runs, so runs made close together compare best.
+
+## Traces
+
+To read a task's record across tasks in a viewer made for it (where the tokens go, which calls are slow, what a change to a stage's instructions did), actor can send each run of a stage as a trace to a viewer that takes OpenTelemetry, such as Arize Phoenix or Langfuse. Set `ACTOR_OTLP_ENDPOINT` to the viewer's OTLP/HTTP address (ending in `/v1/traces`).
+
+The task is the session; under the stage's span, each answer of the model and each tool call is a span (OpenInference attributes), and a subagent's work hangs under the call that started it. The stage's span carries the tokens and the cost Claude Code reported for it. `POST /api/traces/<task>` sends a task's stages again, for tasks from before the address was set.

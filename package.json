@@ -1,0 +1,18 @@
+{
+  "name": "actor",
+  "private": true,
+  "description": "A small, self-hosted software factory for Claude Code",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "setup": "npm --prefix server ci && npm --prefix web ci",
+    "build": "npm --prefix web run build",
+    "start": "npm --prefix server start",
+    "demo": "npm --prefix server run demo",
+    "check": "npm --prefix server run typecheck && npm --prefix server test && npm --prefix web run lint && npm --prefix web run typecheck && npm --prefix web test && npm run format:check",
+    "format": "npm --prefix server run format && npm --prefix web run format",
+    "format:check": "npm --prefix server run format:check && npm --prefix web run format:check"
+  }
+}

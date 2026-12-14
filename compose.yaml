@@ -1,0 +1,44 @@
+# actor on one machine, in containers: the server, and this machine's agent as
+# its first node. The agent starts the tasks' devcontainers on the host's
+# Docker daemon, which resolves bind mounts on the host: the data folder
+# therefore has the same path inside and outside (ACTOR_DATA, an absolute host
+# path). Other machines join from the settings page.
+services:
+  server:
+    build: .
+    image: actor
+    restart: unless-stopped
+    environment:
+      ACTOR_DATA: ${ACTOR_DATA:?set ACTOR_DATA to an absolute host path}
+      ACTOR_AGENT_HOST: 0.0.0.0
+      # The address other machines reach this one at, for the join command.
+      ACTOR_AGENT_URL: ${ACTOR_AGENT_URL:-http://127.0.0.1:12001}
+      ACTOR_LOCAL_AGENT: "0"
+      ACTOR_ACCESS_TOKEN: ${ACTOR_ACCESS_TOKEN:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      GH_TOKEN: ${GH_TOKEN:-}
+      ACTOR_GIT_NAME: ${ACTOR_GIT_NAME:-}
+      ACTOR_GIT_EMAIL: ${ACTOR_GIT_EMAIL:-}
+    ports:
+      - "127.0.0.1:${ACTOR_PORT:-12000}:12000"
+      # Open this to the network of the other nodes to let them join.
+      - "${ACTOR_AGENT_BIND:-127.0.0.1}:12001:12001"
+    volumes:
+      - ${ACTOR_DATA}:${ACTOR_DATA}
+      - ./factory.yaml:/app/factory.yaml:ro
+      - ./stages:/app/stages:ro
+      - ./scorers:/app/scorers:ro
+
+  agent:
+    image: actor
+    restart: unless-stopped
+    command: node src/agent.ts
+    depends_on: [server]
+    environment:
+      ACTOR_DATA: ${ACTOR_DATA}/node
+      ACTOR_SERVER: http://server:12001
+      ACTOR_JOIN_TOKEN_FILE: ${ACTOR_DATA}/join-token
+      ACTOR_NODE_NAME: ${ACTOR_NODE_NAME:-local}
+    volumes:
+      - ${ACTOR_DATA}:${ACTOR_DATA}
+      - /var/run/docker.sock:/var/run/docker.sock

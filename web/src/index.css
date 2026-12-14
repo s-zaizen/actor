@@ -1,0 +1,474 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/azeret-mono";
+@import "@fontsource/dotgothic16";
+
+/* Streamdown ships its Tailwind classes in its bundle. */
+@source "../node_modules/streamdown/dist/*.js";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-mono);
+  --font-sans: "Geist Variable", sans-serif;
+  --font-mono: "Azeret Mono Variable", ui-monospace, monospace;
+  /* Code among running text and long commands: narrower than the display mono, so a line holds more of them. */
+  --font-code: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "JetBrains Mono", Consolas, monospace;
+  --color-canvas: var(--canvas);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-added: var(--added);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: light;
+  /* Ink on white, hairline borders, one electric blue, and a lime marker for what waits on the operator. */
+  --canvas: #f8f7fd;
+  --background: #ffffff;
+  --foreground: #08090a;
+  --card: #ffffff;
+  --card-foreground: #08090a;
+  --popover: #ffffff;
+  --popover-foreground: #08090a;
+  --primary: #08090a;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f1f4;
+  --secondary-foreground: #08090a;
+  --muted: #f3f3f6;
+  --muted-foreground: #595f60;
+  --accent: #f1f1f4;
+  --accent-foreground: #08090a;
+  --destructive: #d92d33;
+  --border: #dbdfe0;
+  --input: #cfd4d6;
+  --ring: #2b1cf0;
+  --brand: #2b1cf0;
+  --brand-foreground: #ffffff;
+  --brand-soft: #e9e7ff;
+  --highlight: #e6f55e;
+  --highlight-foreground: #08090a;
+  --added: #2f7a3a;
+  --radius: 0.125rem;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #08090a;
+  --background: #101112;
+  --foreground: #eef7fa;
+  --card: #161718;
+  --card-foreground: #eef7fa;
+  --popover: #161718;
+  --popover-foreground: #eef7fa;
+  --primary: #eef7fa;
+  --primary-foreground: #08090a;
+  --secondary: #1d1f20;
+  --secondary-foreground: #eef7fa;
+  --muted: #1b1c1e;
+  --muted-foreground: #9ea4a6;
+  --accent: #1d1f20;
+  --accent-foreground: #eef7fa;
+  --destructive: #ff6166;
+  --border: #2b2e30;
+  --input: #3a3e40;
+  --ring: #8b83ff;
+  --brand: #6f63ff;
+  --brand-foreground: #ffffff;
+  --brand-soft: #1f1c4d;
+  --highlight: #e6f55e;
+  --highlight-foreground: #08090a;
+  --added: #6fcf7c;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+    accent-color: var(--primary);
+    scrollbar-color: color-mix(in oklch, var(--foreground) 25%, transparent) transparent;
+    /* Japanese: no line starts with a closing bracket or a small kana. */
+    line-break: strict;
+  }
+  ::selection {
+    background-color: color-mix(in oklch, var(--foreground) 16%, transparent);
+  }
+  :is(h1, h2) {
+    font-family: var(--font-mono);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+  /* Short standalone text wraps into even lines, at phrase boundaries where the browser knows them. */
+  :is(h1, h2, h3, .text-balance) {
+    text-wrap: balance;
+    word-break: auto-phrase;
+  }
+  :where(a, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* A heading that takes focus after a navigation is a landmark for screen readers, not a control. */
+  h1[tabindex="-1"]:focus {
+    outline: none;
+  }
+}
+
+/* Navigations cross-fade inside the main panel; the sidebar stays still. */
+main {
+  view-transition-name: page;
+}
+.session-pane {
+  view-transition-name: session;
+}
+::view-transition-group(*) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(page),
+::view-transition-old(session) {
+  animation: 120ms ease-out both vt-out;
+}
+::view-transition-new(page),
+::view-transition-new(session) {
+  animation: 220ms cubic-bezier(0.2, 0, 0, 1) both vt-in;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  .animate-spin {
+    animation-duration: 4s;
+  }
+}
+
+/* Agent prose sits in a narrow column: headings one step above body text, not page titles. */
+.markdown :is(h1, h2) {
+  margin-block: 1.4em 0.5em;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.markdown :is(h3, h4, h5, h6) {
+  margin-block: 1em 0.4em;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+/* Running text does not leave a word or two alone on the last line. */
+:where(p, li, blockquote, [data-slot="bubble-content"]) {
+  text-wrap: pretty;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown p {
+  margin-block: 0.55em;
+}
+/* A line of text stays short enough to find the next one: about 40 full-width or 75 half-width letters. */
+.markdown :is(p, li) {
+  max-inline-size: 75ch;
+}
+/* A heading of a few words breaks into even lines. */
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  text-wrap: balance;
+}
+/* The mark hangs outside the text, so a second line starts under the first, not under the mark. */
+.markdown :is(ul, ol) {
+  margin-block: 0.55em;
+  padding-inline-start: 1.375rem;
+  list-style-position: outside;
+}
+.markdown li {
+  margin-block: 0.3em;
+  padding-inline-start: 0.125rem;
+}
+.markdown li::marker {
+  color: var(--muted-foreground);
+}
+.markdown li > p {
+  margin-block: 0;
+}
+/* A name in a sentence: a little smaller than the text, since a mono letter is wider, and never wider than the column. */
+.markdown code[data-code] {
+  font-family: var(--font-code);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.markdown code[data-code="name"] {
+  padding: 0.1em 0.35em;
+  border-radius: 0.25rem;
+  background: color-mix(in oklch, var(--foreground) 9%, transparent);
+  font-size: 0.86em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* A command or a line of a file: on a line of its own, wrapping at its spaces. */
+.markdown code[data-code="line"] {
+  display: block;
+  margin-block: 0.4em;
+  padding: 0.5em 0.7em;
+  border-inline-start: 2px solid var(--border);
+  background: color-mix(in oklch, var(--foreground) 5%, transparent);
+  font-size: 0.8em;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+/* In the components layer, so a utility on the same element (a colour, `normal-case`) wins. */
+@layer components {
+  /* A command, a path, a value: in the narrower code face. */
+  .code-text {
+    font-family: var(--font-code);
+    letter-spacing: 0;
+  }
+  /* Small technical captions: stage numbers, figure titles, column heads. */
+  .label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  /* The drafting-paper ground behind the panels. */
+  .dots {
+    background-image: radial-gradient(color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+  /* A queued task's mark: hatched. */
+  .hatch {
+    background-image: repeating-linear-gradient(135deg, color-mix(in oklch, var(--foreground) 22%, transparent) 0 1px, transparent 1px 3px);
+  }
+}
+
+/* Syntax colors of the code editor, from the page's own palette. */
+[data-slot="code-editor"] {
+  .tok-propertyName,
+  .tok-keyword,
+  .tok-bool,
+  .tok-atom {
+    color: var(--brand);
+  }
+  .dark & .tok-propertyName,
+  .dark & .tok-keyword,
+  .dark & .tok-bool,
+  .dark & .tok-atom {
+    color: var(--ring);
+  }
+  .tok-string,
+  .tok-number {
+    color: var(--added);
+  }
+  .tok-comment,
+  .tok-meta,
+  .tok-punctuation {
+    color: var(--muted-foreground);
+  }
+  .tok-invalid {
+    color: var(--destructive);
+  }
+}
+
+/* The sidebar: a column beside the page where there is room, a drawer over it where there is not. */
+.sidebar {
+  display: none;
+  @media (width < 48rem) {
+    position: fixed;
+    inset: 0 auto 0 0;
+    margin: 0;
+    padding: 0;
+    block-size: 100dvb;
+    max-block-size: none;
+    border: none;
+    border-inline-end: 1px solid var(--border);
+    background-color: var(--canvas);
+    color: var(--foreground);
+    translate: -100% 0;
+    transition:
+      translate 200ms cubic-bezier(0.2, 0, 0, 1),
+      overlay 200ms allow-discrete,
+      display 200ms allow-discrete;
+    &:popover-open {
+      display: flex;
+      translate: 0 0;
+      @starting-style {
+        translate: -100% 0;
+      }
+    }
+    &::backdrop {
+      background-color: transparent;
+      transition:
+        background-color 200ms,
+        overlay 200ms allow-discrete,
+        display 200ms allow-discrete;
+    }
+    &:popover-open::backdrop {
+      background-color: color-mix(in oklch, var(--foreground) 30%, transparent);
+      @starting-style {
+        background-color: transparent;
+      }
+    }
+  }
+  @media (width >= 48rem) {
+    /* Never opened as a popover here; it is simply part of the page. */
+    position: static;
+    display: flex;
+    margin: 0;
+    border: none;
+    padding: 0;
+    overflow: visible;
+    background: none;
+    color: inherit;
+    block-size: auto;
+  }
+}
+
+/* A settings row opens and closes to its own height. Without `interpolate-size` it just opens. */
+.disclosure {
+  interpolate-size: allow-keywords;
+  &::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size 200ms cubic-bezier(0.2, 0, 0, 1),
+      content-visibility 200ms allow-discrete;
+  }
+  &[open]::details-content {
+    block-size: auto;
+  }
+}
+/* The proposal being read on the self improvement page: the next one comes in when one is answered. */
+.proposal-pane {
+  transition:
+    opacity 200ms ease-out,
+    translate 200ms cubic-bezier(0.2, 0, 0, 1);
+  @starting-style {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar::backdrop,
+  .disclosure::details-content,
+  .proposal-pane {
+    transition: none;
+  }
+}
+
+/* The factory's marks on the home page (`features/tasks/marks.tsx`): a dot-matrix face, and what moves. */
+.font-pixel {
+  font-family: "DotGothic16", var(--font-mono);
+}
+/* Brackets at the corners of the mark the line below reads out. */
+.mark-cursor::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  --corner: linear-gradient(var(--foreground), var(--foreground));
+  background:
+    var(--corner) left top / 8px 2px,
+    var(--corner) left top / 2px 8px,
+    var(--corner) right top / 8px 2px,
+    var(--corner) right top / 2px 8px,
+    var(--corner) left bottom / 8px 2px,
+    var(--corner) left bottom / 2px 8px,
+    var(--corner) right bottom / 8px 2px,
+    var(--corner) right bottom / 2px 8px;
+  background-repeat: no-repeat;
+}
+@keyframes mark-hop {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes mark-blink {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  61%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes mark-corner {
+  50% {
+    inset: -8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mark-hop {
+    animation: mark-hop 1.2s steps(2) infinite;
+  }
+  .mark-strike,
+  .mark-caret {
+    animation: mark-blink 1s steps(1) infinite;
+  }
+  .mark-cursor::before {
+    animation: mark-corner 0.8s steps(2) infinite;
+  }
+}
+
+/* A finger is less precise than a pointer: on a touch screen every control is at least 44px to a side. */
+@media (pointer: coarse) {
+  :where(button, select, textarea, input:not([type="checkbox"], [type="radio"]), [role="button"], [role="tab"], nav a) {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}

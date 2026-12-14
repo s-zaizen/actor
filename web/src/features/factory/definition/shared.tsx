@@ -1,0 +1,30 @@
+import { lazy, Suspense } from "react"
+import { cn } from "cn"
+
+import type { FactoryConfig } from "@/lib/types"
+
+/** What "Save definition" saves. A repository's recipe is not part of it: Claude Code writes that, and it is saved on its own. */
+export interface Definition {
+  /** `pr_label` is the line a repository's pull requests are signed with; empty for none. */
+  repositories: { name: string; github: string; base: string; pr_template: string; pr_title: string; pr_branch: string; pr_label: string }[]
+  stages: FactoryConfig["stages"]
+  model: string | null
+  effort: string | null
+  subagents: string | null
+}
+
+// The editor is the heaviest thing on the page and most visits never open it.
+const CodeEditor = lazy(() => import("@/components/ui/code-editor"))
+
+/** A field for a file's worth of code. Sized by `className`; scrolls past its maximum height. */
+export function Code(props: React.ComponentProps<typeof CodeEditor>) {
+  return (
+    <Suspense fallback={<div className={cn("rounded-lg border border-input", props.className)} />}>
+      <CodeEditor {...props} />
+    </Suspense>
+  )
+}
+
+/** The line that opens a fold: small, underlined, without the browser's marker. */
+export const FOLD =
+  "w-fit cursor-pointer list-none text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground [&::-webkit-details-marker]:hidden"

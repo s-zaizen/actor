@@ -1,0 +1,41 @@
+import type { ja } from "../ja"
+
+export const common: typeof ja.common = {
+  steps: {
+    prepare: "Environment",
+    review: "Review",
+    publish: "PR",
+  },
+  status: {
+    queued: "Queued",
+    preparing: "Preparing the environment",
+    running: "Running",
+    review: "Waiting for review",
+    publishing: "Creating the PR",
+    done: "Done",
+    failed: "Failed",
+    discarded: "Discarded",
+  },
+  pull: {
+    waiting: "Awaiting merge",
+    merged: "Merged",
+    closed: "Closed unmerged",
+  },
+  format: {
+    justNow: "just now",
+    seconds: "{{seconds}} s",
+    minutes: "{{minutes}} min {{seconds}} s",
+    hours: "{{hours}} h {{minutes}} min",
+  },
+  list: {
+    separator: ", ",
+    and: " and ",
+  },
+  save: "Save",
+  copy: "Copy",
+  copied: "Copied",
+  checking: "Checking…",
+  recheck: "Check again",
+  defaultModel: "default model",
+  spend: { start: "Start", cancel: "Cancel", stop: "Stop" },
+}

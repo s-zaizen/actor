@@ -1,0 +1,49 @@
+# Nodes
+
+Tasks run on nodes. A node is a machine with Docker on which actor's agent runs; the machine the server is on is usually the first.
+
+## Agents
+
+The agent connects to the server, never the other way round. It joins once with the join token, gets a key of its own, and from then on keeps asking the server for work. For each job it starts a worker (`server/src/node/worker.ts`), hands it the task, the definition, the recipe and the credentials, and carries back what happens. Nothing is configured on a node, and it keeps no credentials between jobs. The clone, the containers and the caches of a task are on its node, and the task stays there until it is done.
+
+A job goes on while the server is away. The agent keeps its messages and delivers them when the server is back, and the server takes up the tasks its agents report. An agent that stops takes its jobs with it; a node that stays silent is shown as not responding and gets no new tasks.
+
+Run without containers (`npm start`), the server starts an agent for its own machine, named `local`; `ACTOR_LOCAL_AGENT=0` turns that off.
+
+## Adding a machine
+
+Open "Add a node" under "Where tasks run" on the settings page, and run the command it shows on the machine:
+
+```sh
+curl -fsS http://<server>:12001/join.sh | ACTOR_JOIN_TOKEN=<token> sh
+```
+
+The script fetches the agent's image from the server, so the machine needs Docker and nothing else, and starts the agent as a container that restarts with the machine. The node shows on the page within seconds, with its CPUs, memory and disk, and whether it reaches GitHub; a node that does not gets no tasks. `ACTOR_NODE_NAME`, `ACTOR_DATA`, `ACTOR_NODE_CPUS` and `ACTOR_NODE_MEMORY` change its name, where it keeps its data, and what tasks may use there; `ACTOR_CGROUP_PARENT` and `ACTOR_TASK_RUNTIME` are below. `DOCKER_SOCKET` names Docker's socket where it is not `/var/run/docker.sock`.
+
+The server takes agents on a listener of its own (`ACTOR_AGENT_HOST`, `ACTOR_AGENT_PORT`; by default `127.0.0.1` and the page's port plus one), apart from the page's, so that it can be opened to the nodes' network only. `ACTOR_AGENT_ALLOW` limits the IPv4 ranges it answers, and `ACTOR_AGENT_URL` is the address machines are told to join at. Before the first machine joins, put the image it hands out into its data folder: `docker save actor | gzip > <data>/agent-image.tar.gz`. Without that file the script gets nothing to load.
+
+## Where a task goes
+
+A task asks for CPUs and memory: what its repository's recipe says under `resources`, else one and a half times the most memory an earlier task was seen to hold, else 4 CPUs and 8 GiB. The server places it on a node with that much free, preferring the node that already has the repository's caches, and makes it wait when no node has room. Each node gives tasks all its CPUs and 80% of Docker's memory unless you set less on the settings page. The memory is a limit on each container of the task; the CPUs are a weight, so a task alone on a node may use every core. A process stopped for reaching the limit fails the task with a message that says so.
+
+A new task is also not placed on a node whose free memory right now is less than the task is given there plus 4 GiB, or whose Docker disk has less free than 100 GiB or a tenth of the disk, whichever is smaller. A node too small ever to have that much memory free, such as a laptop whose Docker has 8 GiB, is asked for no more than the 80% that tasks may use there. Removing caches and saved environments on the settings page frees disk.
+
+## A shared pool
+
+A node can hold all its tasks in one shared pool instead. Make a cgroup with a memory limit on the node (with systemd, a slice such as `actor.slice` with `MemoryMax=`) and start the agent with `ACTOR_CGROUP_PARENT=actor.slice`. The node then shows the pool on the settings page, every container of a task is created under it, and what a task asks for only decides where it is placed: a task may grow past it while the pool has room, up to half the pool per container. The pool's limit is what protects everything else on the machine, and a CPU weight on the same cgroup makes tasks yield the cores when something else wants them. When the pool runs out, the kernel stops a process in one of the tasks, and that task fails with a message that says the pool was full. A pool without a memory limit is not used.
+
+## Containers that start containers
+
+A repository whose tests start containers asks for a privileged container, and in one, root is root on the node. Install [Sysbox](https://github.com/nestybox/sysbox) on the node and start the agent with `ACTOR_TASK_RUNTIME=sysbox-runc`: the container a task's work runs in is then started with that runtime, where root is an ordinary user on the node and a Docker inside still works. The containers of the recipe's services stay on Docker's default runtime.
+
+## Saved environments across nodes
+
+A repository's saved environment ([environments](environments.md#caches-and-saved-environments)) crosses nodes through the server. The node that saves one hands it over (`data/snapshots`, one per repository), and a node that lacks it loads it from there instead of creating the environment from the start. Caches are not shared between nodes; a node that lacks one starts it empty.
+
+## Tasks that wait
+
+A task that waits for the operator needs its clone, which is on the node's disk, and no running process. After 30 minutes in review (`ACTOR_REVIEW_IDLE_MINUTES`; 0 keeps them running) actor stops the task's containers and keeps them. Reading the report and the changes, approving and publishing work as before; sent back or let go on, the task starts its containers again as it prepares.
+
+## Restarts
+
+A restart of a node's agent fails the tasks that were running there. A restart of the server does not: the agents keep the jobs going and report them when the server is back. "Run again" on a failed task continues it in the same checkout and Claude Code session, from the stage it was in; the stages that had ended are not repeated.

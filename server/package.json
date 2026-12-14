@@ -1,0 +1,30 @@
+{
+  "name": "actor-server",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=../.env src/main.ts",
+    "dev": "node --env-file-if-exists=../.env --watch src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'test/**/*.test.ts'",
+    "demo": "node test/support/demo.ts",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.10.0",
+    "jsonc-parser": "^3.3.1",
+    "yaml": "^2.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.2"
+  }
+}

@@ -1,0 +1,148 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { DATA, save } from './paths.ts'
+
+/**
+ * What actor signs in with: the Claude token, the GitHub token, the git
+ * identity, and each repository's own variables. The server reads them from
+ * its settings and the environment; a node's worker uses the ones its job
+ * brought.
+ */
+
+/** Credentials saved from the settings page. They win over the environment, which stays the fallback. */
+export interface Secrets {
+  claudeToken?: string
+  githubToken?: string
+  gitName?: string
+  gitEmail?: string
+}
+
+const SECRETS = join(DATA, 'secrets.json')
+
+export type Saved = Secrets & { env?: Record<string, Record<string, string>> }
+
+/**
+ * A repository's own environment variables and secrets, entered on the
+ * settings page: API keys, client secrets, anything its `.env` would hold.
+ * Every environment of the repository's tasks gets them.
+ */
+export function repositoryEnv(github: string): Record<string, string> {
+  return (readSecrets() as Saved).env?.[github] ?? {}
+}
+
+/** Set one of a repository's variables; an empty value removes it. */
+export function saveRepositoryEnv(github: string, name: string, value: string): void {
+  const saved = readSecrets() as Saved
+  const env = { ...saved.env?.[github] }
+  if (value) env[name] = value
+  else delete env[name]
+  save(SECRETS, JSON.stringify({ ...saved, env: { ...saved.env, [github]: env } }, null, 2), 0o600)
+}
+
+/** The credentials a job brought with it. A node's worker uses these and nothing of its own. */
+let carried: Secrets | undefined
+
+export function useCredentials(secrets: Secrets): void {
+  carried = secrets
+}
+
+/** The credentials in use, to hand to a node with a job. */
+export function credentials(): Secrets {
+  const identity = gitIdentity()
+  return { claudeToken: claudeToken(), githubToken: githubToken(), gitName: identity?.name, gitEmail: identity?.email }
+}
+
+export function readSecrets(): Secrets {
+  if (carried) return carried
+  try {
+    return JSON.parse(readFileSync(SECRETS, 'utf8')) as Secrets
+  } catch {
+    return {}
+  }
+}
+
+/** Merge a change into the saved credentials; an empty value removes the entry. */
+export function saveSecrets(patch: Secrets): void {
+  const next = { ...readSecrets() } as Record<string, string>
+  for (const [key, value] of Object.entries(patch)) {
+    if (value?.trim()) next[key] = value.trim()
+    else delete next[key]
+  }
+  save(SECRETS, JSON.stringify(next, null, 2), 0o600)
+}
+
+/** Where a credential in use comes from. */
+export type Source = 'saved' | 'env'
+
+const fromEnv = (name: string) => process.env[name]?.trim() || undefined
+
+/**
+ * The token `claude setup-token` prints. It signs the Claude Code CLI inside a
+ * devcontainer in with the operator's Claude account.
+ */
+export function claudeToken(): string | undefined {
+  return readSecrets().claudeToken ?? fromEnv('CLAUDE_CODE_OAUTH_TOKEN')
+}
+
+export function claudeSource(): Source | undefined {
+  return readSecrets().claudeToken ? 'saved' : fromEnv('CLAUDE_CODE_OAUTH_TOKEN') ? 'env' : undefined
+}
+
+/** A GitHub token for push and `gh`; without one, both use the host's own git and gh login. */
+export function githubToken(): string | undefined {
+  return readSecrets().githubToken ?? fromEnv('GH_TOKEN')
+}
+
+export function githubSource(): Source | undefined {
+  return readSecrets().githubToken ? 'saved' : fromEnv('GH_TOKEN') ? 'env' : undefined
+}
+
+/** The author of actor's commits, when set; otherwise git's own configuration decides. */
+export function gitIdentity(): { name: string; email: string; source: Source } | undefined {
+  const saved = readSecrets()
+  if (saved.gitName && saved.gitEmail) return { name: saved.gitName, email: saved.gitEmail, source: 'saved' }
+  const name = fromEnv('ACTOR_GIT_NAME')
+  const email = fromEnv('ACTOR_GIT_EMAIL')
+  return name && email ? { name, email, source: 'env' } : undefined
+}
+
+/** The environment of a `gh` call: the token in use, if any, over the host's gh login. */
+export function ghEnv(): NodeJS.ProcessEnv {
+  const token = githubToken()
+  return token ? { ...process.env, GH_TOKEN: token } : process.env
+}
+
+function dockerHost(): string | undefined {
+  if (process.env.DOCKER_HOST) return process.env.DOCKER_HOST
+  try {
+    const host = execFileSync('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], {
+      encoding: 'utf8',
+    }).trim()
+    return host || undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The environment of every devcontainer and docker call. HOME points into the
+ * data folder: a devcontainer may mount `${HOME}/.claude`, and a task must
+ * not get the operator's own Claude settings, hooks and memory. Moving HOME
+ * hides the Docker context and the git identity, so both are passed on.
+ */
+export function containerEnv(): NodeJS.ProcessEnv {
+  const home = join(DATA, 'home')
+  const gitconfig = join(homedir(), '.gitconfig')
+  const host = dockerHost()
+  const token = claudeToken()
+  return {
+    ...process.env,
+    HOME: home,
+    // The devcontainer CLI resolves `${localEnv:CLAUDE_CODE_OAUTH_TOKEN}` from here.
+    ...(token ? { CLAUDE_CODE_OAUTH_TOKEN: token } : {}),
+    ...(host ? { DOCKER_HOST: host } : {}),
+    ...(existsSync(gitconfig) ? { GIT_CONFIG_GLOBAL: gitconfig } : {}),
+  }
+}

@@ -1,0 +1,263 @@
+import { Hono } from 'hono'
+import { existsSync, readFileSync } from 'node:fs'
+import { streamSSE } from 'hono/streaming'
+import { MAX_BYTES, MAX_FILES, cleanPath, copyAttachments, saveAttachment } from '../attachments.ts'
+import { comparison, originalOf } from '../comparison.ts'
+import { createTask, eventsAfter, getDiff, getEvent, getTask, listTasks, updateTask } from '../db.ts'
+import { loadFactory } from '../definition.ts'
+import { forPage } from '../record.ts'
+import { shotFile } from './agents.ts'
+import { bus } from '../events.ts'
+import { currentDiff, discard, proceed, progressOf, publish, say, start, stop } from '../scheduler.ts'
+import { EFFORTS, repositoryOf, stagesOf } from '../../core/factory.ts'
+import type { Effort } from '../../core/factory.ts'
+import { attachmentsOf } from '../../core/attachments.ts'
+import type { Attachment } from '../../core/attachments.ts'
+import type { Localized } from '../../core/i18n.ts'
+import type { Task, TaskEvent } from '../../core/task.ts'
+
+/** Tasks: starting one, its record and changes, and what the operator does with it. */
+export const routes = new Hono()
+
+routes.get('/api/tasks', c => c.json(listTasks()))
+
+const newId = () => `t${Date.now().toString(36)}`
+
+/** A model and an effort of a task's own, in place of the definition's, as a request names them; or what is wrong with them. */
+function chosen(body: { model?: string; effort?: string }): { model: string | null; effort: string | null } | { error: Localized } {
+  const model = body.model?.trim() || null
+  const effort = body.effort?.trim() || null
+  if (model && /\s/.test(model)) return { error: { ja: 'モデル名に空白は使えません。', en: 'A model name cannot have spaces.' } }
+  if (effort && !EFFORTS.includes(effort as Effort))
+    return { error: { ja: `effort は ${EFFORTS.join('、')} のどれかです。`, en: `effort is one of ${EFFORTS.join(', ')}.` } }
+  return { model, effort }
+}
+
+routes.post('/api/tasks', async c => {
+  // With files the request comes as a form: `files`, and `paths` (JSON) saying where each goes.
+  const form = c.req.header('content-type')?.startsWith('multipart/form-data')
+  if (form && Number(c.req.header('content-length') ?? 0) > MAX_BYTES) {
+    return c.json({ error: { ja: `添付は合わせて ${MAX_BYTES / 2 ** 20} MB までです。`, en: `Attachments may be ${MAX_BYTES / 2 ** 20} MB in all.` } }, 413)
+  }
+  const fields = form ? await c.req.parseBody({ all: true }) : undefined
+  const body = (fields ? { prompt: fields.prompt, repo: fields.repo, hold: fields.hold, model: fields.model, effort: fields.effort } : await c.req.json()) as {
+    title?: string
+    prompt?: string
+    repo?: string
+    hold?: string
+    model?: string
+    effort?: string
+  }
+  const files = fields ? [fields.files].flat().filter(entry => entry instanceof File) : []
+  if (files.length > MAX_FILES)
+    return c.json({ error: { ja: `添付は ${MAX_FILES} ファイルまでです。`, en: `At most ${MAX_FILES} files can be attached.` } }, 400)
+  const prompt = body.prompt?.trim() ?? ''
+  // Without a title, the first line of the request names the task.
+  const title = (body.title?.trim() || prompt.split('\n')[0]).slice(0, 100).trim()
+  if (!title) return c.json({ error: 'A task needs a request.' }, 400)
+  if (!body.repo || !repositoryOf(loadFactory(), body.repo)) {
+    return c.json({ error: 'Choose a repository from factory.yaml.' }, 400)
+  }
+  const id = newId()
+  // Waiting after the last stage is the review itself.
+  const stages = stagesOf(loadFactory(), body.repo)
+  if (body.hold && !stages.slice(0, -1).some(stage => stage.id === body.hold)) {
+    return c.json(
+      {
+        error: {
+          ja: `「${body.hold}」の後では止められません。最後より前の段階を選んでください。`,
+          en: `The task cannot wait after "${body.hold}". Choose a stage before the last.`,
+        },
+      },
+      400,
+    )
+  }
+  const choice = chosen(body)
+  if ('error' in choice) return c.json(choice, 400)
+  let task = createTask({ id, title, prompt, repo: body.repo, hold: body.hold || null, ...choice })
+  if (files.length) {
+    const paths = JSON.parse(String(fields?.paths ?? '[]')) as string[]
+    const attachments = new Map<string, Attachment>()
+    for (const [index, file] of files.entries()) {
+      const path = cleanPath(paths[index] ?? file.name)
+      if (path) attachments.set(path, saveAttachment(id, path, new Uint8Array(await file.arrayBuffer())))
+    }
+    task = updateTask(id, { attachments: JSON.stringify([...attachments.values()]) })
+  }
+  start(id)
+  return c.json(task, 201)
+})
+
+routes.get('/api/tasks/:id', c => {
+  const task = getTask(c.req.param('id'))
+  return task ? c.json(task) : c.json({ error: 'No such task.' }, 404)
+})
+
+/**
+ * Run a task's request again from the commit it started from, under another model or effort, to compare the
+ * runs. The repeat is a task of its own that names the one it repeats; a repeat of a repeat repeats the same
+ * original, so the runs of one request stay one comparison.
+ */
+routes.post('/api/tasks/:id/repeat', async c => {
+  const asked = getTask(c.req.param('id'))
+  if (!asked) return c.json({ error: 'No such task.' }, 404)
+  const original = originalOf(asked)
+  if (!original.base_sha) {
+    return c.json(
+      {
+        error: {
+          ja: 'このタスクはまだクローンまで進んでいないので、同じコミットからやり直せません。',
+          en: 'This task has not got as far as its clone, so there is no commit to repeat it from.',
+        },
+      },
+      409,
+    )
+  }
+  if (!loadFactory().repositories[original.repo])
+    return c.json(
+      { error: { ja: `定義にリポジトリ ${original.repo} がもうありません。`, en: `The definition no longer has the repository ${original.repo}.` } },
+      409,
+    )
+  const choice = chosen((await c.req.json().catch(() => ({}))) as { model?: string; effort?: string })
+  if ('error' in choice) return c.json(choice, 400)
+  const id = newId()
+  const files = attachmentsOf(original).length > 0
+  if (files && !copyAttachments(original, id)) {
+    return c.json(
+      {
+        error: {
+          ja: 'このタスクの添付ファイルはもう残っていないので、同じ依頼をやり直せません。添付はタスクが完了または破棄されると消えます。',
+          en: 'The files attached to this task are gone, so its request cannot be run again as it was. Attachments are removed when their task is done or discarded.',
+        },
+      },
+      409,
+    )
+  }
+  // It runs through to the review, whatever the original waited at: the runs are compared whole.
+  let task = createTask({
+    id,
+    title: original.title,
+    prompt: original.prompt,
+    repo: original.repo,
+    hold: null,
+    ...choice,
+    repeats: original.id,
+    start_sha: original.base_sha,
+  })
+  if (files) task = updateTask(id, { attachments: original.attachments })
+  start(id)
+  return c.json(task, 201)
+})
+
+/** The task's request as it went each time it was run: the original and its repeats, with what each cost and came to. */
+routes.get('/api/tasks/:id/comparison', c => {
+  const task = getTask(c.req.param('id'))
+  return task ? c.json(comparison(task)) : c.json({ error: 'No such task.' }, 404)
+})
+
+/** The changes so far: the reviewed snapshot once there is one, the live checkout before that. */
+routes.get('/api/tasks/:id/diff', async c => {
+  const task = getTask(c.req.param('id'))
+  if (!task) return c.json({ error: 'No such task.' }, 404)
+  const live = task.status === 'preparing' || task.status === 'running' || task.status === 'failed'
+  const diff = live ? await currentDiff(task).catch(() => null) : null
+  return c.json({ diff: diff ?? getDiff(task.id), live })
+})
+
+/** A picture a stage of the task took, as the report names it. */
+routes.get('/api/tasks/:id/shots/:name', c => {
+  const file = shotFile(c.req.param('id'), c.req.param('name'))
+  if (!file || !existsSync(file)) return c.json({ error: 'No such picture.' }, 404)
+  const type = file.endsWith('.png') ? 'image/png' : file.endsWith('.webp') ? 'image/webp' : 'image/jpeg'
+  return c.body(readFileSync(file), 200, { 'content-type': type, 'cache-control': 'private, max-age=3600' })
+})
+
+/** One event whole, as Claude Code wrote it: the record's stream cuts long tool input and output. */
+routes.get('/api/tasks/:id/events/:seq', c => {
+  const event = getEvent(c.req.param('id'), Number(c.req.param('seq')))
+  return event ? c.json(event) : c.json({ error: 'No such event.' }, 404)
+})
+
+/** The task's events from `after` on as the page draws them (`record.ts`), then live ones, and the task itself whenever it changes. */
+routes.get('/api/tasks/:id/events', c => {
+  const id = c.req.param('id')
+  if (!getTask(id)) return c.json({ error: 'No such task.' }, 404)
+  const after = Number(c.req.query('after') ?? c.req.header('Last-Event-ID') ?? 0)
+  return streamSSE(c, async stream => {
+    let last = after
+    const send = (event: TaskEvent) => {
+      if (event.seq <= last) return
+      last = event.seq
+      const drawn = forPage(event)
+      if (drawn) void stream.writeSSE({ id: String(event.seq), event: 'event', data: JSON.stringify(drawn) })
+    }
+    const sendTask = (task: Task) => {
+      if (task.id === id) void stream.writeSSE({ event: 'task', data: JSON.stringify(task) })
+    }
+    // What the task is doing right now. Not kept: a page that opens later gets the latest only.
+    const sendProgress = (progress: { taskId: string; text: string }) => {
+      if (progress.taskId === id) void stream.writeSSE({ event: 'progress', data: JSON.stringify(progress.text) })
+    }
+    // Subscribe first, then replay: an event stored in between arrives twice and `send` drops the copy.
+    bus.on(id, send)
+    bus.on('task', sendTask)
+    bus.on('progress', sendProgress)
+    for (const event of eventsAfter(id, after)) send(event)
+    sendProgress({ taskId: id, text: progressOf(id) })
+    await new Promise<void>(resolve => stream.onAbort(resolve))
+    bus.off(id, send)
+    bus.off('task', sendTask)
+    bus.off('progress', sendProgress)
+  })
+})
+
+const action = (statuses: Task['status'][], run: (task: Task, body: Record<string, string>) => void | Promise<void>) => async (c: import('hono').Context) => {
+  const task = getTask(c.req.param('id')!)
+  if (!task) return c.json({ error: 'No such task.' }, 404)
+  if (!statuses.includes(task.status)) return c.json({ error: `Not possible while the task is ${task.status}.` }, 409)
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, string>
+  void run(task, body)
+  return c.json({ ok: true })
+}
+
+// Held after a stage, approving lets the task go on; at the end of the line it publishes.
+const approve = action(['review'], task => (task.stage ? proceed(task.id) : publish(task.id)))
+
+routes.post('/api/tasks/:id/approve', c => {
+  const task = getTask(c.req.param('id'))
+  // A repeat is there to be compared: it never becomes a pull request.
+  if (task?.repeats && task.status === 'review' && !task.stage) {
+    return c.json(
+      {
+        error: {
+          ja: 'やり直しのタスクは比較のためのもので、PR にはなりません。見終えたら破棄してください。',
+          en: 'A repeat is there to be compared and does not become a pull request. Discard it when you have seen it.',
+        },
+      },
+      409,
+    )
+  }
+  return approve(c)
+})
+
+routes.post(
+  '/api/tasks/:id/message',
+  action(['review', 'running', 'preparing'], (task, body) => {
+    if (body.text?.trim()) say(task.id, body.text.trim())
+  }),
+)
+
+routes.post(
+  '/api/tasks/:id/retry',
+  action(['failed'], task => start(task.id)),
+)
+
+routes.post(
+  '/api/tasks/:id/stop',
+  action(['queued', 'preparing', 'running'], task => stop(task.id)),
+)
+
+routes.post(
+  '/api/tasks/:id/discard',
+  action(['queued', 'preparing', 'running', 'review', 'failed'], task => discard(task.id)),
+)

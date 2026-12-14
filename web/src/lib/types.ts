@@ -1,0 +1,456 @@
+import type { Localized } from "@/i18n"
+
+/** What the server answers, as the page reads it: the counterpart of the server's own types. */
+
+export type Status = "queued" | "preparing" | "running" | "review" | "publishing" | "done" | "failed" | "discarded"
+
+export interface Task {
+  id: string
+  title: string
+  prompt: string
+  repo: string
+  status: Status
+  stage: string | null
+  branch: string | null
+  /** The commit the task's branch started from, once it has been cloned. */
+  base_sha: string | null
+  session_id: string | null
+  summary: string | null
+  pr_url: string | null
+  /** What became of the pull request: still open, merged, or closed without a merge. */
+  pr_state: "open" | "merged" | "closed" | null
+  /** The pull request as the repository's template has it, filled in by the last stage; null without a template. The body comes with a single task only. */
+  pr_title: string | null
+  pr_body?: string | null
+  /** The name the pull request's branch is to get, where the repository has a rule for branch names. */
+  pr_branch: string | null
+  /** Why the task failed. It may be the JSON of a localized text, which `localize` reads. */
+  error: string | null
+  cost_usd: number
+  /** The node the task's checkout and containers are on, once it has been placed. */
+  node: string | null
+  /** The files handed over with the request, as JSON: `{ path, size }[]`. */
+  attachments: string | null
+  /** The stage after which the task waits for the operator before it goes on; null to run through to the review. */
+  hold: string | null
+  /** The model and the effort chosen for this task; null for the definition's. */
+  model: string | null
+  effort: string | null
+  /** The task whose request this one runs again, to compare the runs; null for a request of the operator's own. A repeat is never published. */
+  repeats: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** One run of a request in a comparison: the original task, or a repeat of it. Seconds are seconds at work; tokens are every token sent and written. */
+export interface ComparedRun {
+  id: string
+  repeat: boolean
+  status: Status
+  pr_url: string | null
+  pr_state: Task["pr_state"]
+  /** Whether it came before the operator with every stage done; a repeat is discarded afterwards whatever it was worth. */
+  reviewed: boolean
+  model: string | null
+  effort: string | null
+  cost: number
+  seconds: number
+  turns: number
+  tokens: number
+  /** How the checks went in the last report that listed any. */
+  checks: { passed: number; failed: number; skipped: number } | null
+  scores: { scorer: string; title: Localized; label: "pass" | "fail" | "unclear"; reason: Localized }[]
+  created_at: string
+}
+
+/** A task's request as it went each time it was run: the original first, then its repeats. */
+export interface Comparison {
+  original: string
+  /** Whether the original has a commit to repeat it from. */
+  repeatable: boolean
+  runs: ComparedRun[]
+}
+
+export interface TaskEvent {
+  seq: number
+  at: string
+  stage: string | null
+  data: Record<string, unknown>
+}
+
+/** Something that runs beside a repository's environment: a backend from another repository, or an image. */
+export interface Service {
+  name: string
+  repository?: string
+  image?: string
+  command?: string
+  port?: number
+  env?: Record<string, string>
+  timeout?: number
+  caches?: string[]
+}
+
+/** What a repository needs running beside it. Claude Code works it out in the repository's first task. */
+export interface Recipe {
+  services: Service[]
+  env: Record<string, string>
+  /** The project's own setup, run once the services are up. */
+  setup: string[]
+  /** The project's own tests and checks. */
+  checks: string[]
+  /** Folders kept on the node between the repository's tasks. */
+  caches: string[]
+  /** What a task may use on its node: CPUs, and memory in GiB. */
+  resources?: Partial<Resources>
+  /** The most memory (GiB) one container of a task was seen to hold. */
+  measured?: { memory: number; at: string }
+  /** Values only the operator has, by the name they are entered under. */
+  secrets: { name: string; description: string; required: boolean }[]
+  missing: string[]
+  /** Checks found to fail on the unchanged base. */
+  known: { command: string; failure: string; cause: string; commit: string }[]
+  notes: string
+  source: "agent" | "operator"
+  updatedAt: string
+  lastStart?: { ok: boolean; at: string; error?: Localized }
+}
+
+/** A correction to a repository's recipe that a task proposed; the operator takes it or drops it. */
+export interface Proposal {
+  task: string
+  title: string
+  at: string
+  reasons: string[]
+  recipe: Recipe
+}
+
+export interface Resources {
+  cpus: number
+  memory: number
+}
+
+/** A machine tasks run on, with what it has and what runs there. Sizes are in bytes, `capacity` and `used` in CPUs and GiB. */
+export interface Node {
+  name: string
+  joinedAt: string
+  /** The operator's limits; left out, all CPUs and 80% of the memory. */
+  cpus?: number
+  memory?: number
+  /** Whether its agent is asking for work right now, and when it last did. */
+  there: boolean
+  seenAt: string | null
+  status: {
+    cpus: number
+    memory: number
+    available: number | null
+    /** Whether the node reaches GitHub. */
+    online: boolean
+    disk: { free: number; total: number } | null
+    tools: Record<"docker" | "devcontainer" | "git" | "gh", string | null>
+    caches: { volume: string; repository: string; path: string; size: number | null }[]
+    /** Environments saved as images, so that a repository's next task does not create its environment from the start. */
+    snapshots: { image: string; repository: string; size: number | null }[]
+    pool: { parent: string; memory: number } | null
+  } | null
+  error: Localized | null
+  capacity: Resources | null
+  used: Resources
+  tasks: { id: string; title: string }[]
+  kept: number
+}
+
+export interface Nodes {
+  nodes: Node[]
+  /** What a machine runs to join, and whether this server has the agent's image to hand out. */
+  join: { command: string; image: boolean }
+}
+
+/** A stage of the line: what Claude Code is told in it, and the form its report has to fit. */
+export interface Stage {
+  id: string
+  title: Localized
+  prompt: string
+  /** The form the stage's final answer has to fit; edited in the YAML. */
+  report?: { key: string; title: Localized; type: "text" | "list" | "files" | "checks" | "images"; description?: string; attention?: boolean }[]
+  /** The kinds of lines the stage's running record is made of; the first opens a step. Edited in the YAML. */
+  log?: LogLine[]
+  /** The model and the effort this stage runs with, where they differ from the definition's. Edited in the YAML. */
+  model?: string
+  effort?: string
+  /** A condition, in words, under which the task goes past this stage. Edited in the YAML. */
+  skip?: string
+  /** A condition under which the task waits for the operator after this stage. Edited in the YAML. */
+  gate?: string
+}
+
+/** One kind of line in a stage's running record: Claude Code writes it as `[key] …`. */
+export interface LogLine {
+  key: string
+  title: Localized
+  description?: string
+}
+
+/** One line of the factory's journal. */
+export interface LogEntry {
+  seq: number
+  at: string
+  level: "info" | "warn" | "error"
+  /** Who says it: `server`, or a node's name. */
+  source: string
+  task_id: string | null
+  kind: string
+  text: Localized
+  data: unknown
+}
+
+/** What a node held at a moment: memory in GiB, CPUs as counts. */
+export interface Sample {
+  at: string
+  node: string
+  memory_total: number
+  memory_used: number
+  memory_tasks: number
+  cpus_total: number
+  cpus_tasks: number
+  working: number
+  /** The load average over a minute, and the free disk in GiB; null where the node did not say. */
+  load: number | null
+  disk_free: number | null
+}
+
+/** What Claude Code did over a span of time, read from the tasks' records. Tokens are counts; seconds are seconds. */
+export interface LlmMetrics {
+  totals: {
+    cost: number
+    input: number
+    cacheRead: number
+    cacheWrite: number
+    output: number
+    turns: number
+    answers: number
+    toolCalls: number
+    toolErrors: number
+    runs: number
+    failedRuns: number
+    tasks: number
+    seconds: number
+  }
+  series: { at: string; cost: number; tokens: number; runs: number }[]
+  stages: {
+    id: string
+    title: Localized
+    repo: string
+    runs: number
+    cost: number
+    tokens: number
+    output: number
+    turns: number
+    seconds: number
+    longest: number
+    failed: number
+    /** Tokens the model was sent at its first and its last answer (the median over the runs) and the most any run reached; null where no run said. */
+    context: { start: number; end: number; peak: number } | null
+    /** The subagents' share of the tokens sent, 0 to 1; null where nothing was counted. */
+    subagents: number | null
+  }[]
+  /** `results` are the calls that came back, and `chars` the characters of text they gave the model to read. */
+  tools: { name: string; calls: number; errors: number; results: number; chars: number; seconds: number; median: number; longest: number }[]
+  models: string[]
+  /** Tokens by kind and cost by model, as Claude Code reports them, subagents' calls included. */
+  byModel: { model: string; input: number; cacheRead: number; cacheWrite: number; output: number; cost: number; runs: number }[]
+  tasks: {
+    id: string
+    title: string
+    repo: string
+    at: string
+    runs: number
+    cost: number
+    tokens: number
+    cacheRead: number
+    output: number
+    turns: number
+    toolCalls: number
+    seconds: number
+    failed: boolean
+  }[]
+}
+
+/** Why a run failed, as far as its error says. */
+export type FailureCause = "login" | "killed" | "memory" | "environment" | "stopped" | "restart" | "other"
+
+/** How the factory itself is doing over a span of time. Seconds are seconds; costs are dollars. */
+export interface FactoryAnalytics {
+  funnel: { requested: number; reviewed: number; published: number; merged: number }
+  standing: { working: number; review: number; open: number; failed: number; discarded: number; closed: number }
+  quality: { firstPass: number; published: number; sendBacks: number; sentBack: number }
+  time: { worked: number; waited: number; toReview: number; toPull: number; waitPerTask: number }
+  cost: { total: number; perPull: number | null; perMerged: number | null; rework: number; lost: number }
+  causes: { cause: FailureCause; count: number }[]
+  /** Runs of a stage by the instructions, model and effort they ran with: what a change to the definition did. */
+  versions: {
+    stage: string
+    repo: string
+    title: Localized
+    version: { instructions: string; model: string | null; effort: string | null }
+    runs: number
+    seconds: number
+    cost: number
+  }[]
+  tasks: {
+    id: string
+    title: string
+    repo: string
+    at: string
+    outcome: "merged" | "open" | "closed" | "review" | "working" | "failed" | "discarded"
+    reviewed: boolean
+    published: boolean
+    sendBacks: number
+    worked: number
+    waited: number
+    toReview: number | null
+    toPull: number | null
+    cost: number
+    rework: number
+    causes: FailureCause[]
+  }[]
+}
+
+export interface Telemetry {
+  nodes: Record<string, Sample[]>
+  /** How each stage went over the last week: seconds, and what it cost. */
+  stages: { id: string; title: Localized; repo: string; runs: number; median: number; shortest: number; longest: number; cost: number }[]
+  /** What happened to tasks on each day of the span, and what the tasks asked for that day cost. */
+  days: { day: string; started: number; review: number; published: number; failed: number; cost: number }[]
+  totals: { started: number; review: number; published: number; failed: number; cost: number }
+}
+
+export interface FactoryConfig {
+  /** `stages` of a repository are the stages its tasks go through; `ownStages` says they are not the factory's. */
+  /** `env` holds the names of the variables entered for the repository; their values never leave the server. `resources` is what a task of it asks its node for. */
+  repositories: {
+    name: string
+    github: string
+    base: string
+    pr_template: string
+    pr_title: string
+    pr_branch: string
+    pr_label: string
+    stages: Stage[]
+    ownStages: boolean
+    recipe: Recipe | null
+    env: string[]
+    resources: Resources
+  }[]
+  stages: Stage[]
+  model: string | null
+  /** Claude Code's effort level; null leaves it to Claude Code. */
+  effort: string | null
+  /** The model Claude Code's subagents run on; null for the same model. */
+  subagents: string | null
+  signedIn: boolean
+  /** Saved from the settings page, as opposed to read from `factory.yaml`. */
+  custom: boolean
+  /** The pull request template of a repository that has none of its own. */
+  prTemplateDefault: string
+  /** The rule for pull request titles of a repository that states none of its own. */
+  prTitleDefault: string
+}
+
+/** A skill actor keeps: a folder of instructions from a GitHub repository, at one commit. */
+export interface Skill {
+  name: string
+  description: string
+  github: string
+  path: string
+  sha: string
+  enabled: boolean
+  files: number
+  /** Whether it holds anything to run rather than to read. */
+  scripts: boolean
+}
+
+/** A skill found on GitHub, before it is taken; `text` is its SKILL.md. */
+export interface FoundSkill {
+  github: string
+  sha: string
+  path: string
+  name: string
+  description: string
+  files: { path: string; size: number }[]
+  scripts: boolean
+  text: string
+}
+
+/** The skills and tools a task's environment is given, and the skills the page offers to add. */
+export interface Equipment {
+  skills: Skill[]
+  tools: { id: string; title: string; description: Localized; homepage: string; licence: string; version: string; enabled: boolean }[]
+  suggested: { github: string; path: string; why: Localized }[]
+}
+
+/** Where a credential in use comes from. */
+type Source = "saved" | "env"
+
+/** What actor is signed in to, as checked by the server. No secret ever comes back. */
+export interface Connections {
+  claude: { connected: boolean; source: Source | null; lastSuccess: string | null }
+  github: {
+    connected: boolean
+    source: Source | "gh" | null
+    login: string | null
+    error: Localized | null
+    repositories: { name: string; github: string; push: boolean; error: Localized | null }[]
+  }
+  git: { name: string | null; email: string | null; source: Source | "gitconfig" | null }
+}
+
+/** A change to the definition that Claude Code proposed from the tasks' records. */
+export interface Improvement {
+  id: string
+  created_at: string
+  status: "proposed" | "approved" | "rejected" | "reverted"
+  decided_at: string | null
+  /** What the operator said when rejecting it. */
+  note: string | null
+  title: Localized
+  problem: Localized
+  change: Localized
+  expected: Localized
+  /** The tasks it rests on; a task that is gone has no title. */
+  tasks: { id: string; title: string | null }[]
+  /** Replacements in the definition's YAML. */
+  edits: { old: string; new: string }[]
+}
+
+/** The scorers with what they found in the tasks' results, and how the last scoring went. */
+export interface Scores {
+  scorers: {
+    id: string
+    title: Localized
+    question: Localized
+    pass: number
+    fail: number
+    unclear: number
+    /** The tasks that did not pass, newest first. */
+    failed: { task: string; title: string; label: "fail" | "unclear"; reason: Localized; at: string }[]
+  }[]
+  /** Tasks with a result and no score yet; `most` of them are scored in one go. */
+  waiting: number
+  most: number
+  run: { at: string; running: boolean; scored?: number; cost?: number; error?: Localized } | null
+  signedIn: boolean
+}
+
+export interface Improvements {
+  proposals: Improvement[]
+  /** Corrections to repositories' recipes that tasks proposed and the operator has not answered; `name` is the repository's. */
+  recipes: (Proposal & { name: string })[]
+  /** How the last look at the records went; null when there has been none since the server started. */
+  look: { at: string; running: boolean; found?: number; dropped?: number; note?: Localized; cost?: number; error?: Localized } | null
+  signedIn: boolean
+}
+
+export type Action = "approve" | "message" | "retry" | "stop" | "discard"
+
+/** The effort levels Claude Code takes; what each is for is in the texts, under its name. */
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const

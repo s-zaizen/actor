@@ -1,0 +1,73 @@
+# Environments and recipes
+
+A task works in an environment of its own: a clone of the repository and the containers the repository's own development setup describes, with whatever has to run beside it. This page covers how that environment is chosen and started, what Claude Code is told about it, and what is kept between tasks.
+
+## The environment
+
+A task's clone is made under `data/work/<task>/` on its node, on a branch `actor/<task>`, from actor's own copy of the repository under `data/cache/`, so only new commits are downloaded. The environment follows from what the repository holds, best first:
+
+1. its devcontainer (`.devcontainer/devcontainer.json`, `.devcontainer.json`, or one under `.devcontainer/<name>/`);
+2. its Compose file (`compose.yaml` and its other names): the service built from the repository, else the first;
+3. its `Dockerfile`;
+4. a standard Ubuntu image with the toolchains its files ask for (Node.js, Rust, Go, Python).
+
+A Compose file or a Dockerfile often describes production rather than development: when Claude Code cannot run in one, the next is tried. Every kind is started with the [devcontainer CLI](https://github.com/devcontainers/cli).
+
+actor starts an environment with changes of its own, written to `.devcontainer/.actor.*` in the clone and never committed:
+
+- a Compose project name of its own, so that a clone named like the operator's own checkout does not attach to the operator's devcontainer;
+- no host network and no published ports, so that tasks running side by side cannot collide;
+- the task's limits on memory and CPU, and its node's shared pool and container runtime where the node has them ([nodes](nodes.md));
+- `CLAUDE_CODE_OAUTH_TOKEN` and the repository's variables in the container's environment, passed through the CLI's own environment rather than written to a file.
+
+The devcontainer CLI runs with `HOME` set to `data/home`: a devcontainer that mounts `~/.claude` would otherwise hand a task the operator's own Claude settings, hooks and memory.
+
+While a task is being prepared, the page shows where it is: the image build, each of the repository's own setup scripts, each service's start and each setup step, with the latest line of output and how long it has been at it.
+
+## The recipe
+
+What a project expects before work can start is the same for every task, and nobody should have to choose it per task. In a repository's first task, Claude Code reads the repository (and the other repositories of the definition, which are put beside it to be read) and writes a recipe:
+
+| Part | What it says |
+| --- | --- |
+| `services` | What has to run beside it, in order: an image as it is (a database), or another repository of the definition started in its own environment with a command. Each has a name, which is its host name on the task's own network, and a port actor waits for. |
+| `env` | The environment variables that point the repository at the services. |
+| `setup` | The project's own setup commands: install, build, migrate, seed. |
+| `checks` | The project's tests and checks; the stages are told to run the ones a change touches. |
+| `secrets` | The names of the values only the operator has, with what each is for. |
+| `caches` | Folders kept between tasks (below). |
+| `resources` | What one task needs: CPUs, and memory in GiB. |
+| `missing` | What could not be set up, and why. |
+| `known` | Checks seen to fail on the unchanged base, so that later tasks do not take them for their own doing. |
+| `notes` | What whoever works there should know. |
+
+The instructions Claude Code gets for this are `server/src/node/environment.md`. The recipe is kept in `data/recipes/` and later tasks start from it. actor starts the services on the task's network, waits for each port, then runs the setup. When a start or the setup fails, Claude Code gets the failure and corrects the recipe, twice at most. A recipe the operator wrote or edited is not rewritten by Claude Code.
+
+Every stage is told what runs, which variables are set, what the setup did, which checks the project defines, which values are missing, and which checks are known to fail. The stages also get the recipe as a file (`.actor/environment.json`) and correct it when they find it differs from what is there: something listed as missing that works, a check that cannot run as written, a check that fails on the unchanged base. Such a correction is a proposal: the Self Improvement page shows it with the task's reasons, and it becomes the recipe only when the operator approves it.
+
+The settings page shows each repository's recipe, how its last start went, and what it needs; the operator can edit it there, or have it worked out again.
+
+## Variables and secrets
+
+A repository's variables and secrets (API keys, client secrets, anything its `.env` would hold) are entered on the settings page, by name; a recipe lists the names it could use. They are saved in `data/secrets.json`, never sent back to the page, and reach the repository's environment and the services started from repositories as environment variables. A recipe passes one on under another name, or to a service started from an image, by writing `${NAME}` in a value.
+
+## Caches and saved environments
+
+A task's clone, branch, containers, database and network are its own. What is shared is only what a recipe lists under `caches`: folders of an environment that hold downloaded dependencies or build output, such as a pnpm store or cargo's `target` and registry. Each is a Docker volume per repository and folder, mounted into every task of that repository and kept when a task ends, so that a later task downloads and builds only what changed.
+
+The environment itself is kept too. Once a repository's environment has been created on a node (its image built, its features installed, its creation scripts run), actor saves the container as an image, before anything of the task is in it. The repository's next task on that node starts from the saved image and skips the build and the scripts `onCreateCommand`, `updateContentCommand` and `postCreateCommand`. The image is named after what defines the environment, so a change to the repository's `.devcontainer`, Compose file or `Dockerfile` makes a new one, and an environment that does not start from its saved image is created from the start again. A node that saves an environment hands it to the server, and a node that lacks it loads it from there ([nodes](nodes.md)).
+
+The settings page lists each node's caches and saved environments with their sizes, and removes one on request.
+
+## Skills and tools
+
+A task's environment can be given more than the repository holds. The settings page lists both kinds, each on or off; what is on goes into the environment from the next task, and the task's preparation report names what it got.
+
+- **Skills** are folders with a `SKILL.md`, as Claude Code reads them. Paste a GitHub repository, or the URL of a folder in one; actor shows each skill it finds there with its `SKILL.md` and whether it holds scripts, and the one you add is fetched at that commit and kept under `data/skills/`. It stays at that commit until you ask for the newest. For a task, the skills that are on are written to `~/.claude/skills/` in the environment, outside the clone, so they never show in a diff; a skill the repository has itself (`.claude/skills/`) is used as always. A skill is instructions and scripts someone else wrote, and it runs beside the repository's code and credentials: read it before you add it.
+- **Tools** are programs installed in the environment: the ones listed in `server/src/core/equipment.ts`, each at one version. They are kept in a cache of the repository (`/opt/actor-tools`), so only a repository's first task on a node downloads them, and the stages are told what is there. A tool that cannot be installed is said in the record and the task goes on without it.
+  - `agent-browser` gives the stages a browser they drive from the shell, for looking at a user interface and taking screenshots. It drives a Chrome or Chromium: it downloads one where there is a build for the platform; on Linux arm64, where there is none, the stages are told to get one and to write how into the recipe.
+  - `rtk` (its Apache-2.0 edition) shortens the output of commands before the agent reads it. Whether that lowers a task's cost depends on the task, so it is off until you have compared runs with and without it. `rtk gain` in a task's environment says what it saved there. An agent that wants a command's output as it is goes around it with `rtk bypass`; where most commands are run that way, it saves little.
+
+## Files that come with a request
+
+Files can go along with a request: attach them in the composer (button, drop or paste; a dropped folder keeps its layout). The server keeps them in `data/attachments/<task>` until the task is done or discarded, the task's node fetches them into the clone under `.actor/attachments/`, which git there ignores, and the request tells Claude Code where they are. Up to 200 files and 200 MB per task.

@@ -1,0 +1,266 @@
+import { Hono } from 'hono'
+import { definitionProblem, factoryIsCustom, factoryText, loadFactory, resetFactory, saveFactory, saveFactoryText } from '../definition.ts'
+import { listModels } from '../models.ts'
+import { readProposal, readRecipe, removeProposal, removeRecipe, saveRecipe } from '../recipes.ts'
+import { claudeToken, ghEnv, repositoryEnv, saveRepositoryEnv } from '../../core/credentials.ts'
+import { run } from '../../core/exec.ts'
+import { DEFAULT_TEMPLATE, DEFAULT_TITLE_RULE } from '../../core/template.ts'
+import { flowOf, labelOf, parseFactory, parseGithub, PR_LABEL, repositoryOf, stagesOf } from '../../core/factory.ts'
+import type { Factory } from '../../core/factory.ts'
+import { inLanguage, mapped, readLocalized, said } from '../../core/i18n.ts'
+import type { Localized } from '../../core/i18n.ts'
+import { ENV_NAME, requested } from '../../core/recipe.ts'
+import { parseRecipe } from '../../core/recipe.ts'
+
+/** The factory's definition and what belongs to each repository: its recipe, its variables. */
+export const routes = new Hono()
+
+routes.get('/api/config', c => {
+  const factory = loadFactory()
+  return c.json({
+    repositories: Object.entries(factory.repositories).map(([name, repo]) => ({
+      name,
+      github: repo.github,
+      base: repo.base ?? '',
+      pr_template: repo.pr_template ?? '',
+      pr_title: repo.pr_title ?? '',
+      pr_branch: repo.pr_branch ?? '',
+      // The stages its tasks go through, and whether that is a line of its own.
+      stages: stagesOf(factory, name),
+      ownStages: Boolean(repo.stages?.length),
+      // The line its pull requests' descriptions are signed with; empty for none.
+      pr_label: labelOf(repo) ?? '',
+      // What runs beside it, once its first task has worked that out.
+      recipe: readRecipe(repo.github) ?? null,
+      // The names of the variables entered for it. Their values never come back.
+      env: Object.keys(repositoryEnv(repo.github)),
+      // What a task of it asks its node for.
+      resources: requested(readRecipe(repo.github)),
+    })),
+    stages: factory.stages,
+    model: factory.agent.model ?? null,
+    effort: factory.agent.effort ?? null,
+    subagents: factory.agent.subagents ?? null,
+    signedIn: Boolean(claudeToken()),
+    // Saved from the settings page, as opposed to read from factory.yaml.
+    custom: factoryIsCustom(),
+    // What a repository without a pull request template of its own gets.
+    prTemplateDefault: DEFAULT_TEMPLATE,
+    prTitleDefault: DEFAULT_TITLE_RULE,
+  })
+})
+
+routes.post('/api/factory', async c => {
+  const body = (await c.req.json()) as {
+    repositories?: { name?: string; github?: string; base?: string; pr_template?: string; pr_title?: string; pr_branch?: string; pr_label?: string }[]
+    model?: string | null
+    effort?: string | null
+    subagents?: string | null
+    stages?: Factory['stages']
+  }
+  const repositories: Factory['repositories'] = {}
+  const before = loadFactory()
+  for (const entry of body.repositories ?? []) {
+    const github = parseGithub(entry.github ?? '')
+    if (!github) {
+      return c.json(
+        {
+          error: {
+            ja: `「${entry.github}」は GitHub のリポジトリとして読めません。URL か owner/repo を入れてください。`,
+            en: `"${entry.github}" cannot be read as a GitHub repository. Enter a URL or owner/repo.`,
+          },
+        },
+        400,
+      )
+    }
+    const name = entry.name?.trim() || github.split('/')[1]
+    if (Object.hasOwn(repositories, name))
+      return c.json({ error: { ja: `同じ名前のリポジトリがあります（${name}）。`, en: `Two repositories have the same name (${name}).` } }, 400)
+    let base = entry.base?.trim()
+    if (!base) {
+      // Asking GitHub for the default branch also shows, before any task, that the repository can be read.
+      const found = await run('gh', ['api', `repos/${github}`, '--jq', '.default_branch'], { env: ghEnv() })
+      if (found.code !== 0) {
+        return c.json(
+          {
+            error: {
+              ja: `${github} が見つからないか、読む権限がありません。GitHub の連携を確かめてください。`,
+              en: `${github} was not found, or may not be read. Check the GitHub connection.`,
+            },
+          },
+          400,
+        )
+      }
+      base = found.stdout.trim()
+    }
+    // An entry without the field is from a page loaded before the field was there: the label stays as the default has it.
+    const label = entry.pr_label?.trim()
+    repositories[name] = {
+      github,
+      base,
+      ...(entry.pr_template?.trim() ? { pr_template: entry.pr_template.trim() } : {}),
+      ...(entry.pr_title?.trim() ? { pr_title: entry.pr_title.trim() } : {}),
+      ...(entry.pr_branch?.trim() ? { pr_branch: entry.pr_branch.trim() } : {}),
+      // The rows of the page do not edit a repository's own stages; they stay as the definition has them.
+      ...(repositoryOf(before, name)?.github === github && before.repositories[name].stages ? { stages: before.repositories[name].stages } : {}),
+      ...(label === '' ? { pr_label: false as const } : label && label !== PR_LABEL ? { pr_label: label } : {}),
+    }
+  }
+  const factory: Factory = {
+    repositories,
+    agent: {
+      ...(body.model?.trim() ? { model: body.model.trim() } : {}),
+      ...(body.effort ? { effort: body.effort as Factory['agent']['effort'] } : {}),
+      ...(body.subagents?.trim() ? { subagents: body.subagents.trim() } : {}),
+    },
+    // A title comes as one text or as a map of the languages, and is kept as it came.
+    stages: (body.stages ?? []).map(stage => ({
+      id: stage.id,
+      title: mapped(readLocalized(stage.title), text => text.trim()),
+      prompt: stage.prompt,
+      ...(stage.report?.length
+        ? { report: stage.report.map(section => ({ ...section, title: mapped(readLocalized(section?.title), text => text.trim()) })) }
+        : {}),
+      ...(stage.log?.length ? { log: stage.log.map(line => ({ ...line, title: mapped(readLocalized(line?.title), text => text.trim()) })) } : {}),
+      // The page's rows do not edit these; they come back as the page was given them.
+      ...flowOf(stage),
+    })),
+  }
+  const problem = definitionProblem(factory)
+  if (problem) return c.json({ error: problem }, 400)
+  saveFactory(factory)
+  return c.json({ ok: true })
+})
+
+/** Where GitHub looks for a repository's pull request template. */
+const TEMPLATE_PATHS = ['.github', '', 'docs'].flatMap(folder =>
+  ['pull_request_template.md', 'PULL_REQUEST_TEMPLATE.md'].map(file => (folder ? `${folder}/${file}` : file)),
+)
+
+/** A repository's own pull request template, read from GitHub, for the settings page to take over. */
+routes.post('/api/github/pr-template', async c => {
+  const body = (await c.req.json()) as { github?: string; base?: string }
+  const github = parseGithub(body.github ?? '')
+  if (!github) return c.json({ error: { ja: 'GitHub のリポジトリとして読めません。', en: 'This cannot be read as a GitHub repository.' } }, 400)
+  const base = body.base?.trim()
+  if (base && !/^[\w./-]+$/.test(base))
+    return c.json({ error: { ja: 'ベースブランチの名前に使えない文字があります。', en: "The base branch's name has characters that cannot be used." } }, 400)
+  for (const path of TEMPLATE_PATHS) {
+    const found = await run(
+      'gh',
+      ['api', '-H', 'Accept: application/vnd.github.raw', `repos/${github}/contents/${path}${base ? `?ref=${encodeURIComponent(base)}` : ''}`],
+      { env: ghEnv() },
+    )
+    if (found.code === 0 && found.stdout.trim()) return c.json({ path, template: found.stdout })
+  }
+  return c.json(
+    {
+      error: {
+        ja: `${github} に PR のテンプレートが見つかりません（.github、ルート、docs の pull_request_template.md）。`,
+        en: `${github} has no pull request template (pull_request_template.md in .github, the root or docs).`,
+      },
+    },
+    404,
+  )
+})
+
+/** The models the connected account can use, for choosing one on the settings page. */
+routes.get('/api/models', async c => {
+  try {
+    return c.json({ models: await listModels() })
+  } catch (cause) {
+    const why = said(cause)
+    return c.json(
+      { error: { ja: `モデルの一覧を取得できません: ${inLanguage(why, 'ja')}`, en: `The list of models cannot be fetched: ${inLanguage(why, 'en')}` } },
+      502,
+    )
+  }
+})
+
+/** The definition as YAML, for editing it whole. */
+routes.get('/api/factory/yaml', c => c.json({ text: factoryText() }))
+
+routes.post('/api/factory/yaml', async c => {
+  const { text = '' } = (await c.req.json()) as { text?: string }
+  let factory: Factory
+  try {
+    factory = parseFactory(text)
+  } catch (cause) {
+    const why = said(cause)
+    return c.json({ error: { ja: `定義として読めません: ${inLanguage(why, 'ja')}`, en: `This cannot be read as a definition: ${inLanguage(why, 'en')}` } }, 400)
+  }
+  const problem = definitionProblem(factory)
+  if (problem) return c.json({ error: problem }, 400)
+  saveFactoryText(text)
+  return c.json({ ok: true })
+})
+
+routes.post('/api/factory/reset', c => {
+  resetFactory()
+  return c.json({ ok: true })
+})
+
+const NO_REPOSITORY: Localized = { ja: 'そのリポジトリは定義にありません。', en: 'That repository is not in the definition.' }
+
+/** Replace a repository's recipe with the operator's own. */
+routes.post('/api/recipes/:name', async c => {
+  const factory = loadFactory()
+  const repo = repositoryOf(factory, c.req.param('name'))
+  if (!repo) return c.json({ error: NO_REPOSITORY }, 404)
+  try {
+    // What was measured is not the operator's to write, and stays.
+    saveRecipe(repo.github, { ...parseRecipe(await c.req.json(), repo.github, factory, 'operator'), measured: readRecipe(repo.github)?.measured })
+  } catch (error) {
+    return c.json({ error: said(error) }, 400)
+  }
+  return c.json({ ok: true })
+})
+
+/** Answer a task's proposal for a repository's recipe: take it as the recipe, or drop it. */
+routes.post('/api/recipes/:name/proposal', async c => {
+  const repo = repositoryOf(loadFactory(), c.req.param('name'))
+  if (!repo) return c.json({ error: NO_REPOSITORY }, 404)
+  const proposal = readProposal(repo.github)
+  if (!proposal) return c.json({ error: { ja: '修正案はもうありません。', en: 'The proposal is no longer there.' } }, 404)
+  const { accept } = (await c.req.json()) as { accept?: boolean }
+  if (accept) {
+    const recipe = readRecipe(repo.github)
+    // The operator's recipe stays the operator's; what was measured and how the last start went are not the proposal's to say.
+    saveRecipe(repo.github, {
+      ...proposal.recipe,
+      source: recipe?.source ?? 'agent',
+      updatedAt: new Date().toISOString(),
+      measured: recipe?.measured,
+      lastStart: recipe?.lastStart,
+    })
+  }
+  removeProposal(repo.github)
+  return c.json({ ok: true })
+})
+
+/** Set one of a repository's environment variables or secrets; an empty value removes it. */
+routes.post('/api/repositories/:name/env', async c => {
+  const repo = repositoryOf(loadFactory(), c.req.param('name'))
+  if (!repo) return c.json({ error: NO_REPOSITORY }, 404)
+  const { name = '', value = '' } = (await c.req.json()) as { name?: string; value?: string }
+  if (!ENV_NAME.test(name.trim()))
+    return c.json(
+      {
+        error: {
+          ja: '名前は英数字と _ で、数字以外から始めてください（例: OPENAI_API_KEY）。',
+          en: 'A name has letters, digits and _, and does not start with a digit (e.g. OPENAI_API_KEY).',
+        },
+      },
+      400,
+    )
+  saveRepositoryEnv(repo.github, name.trim(), value)
+  return c.json({ ok: true })
+})
+
+/** Forget a repository's recipe; Claude Code works it out again in the next task. */
+routes.post('/api/recipes/:name/reset', c => {
+  const repo = repositoryOf(loadFactory(), c.req.param('name'))
+  if (!repo) return c.json({ error: NO_REPOSITORY }, 404)
+  removeRecipe(repo.github)
+  return c.json({ ok: true })
+})

@@ -1,0 +1,209 @@
+# Architecture
+
+How actor's parts fit together: the parts and what they talk to, a task's path, what is kept where, the loops that improve the factory, and where each of these is in the code.
+
+## The parts
+
+One server, any number of nodes. The server keeps everything actor knows and decides which node runs what. A node runs tasks in containers and keeps nothing between jobs but checkouts, caches and saved environments. The machine the server is on is usually a node too.
+
+```mermaid
+flowchart LR
+  operator([Operator])
+
+  subgraph server_machine [Server machine]
+    page["Page<br/>web/ (React)"]
+    control["Server<br/>server/src/control<br/>API :12000 · agents :12001"]
+    data[("data/<br/>actor.db · factory.yaml<br/>recipes · secrets · skills<br/>snapshots · shots")]
+    reader["Claude Code, no tools<br/>(self improvement, scorers)"]
+    page --- control
+    control --- data
+    control --> reader
+  end
+
+  subgraph node_a [Node]
+    agent_a["Agent<br/>server/src/node"]
+    subgraph task_a [One task]
+      work_a["Work container<br/>devcontainer · Claude Code<br/>skills · tools"]
+      services_a["Services of the recipe<br/>database, backend, …"]
+      work_a --- services_a
+    end
+    agent_a --> work_a
+  end
+
+  subgraph node_b [Another node]
+    agent_b["Agent"]
+    task_b["Tasks"]
+    agent_b --> task_b
+  end
+
+  github[(GitHub)]
+  anthropic[(Anthropic)]
+  viewer[(Trace viewer,<br/>when set)]
+
+  operator --> page
+  agent_a -- "asks for work, reports" --> control
+  agent_b -- "asks for work, reports" --> control
+  agent_a -- "clone, push, pull request" --> github
+  work_a -- "claude -p" --> anthropic
+  reader --> anthropic
+  control -. "OTLP" .-> viewer
+```
+
+- Every connection between the two sides goes from a node to the server (`:12001`), never the other way. A node can therefore sit behind the server's network without a listener of its own.
+- `core/` holds what both sides share; `control/` and `node/` never import each other, and speak through `core/protocol.ts`.
+- A task has a network of its own. Its work container and its services see each other and nothing of another task.
+
+## A task's path
+
+```mermaid
+sequenceDiagram
+  actor O as Operator
+  participant S as Server
+  participant N as Node (agent + worker)
+  participant C as Work container
+  participant G as GitHub
+
+  O->>S: request + repository
+  S->>S: place it: a node with room, the one with the repository's caches first
+  N->>S: poll
+  S-->>N: job: task, definition, recipe, credentials, skills and tools
+  N->>G: clone (from the node's own copy)
+  N->>C: start the environment (the saved one if there is one)
+  N->>C: start the recipe's services, run its setup, put the skills and tools in
+  loop each stage of the line
+    N->>C: claude -p (the stage's instructions, one session)
+    C-->>N: stream of what it does
+    N-->>S: events, then the stage's report (and its pictures)
+    Note over N,S: the stage may say the next one is skipped,<br/>or that the operator has to look first (a gate)
+  end
+  S-->>O: review: reports + diff
+  alt approve
+    O->>S: approve
+    S-->>N: publish
+    N->>G: commit, push, draft pull request
+    N->>N: remove containers, network, clone
+  else send back
+    O->>S: what to fix
+    S-->>N: run the stages again with those words,<br/>from the second stage on
+  end
+```
+
+A task waiting for review keeps its clone and its stopped containers on its node; that is why a task stays on the node it started on.
+
+## What is kept where
+
+```mermaid
+flowchart TB
+  subgraph server [Server: data/]
+    db[("actor.db<br/>tasks, events, journal, samples,<br/>proposals, scores")]
+    definition["factory.yaml<br/>the definition"]
+    recipes["recipes/ · proposals/<br/>one per repository"]
+    snapshots["snapshots/<br/>one saved environment<br/>per repository (docker save)"]
+    secrets["secrets.json · nodes.json"]
+    skills["equipment.json · skills/"]
+  end
+
+  subgraph node1 [Node that created the environment]
+    image1["actor-env-…:hash<br/>saved environment"]
+    cache1["cache volumes"]
+    work1["work/&lt;task&gt;<br/>clone + containers"]
+  end
+
+  subgraph node2 [Node that lacks it]
+    image2["actor-env-…:hash"]
+  end
+
+  image1 -- "PUT /agent/snapshots<br/>after saving" --> snapshots
+  snapshots -- "GET /agent/snapshots<br/>before creating" --> image2
+  definition -. "with each job" .-> node1
+  recipes -. "with each job" .-> node1
+  secrets -. "with each job" .-> node1
+  skills -. "with each job" .-> node1
+```
+
+- A saved environment is the work container as it is right after creation: image built, creation scripts run, Claude Code installed. Its tag is a hash of what defines the environment, so the same name is the same content on every node, and a change to the repository's devcontainer makes a new one.
+- A node that saves one hands it to the server. A node that is to start a task and lacks it asks the server before creating it from the start. That is all the synchronisation there is.
+- Not shared between nodes: cache volumes (refilled when missing), a running or waiting task's clone and containers, and the contents of its services' volumes.
+
+## The loops that improve the factory
+
+```mermaid
+flowchart LR
+  records[("Tasks' records<br/>figures · send-back words<br/>errors · stage reports")]
+  definition["Definition<br/>factory.yaml"]
+  recipe["Recipes"]
+  earlier["Earlier proposals<br/>and the answers to them"]
+  look["Self Improvement<br/>Claude Code, no tools"]
+  scorers["Scorers<br/>Claude Code, no tools"]
+  proposals["Proposals<br/>problem · edit · effect · tasks"]
+  stages["Stages"]
+  operator([Operator])
+
+  records --> look
+  definition --> look
+  earlier --> look
+  look --> proposals
+  stages -- "corrections they found" --> proposals
+  proposals --> operator
+  operator -- "approve: written in" --> definition
+  operator -- "approve: written in" --> recipe
+  operator -- "reject, with a reason" --> earlier
+  records --> scorers
+  scorers -- "labels on results" --> operator
+  definition -- "the next task runs on it" --> records
+```
+
+- A look starts when the operator asks for it on the Self Improvement page. It reads the last 14 days, the tasks that were sent back or lost first.
+- A proposal to the definition is a replacement in its YAML. One whose text no longer stands in the definition cannot be approved; an approved one can be taken out again.
+- A stage that finds the recipe wrong corrects its copy; the correction comes back as a proposal and replaces the recipe only once approved.
+
+## The code
+
+```
+server/src/
+  main.ts        the server's entry: the page and its API, the agents' listener, the server's rounds,
+                 and this machine's own agent
+  agent.ts       a node's entry, for an agent started on its own
+  core/          the factory's own terms, shared by both sides: a task, the definition and its flow of
+                 stages, a recipe, a report form, the pull request template, the credentials, and the
+                 protocol the two sides speak
+  control/       the server
+    db.ts            the database and its migrations
+    definition.ts    the definition in use: the shipped one, or the one saved from the settings page
+    recipes.ts       each repository's recipe, and the correction proposed to it
+    equipment.ts     the skills and tools of this installation, and which are on
+    connections.ts   whether Claude and GitHub can be reached, and as whom
+    models.ts        the models to choose from
+    scheduler.ts     the line of waiting tasks and their lifecycle
+    placement.ts     which node a task goes to
+    events.ts        a task's record and row as the server changes them
+    record.ts        the part of a task's record the page draws
+    attachments.ts   the files handed over with a request
+    journal.ts       what actor did with tasks and nodes, one line each
+    nodes.ts         the nodes that joined, and the jobs handed to each
+    fleet.ts         the nodes as the settings page shows them, and their samples
+    upkeep.ts        following pull requests, pruning the journal
+    runs.ts          a record cut into the runs of its stages
+    metrics.ts       what Claude Code spent, from the records
+    flows.ts         what came of the requests, from the records and the journal
+    traces.ts        the runs as OpenTelemetry traces
+    consult.ts       the server's own Claude Code calls, and the tasks' records as it reads them
+    improve.ts       Self Improvement
+    scorers.ts       the scorers
+    comparison.ts    a task and its repeats side by side
+    http/            the routes, one file per subject; agents.ts is the agents' listener
+  node/          the work on a task, on the node that holds it: the clone, the environment, the services and
+                 the recipe, the Claude Code calls, the stages, publishing (runner.ts picks the part by the job)
+server/test/     core/, control/ and node/ test one module each; factory/ runs the whole factory with
+                 stand-ins for Docker, Claude Code and GitHub (support/); see docs/testing.md
+web/src/
+  app/           the shell around every page
+  features/      tasks (the lists and starting one), task (one task's page: record, changes, review),
+                 factory (the settings), journal, improve
+  components/, hooks/, lib/, locales/    what the features share; lib/types.ts is what the server answers
+web/test/        tests of what the page computes without drawing
+stages/          the shipped stages' instructions
+scorers/         the scorers, one folder each
+```
+
+`core/` imports neither side. `control/` and `node/` never import each other: everything between them goes through `core/protocol.ts`, so a node can be another machine. `main.ts` alone starts both, because the machine the server is on is a node too. Importing a module starts nothing: the server's rounds (the line of waiting tasks, the nodes' attendance, the pull requests, the journal's pruning) are started by `main.ts`. In the page, a feature imports from the shared base and not from another feature.

@@ -1,0 +1,167 @@
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { gitIdentity, githubToken } from '../core/credentials.ts'
+import { must, run } from '../core/exec.ts'
+import type { Repository } from '../core/factory.ts'
+import { Problem } from '../core/i18n.ts'
+import { DATA } from '../core/paths.ts'
+import type { Task } from '../core/task.ts'
+import { note, set, workDir } from './job.ts'
+
+/**
+ * Git on the node: actor's own copy of each repository, a task's clone, and
+ * what the task has changed in it.
+ */
+
+/** With a GitHub token set (a container has no credential helper), git sends it as a header. */
+export function gitAuth(): string[] {
+  const token = githubToken()
+  if (!token) return []
+  const basic = Buffer.from(`x-access-token:${token}`).toString('base64')
+  return ['-c', `http.https://github.com/.extraheader=AUTHORIZATION: basic ${basic}`]
+}
+
+/** Host-side git in a task's clone. The container's user may own the files. */
+export function git(task: Task, args: string[]): Promise<string> {
+  return must('git', ['-c', 'safe.directory=*', ...gitAuthor(), ...args], { cwd: workDir(task) })
+}
+
+/** The committer of a task's commit, for a host that has no global git config (a container). */
+function gitAuthor(): string[] {
+  const identity = gitIdentity()
+  return identity ? ['-c', `user.name=${identity.name}`, '-c', `user.email=${identity.email}`] : []
+}
+
+/**
+ * One worker at a time in `path`'s place: each task has a worker process of its own, and two tasks of a
+ * repository that start together would otherwise clone or fetch into the same copy. The lock is a file
+ * holding its owner's process ID; one whose owner is gone is taken over.
+ */
+async function alone<T>(path: string, work: () => Promise<T>): Promise<T> {
+  const lock = `${path}.lock`
+  mkdirSync(dirname(lock), { recursive: true })
+  for (;;) {
+    try {
+      writeFileSync(lock, String(process.pid), { flag: 'wx' })
+      break
+    } catch {
+      let owner = 0
+      try {
+        owner = Number(readFileSync(lock, 'utf8'))
+      } catch {
+        // Released between the two looks: try again at once.
+        continue
+      }
+      let there = owner > 0
+      try {
+        if (there) process.kill(owner, 0)
+      } catch (error) {
+        // EPERM: it runs, as another user.
+        there = (error as NodeJS.ErrnoException).code === 'EPERM'
+      }
+      if (!there) rmSync(lock, { force: true })
+      else await new Promise(resolve => setTimeout(resolve, 500))
+    }
+  }
+  try {
+    return await work()
+  } finally {
+    rmSync(lock, { force: true })
+  }
+}
+
+/**
+ * Bring actor's own copy of a repository up to date and return its path. Each
+ * task clones from this copy on disk, so only new commits cross the network.
+ */
+function mirror(repo: Repository): Promise<string> {
+  const path = join(DATA, 'cache', `${repo.github}.git`)
+  const url = `https://github.com/${repo.github}.git`
+  return alone(path, async () => {
+    if (existsSync(path)) {
+      await must('git', [...gitAuth(), '-C', path, 'fetch', '-q', '--prune', url, '+refs/heads/*:refs/heads/*'])
+    } else {
+      // Cloned beside its place and moved in, so an interrupted clone leaves no half copy behind.
+      const partial = `${path}.partial`
+      rmSync(partial, { recursive: true, force: true })
+      await must('git', [...gitAuth(), 'clone', '-q', '--bare', url, partial])
+      renameSync(partial, path)
+    }
+    return path
+  })
+}
+
+/**
+ * A working copy of a repository at `dir`, cloned from actor's own copy and
+ * pointed at GitHub. Files kept in Git LFS are not in actor's copy; `large`
+ * fetches them from GitHub, for a copy that is built or run and not just read.
+ * With `at` the copy stands on that commit instead of the head of the base branch.
+ */
+export async function checkout(repo: Repository, dir: string, large: boolean, at?: string): Promise<void> {
+  const source = await mirror(repo)
+  try {
+    // Without a base branch the copy's HEAD decides: the repository's default branch.
+    await must('git', ['clone', '-q', ...(repo.base ? ['--branch', repo.base] : []), source, dir], {
+      env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1' },
+    })
+    await must('git', ['-C', dir, 'remote', 'set-url', 'origin', `https://github.com/${repo.github}.git`])
+    if (at) {
+      const there = async () => (await run('git', ['-C', dir, 'cat-file', '-e', `${at}^{commit}`])).code === 0
+      // actor's copy has what every branch holds. A commit that is on no branch any more GitHub may still hand out by its name.
+      if (!(await there())) await run('git', [...gitAuth(), '-C', dir, 'fetch', '-q', 'origin', at])
+      if (!(await there())) {
+        throw new Problem({
+          ja: `${repo.github} にコミット ${at.slice(0, 7)} がもうありません。元のタスクが始まったコミットから始められないので、やり直せません。`,
+          en: `${repo.github} no longer has the commit ${at.slice(0, 7)}. The task cannot start from the commit the original started from, so it cannot be repeated.`,
+        })
+      }
+      await must('git', ['-C', dir, 'checkout', '-q', '--detach', at], { env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1' } })
+    }
+    if (!large) return
+    const tracked = await run('git', ['-C', dir, 'lfs', 'ls-files'])
+    if (tracked.code === 0 && tracked.stdout.trim()) await must('git', [...gitAuth(), '-C', dir, 'lfs', 'pull'])
+    // Without git-lfs here the large files stay pointers, and the environment, which has no credentials, cannot fetch them either.
+    const uses = await run('git', ['-C', dir, 'grep', '-qI', 'filter=lfs', '--', '.gitattributes', '**/.gitattributes'])
+    if (tracked.code !== 0 && uses.code === 0)
+      throw new Problem({
+        ja: `${repo.github} は Git LFS を使っていますが、このノードに git-lfs がありません。`,
+        en: `${repo.github} uses Git LFS, but this node has no git-lfs.`,
+      })
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true })
+    throw error
+  }
+}
+
+export async function clone(task: Task, repo: Repository): Promise<Task> {
+  const dir = workDir(task)
+  const branch = `actor/${task.id}`
+  set(task.id, { branch })
+  mkdirSync(dirname(dir), { recursive: true })
+  // A repeat starts where the task it repeats started, whatever the base branch has had since.
+  const from = task.start_sha ? task.start_sha.slice(0, 7) : repo.base
+  note(task.id, 'prepare', { ja: `${repo.github}${from ? `（${from}）` : ''}を取得しています`, en: `Fetching ${repo.github}${from ? ` (${from})` : ''}` })
+  await checkout(repo, dir, true, task.start_sha ?? undefined)
+  const baseSha = (await git(task, ['rev-parse', 'HEAD'])).trim()
+  await git(task, ['checkout', '-q', '-b', branch])
+  return set(task.id, { base_sha: baseSha })
+}
+
+/**
+ * Everything the task changed against the base, new files included. It stages
+ * into a throwaway index, so it can run while the agent works without touching
+ * the checkout's own index.
+ */
+export async function currentDiff(task: Task): Promise<string | null> {
+  if (!task.base_sha || !existsSync(join(workDir(task), '.git'))) return null
+  const index = join(DATA, 'work', task.id, `.index-${process.pid}-${Date.now()}`)
+  const options = { cwd: workDir(task), env: { ...process.env, GIT_INDEX_FILE: index } }
+  try {
+    // Start from the checkout's own index: its stat cache spares hashing every file.
+    copyFileSync(join(workDir(task), '.git', 'index'), index)
+    await must('git', ['-c', 'safe.directory=*', 'add', '-A'], options)
+    return await must('git', ['-c', 'safe.directory=*', 'diff', '--cached', task.base_sha], options)
+  } finally {
+    rmSync(index, { force: true })
+  }
+}

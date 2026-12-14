@@ -1,0 +1,143 @@
+# The definition
+
+The definition says which repositories the factory works on and what a task goes through. It is one YAML document: `factory.yaml` and the files under `stages/` as shipped, or the copy saved from the settings page (`data/factory.yaml`), which replaces them until it is reset. The settings page edits the repositories, the model and the stages in its rows, and the whole document as YAML; it also imports and exports it. Every change applies to the next task, without a restart.
+
+```yaml
+repositories:
+  app:
+    github: owner/app
+    base: main
+
+agent:
+  model: opus
+  effort: high
+
+stages:
+  - id: plan
+    title: { ja: 計画, en: Plan }
+    prompt: stages/plan.md
+    report:
+      - { key: approach, title: { ja: 方針, en: Approach }, type: text, description: "How you will do it, in two or three sentences." }
+```
+
+## Repositories
+
+Each entry is named (`app` above) and the name is what the page shows.
+
+| Field | Meaning |
+| --- | --- |
+| `github` | `owner/repo`. The repository is cloned, and its pull requests are opened, with `git` and `gh`. |
+| `base` | The branch a task starts from and its pull request targets. The repository's default branch when left out. |
+| `stages` | The stages this repository's tasks go through, where they differ from the factory's (below). |
+| `pr_template` | The repository's pull request template. actor's own when left out. |
+| `pr_title` | How a pull request's title is written here, in words. actor's short rule when left out. |
+| `pr_branch` | How a branch is named here, in words. The repository's own guides decide when left out. |
+| `pr_label` | The line a pull request's description ends with: Markdown, text or an image. A "powered by actor" badge when left out; none with `false`. |
+
+## The agent
+
+| Field | Meaning |
+| --- | --- |
+| `model` | A Claude Code model alias or full model name for every stage. Claude Code's own default when left out. |
+| `effort` | `low`, `medium`, `high`, `xhigh` or `max`. Claude Code's own default when left out. |
+| `subagents` | The model the subagents of a stage run on. The stage's own model when left out. |
+
+A stage can have a `model` and an `effort` of its own, and a task can be given its own in the composer. The task's choice comes first, then the stage's, then the agent's.
+
+## Stages
+
+Each stage is one `claude -p` call in the task's environment. All the stages of a task share one Claude Code session, so a later stage remembers what the earlier ones did.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Lower-case letters, digits and `-`, starting with a letter. `prepare`, `review`, `publish`, `queued`, `done`, `end`, `skip` and `gate` are actor's own. |
+| `title` | The stage's name on the pages: one text, or `{ ja: …, en: … }` with both. Claude Code and the pull request get the English. |
+| `prompt` | A file of this installation that holds the stage's instructions, named from its root (`stages/plan.md`). |
+| `instructions` | The instructions themselves, in place of `prompt`. The settings page saves stages this way. |
+| `report` | The form the stage's final answer has to fit (below). Without one the stage ends in free text. |
+| `log` | The kinds of lines its running record is made of (below). |
+| `model`, `effort` | The stage's own, in place of the agent's. |
+| `skip` | A condition, in words, under which the task goes past this stage (below). |
+| `gate` | A condition, in words, under which the task waits for the operator after this stage (below). |
+
+In the instructions, `{{task}}` stands for the request and `{{feedback}}` for what the operator wrote when sending the task back. Feedback a stage's instructions do not place is added at their end.
+
+### The report form
+
+A stage ends in a report of fixed sections instead of free text. Claude Code is held to the form with `--json-schema`; the task page, the review and the pull request show the sections in their order. Every stage gets the same schema, with a part per stage, so that a stage does not pay for reading the session anew.
+
+The report ends the stage, and a turn that ends without it is asked for it at once. A stage that ended a turn to wait for a command it had put in the background would so report twice, the first time half done. Every stage with a form is therefore told to wait in the foreground until such commands have ended, and to report once.
+
+```yaml
+report:
+  - { key: summary, title: { ja: 概要, en: Summary }, type: text, description: "What changed and why." }
+  - { key: checks, title: { ja: 検査, en: Checks }, type: checks, description: "Every check you ran and how it went." }
+  - { key: not_verified, title: { ja: 確かめられなかったこと, en: Not verified }, type: list, attention: true }
+```
+
+| Type | What goes in it |
+| --- | --- |
+| `text` | A short passage. |
+| `list` | Separate points. |
+| `files` | A path and what changes there, for each file. |
+| `checks` | A command, its result (`passed`, `failed` or `skipped`) and what it showed. |
+| `images` | Up to eight screenshots the stage saved under `.actor/shots/` in the clone, each with what it shows. The node hands each picture to the server, which keeps it with the task. A pull request gets the captions. |
+
+`key` is lower-case letters, digits and `_`, starting with a letter. `description` is told to Claude Code. A section with `attention: true` is counted beside the approval when it is not empty, with the checks that failed: what could not be verified, in the shipped definition.
+
+### The running record
+
+`log` lists the kinds of lines a stage's running record is made of. Claude Code writes each as `[key] …` on a line of its own. A line of the first kind opens a step, and the page puts the tool calls that follow under it; lines of the other kinds say something about the step they follow. Nothing holds Claude Code to them, and the page shows whatever else it says as it is. Without `log`, Claude Code comments as it likes.
+
+```yaml
+log:
+  - { key: step, title: { ja: 手順, en: Step }, description: "What you are about to look into, in one short line." }
+  - { key: found, title: { ja: 分かったこと, en: Found }, description: "What the step showed, in one line." }
+```
+
+### Skipping a stage, and waiting after one
+
+The stages run in the order of the list. Two conditions, each a sentence in words, bend that.
+
+- A stage's `skip` says when the task goes past it. The stage before judges it, from what it found, in a part of the report form actor adds. The record says that the stage was skipped and why, and the task page strikes it through. The first stage cannot have one.
+- A stage's `gate` says when the task waits for the operator after it, the way a task told to wait in the composer does. The stage itself judges it.
+
+Left unanswered, a stage is not skipped and a gate counts as open. A condition is 500 characters at most.
+
+```yaml
+  - id: plan
+    gate: "The plan changes a database schema, a public API, or how people sign in or what they may access."
+```
+
+## A repository's own line
+
+The factory's stages are every repository's. A repository that asks more of a change can have a line of its own: `stages` under the repository lists each stage either by the ID of one of the factory's stages or written out in full.
+
+```yaml
+repositories:
+  app:
+    github: owner/app
+    stages:
+      - plan
+      - implement
+      - verify
+      - id: ready
+        title: { ja: PR の準備, en: Ready for the pull request }
+        instructions: |
+          Run `just ci`, read the whole diff, …
+```
+
+The stage a line ends with (the last one, or the one before it when the last can be skipped) fills in the pull request, so a stage that runs what the template's checklist asks for belongs at the end. The settings page shows such a line in the repository's row; it is edited in the YAML.
+
+## The pull request
+
+On approval actor commits the reviewed changes, pushes the branch and opens a draft pull request.
+
+- **Body**: the repository's template (`pr_template`, entered on the settings page or taken over from the repository there), else actor's own: Summary, Changes, Verification, Notes for the reviewer. actor reads the template into fixed text and blanks; a blank is a comment (`<!-- … -->`), a heading with nothing under it, or a checkbox. The last stage fills in the blanks through its report form, and actor puts the values into the template, so the body is the template line for line whatever Claude Code answers. Where the repository has its own template, a task that did not fill it is not published.
+- **Title**: written by the last stage to the repository's rule (`pr_title`), the convention as the repository states it for people. The same line heads the commit.
+- **Branch**: `actor/<task>`, renamed when the pull request is opened to what the last stage chose by the repository's rule (`pr_branch`) or its own guides. A name the repository has already gets the task's ID at its end.
+- **Label**: the description ends with `pr_label`.
+
+## Languages
+
+The pages are in Japanese and English, and the page picks the language. What actor says to the operator (a note in a task's record, an error, a report's heading) is written in both, where it is said. What it says to Claude Code and to GitHub is English. Claude Code writes its reports in the language of the request.

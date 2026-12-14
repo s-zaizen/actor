@@ -1,0 +1,303 @@
+import assert from "node:assert/strict"
+import { describe, it } from "node:test"
+
+import { callsOf, fileViewOf, isFilled, reportOf, shortPath, stageRuns, toItems, toolTitle, wholeOf } from "../src/features/task/record/items.ts"
+import type { Item } from "../src/features/task/record/items.ts"
+import type { TaskEvent } from "../src/lib/types.ts"
+
+let seq = 0
+const event = (data: Record<string, unknown>, stage: string | null = "plan", at = "2026-01-01T00:00:00.000Z"): TaskEvent => ({ seq: ++seq, at, stage, data })
+const said = (text: string, parent?: string) => event({ type: "assistant", parent_tool_use_id: parent ?? null, message: { content: [{ type: "text", text }] } })
+const call = (id: string, name: string, input: Record<string, unknown>, parent?: string) =>
+  event({ type: "assistant", parent_tool_use_id: parent ?? null, message: { content: [{ type: "tool_use", id, name, input }] } })
+const answer = (id: string, content: string, error = false) =>
+  event({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content, is_error: error }] } })
+
+/** The items as kinds and their main text, to compare the shape of a record. */
+const shape = (items: Item[]): unknown[] =>
+  items.map(item =>
+    item.kind === "tool"
+      ? ["tool", item.name, item.done, item.output ?? null, shape(item.children)]
+      : item.kind === "step"
+        ? ["step", item.title, item.notes.map(note => note.text), shape(item.items), item.done]
+        : item.kind === "log"
+          ? ["log", shape(item.items)]
+          : item.kind === "text" || item.kind === "thinking"
+            ? [item.kind, item.text]
+            : [item.kind],
+  )
+
+describe("toItems", () => {
+  it("draws actor's notes, what Claude Code said and did, and how the call ended", () => {
+    const items = toItems([
+      event({ type: "actor", level: "stage", text: "Plan" }),
+      said("Looking at the code."),
+      event({ type: "assistant", message: { content: [{ type: "thinking", thinking: "Hmm." }] } }),
+      call("c1", "Read", { file_path: "/workspaces/app/src/a.ts" }),
+      answer("c1", "1\tconst a = 1"),
+      call("c2", "StructuredOutput", {}),
+      event({ type: "actor", level: "report", text: "Plan", sections: [] }),
+      event({ type: "actor", level: "feedback", text: "Also the docs", queued: true }),
+      event({ type: "result", is_error: false, total_cost_usd: 0.5, duration_ms: 61_000, num_turns: 4 }),
+    ])
+    assert.deepEqual(shape(items), [
+      ["stage"],
+      ["text", "Looking at the code."],
+      ["thinking", "Hmm."],
+      ["tool", "Read", true, "1\tconst a = 1", []],
+      ["report"],
+      ["feedback"],
+      ["result"],
+    ])
+    assert.deepEqual(items.at(-1), { kind: "result", key: String(seq), error: false, cost: 0.5, seconds: 61, turns: 4 })
+  })
+
+  it("puts what a subagent did under the call that started it, and ends its open calls with it", () => {
+    const items = toItems([
+      call("task", "Task", { description: "Search" }),
+      said("Searching.", "task"),
+      call("inner", "Grep", { pattern: "x" }, "task"),
+      answer("task", "Found it"),
+    ])
+    assert.deepEqual(shape(items), [
+      [
+        "tool",
+        "Task",
+        true,
+        "Found it",
+        [
+          ["text", "Searching."],
+          ["tool", "Grep", true, null, []],
+        ],
+      ],
+    ])
+  })
+
+  it("groups the record in steps where the stage has kinds of lines", () => {
+    const log = [
+      { key: "step", title: "Step" },
+      { key: "found", title: "Found" },
+    ]
+    const items = toItems(
+      [
+        said("Starting.\n[step] Read the code\nfree words"),
+        call("c1", "Read", { file_path: "a.ts" }),
+        said("- **[found]** It is small.\n[step] Write the plan"),
+        event({ type: "actor", level: "info", text: "Done" }),
+      ],
+      { log },
+    )
+    assert.deepEqual(shape(items), [
+      ["text", "Starting."],
+      [
+        "step",
+        "Read the code",
+        ["It is small."],
+        [
+          ["text", "free words"],
+          ["tool", "Read", false, null, []],
+        ],
+        true,
+      ],
+      ["step", "Write the plan", [], [], true],
+      ["note"],
+    ])
+  })
+
+  it("leaves a note of another kind, or one before any step, where it was said", () => {
+    const items = toItems([said("[found] Too early\n[other] Not a kind")], {
+      log: [
+        { key: "step", title: "Step" },
+        { key: "found", title: "Found" },
+      ],
+    })
+    assert.deepEqual(shape(items), [["text", "[found] Too early\n[other] Not a kind"]])
+  })
+
+  it("with fold, puts the notes that led to a report behind it", () => {
+    const items = toItems(
+      [
+        event({ type: "actor", level: "info", text: "Cloning" }),
+        event({ type: "actor", level: "error", text: "A warning" }),
+        event({ type: "actor", level: "info", text: "Starting" }),
+        event({ type: "actor", level: "report", text: "Environment", sections: [] }),
+      ],
+      { fold: true },
+    )
+    assert.deepEqual(shape(items), [["note"], ["note"], ["report"], ["log", [["note"]]]])
+  })
+
+  it("marks a call that failed, keeps the event its result came in, and adds up what the record left out of the call and of its result", () => {
+    const use = event({ type: "assistant", message: { content: [{ type: "tool_use", id: "f1", name: "Bash", input: { command: "npm test" }, omitted: 120 }] } })
+    const result = event({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "f1", content: "1 failing", is_error: true, omitted: 3000 }] },
+    })
+    const [tool] = toItems([use, result])
+    assert.ok(tool.kind === "tool")
+    const { done, error, output, seq, resultSeq, omitted } = tool
+    assert.deepEqual(
+      { done, error, output, seq, resultSeq, omitted },
+      { done: true, error: true, output: "1 failing", seq: use.seq, resultSeq: result.seq, omitted: 3120 },
+    )
+  })
+
+  it("leaves out what Claude Code said with nothing in it, and a result of a call it never saw", () => {
+    const items = toItems([said(" \n"), event({ type: "assistant", message: { content: [{ type: "thinking", thinking: "" }] } }), answer("unseen", "stray")])
+    assert.deepEqual(items, [])
+  })
+})
+
+describe("the labels of a tool call", () => {
+  it("names a call by what it touched", () => {
+    assert.equal(toolTitle("Bash", { command: "npm test\nnpm run lint" }), "Bash npm test")
+    assert.equal(toolTitle("Edit", { file_path: "/workspaces/app/src/a.ts" }), "Edit src/a.ts")
+    assert.equal(toolTitle("Grep", { pattern: "TODO" }), "Grep TODO")
+    assert.equal(toolTitle("Other", {}), "Other")
+    assert.equal(shortPath("/workspace/app/b.ts"), "b.ts")
+    assert.equal(shortPath("/etc/hosts"), "/etc/hosts")
+  })
+
+  it("shows a file tool's call as the file", () => {
+    const language = (path: string) => (path.endsWith(".ts") ? "typescript" : null)
+    assert.deepEqual(fileViewOf("Read", { file_path: "a.ts" }, "    12\tconst a = 1\n    13→const b = 2", language), {
+      path: "a.ts",
+      code: "const a = 1\nconst b = 2",
+      language: "typescript",
+      startLine: 12,
+    })
+    assert.equal(fileViewOf("Read", { file_path: "a.ts" }, "not numbered", language), undefined)
+    assert.deepEqual(fileViewOf("Edit", { file_path: "a.md", old_string: "old\n", new_string: "new" }, undefined, language), {
+      path: "a.md",
+      code: "-old\n+new",
+      language: "diff",
+    })
+    assert.deepEqual(fileViewOf("Write", { file_path: "a.md", content: "# A" }, undefined, language), { path: "a.md", code: "# A", language: "text" })
+  })
+
+  it("shows a text Edit put where there was none as added lines, and nothing for a call without a file or a Read not answered yet", () => {
+    const language = () => null
+    assert.deepEqual(fileViewOf("Edit", { file_path: "a.md", old_string: "", new_string: "one\ntwo\n" }, undefined, language), {
+      path: "a.md",
+      code: "+one\n+two",
+      language: "diff",
+    })
+    assert.equal(fileViewOf("Read", { path: "src" }, "     1\tx", language), undefined)
+    assert.equal(fileViewOf("Read", { file_path: "a.md" }, undefined, language), undefined)
+  })
+})
+
+describe("stageRuns", () => {
+  it("times each stage and gives it its share of the session's cost; a stage that ran again counts as its last run", () => {
+    const runs = stageRuns([
+      event({ type: "actor", level: "info", text: "Cloning" }, "prepare", "2026-01-01T00:00:00.000Z"),
+      event({ type: "actor", level: "stage", text: "Plan" }, "plan", "2026-01-01T00:01:00.000Z"),
+      event({ type: "result", session_id: "s", total_cost_usd: 1 }, "plan", "2026-01-01T00:02:00.000Z"),
+      event({ type: "actor", level: "stage", text: "Implement" }, "implement", "2026-01-01T00:03:00.000Z"),
+      event({ type: "result", session_id: "s", total_cost_usd: 3, is_error: true }, "implement", "2026-01-01T00:05:00.000Z"),
+    ])
+    assert.deepEqual([...runs.keys()], ["prepare", "plan", "implement"])
+    assert.deepEqual(runs.get("plan"), {
+      id: "plan",
+      startedAt: Date.parse("2026-01-01T00:01:00.000Z"),
+      endedAt: Date.parse("2026-01-01T00:02:00.000Z"),
+      cost: 1,
+      failed: false,
+    })
+    assert.equal(runs.get("implement")?.cost, 2)
+    assert.equal(runs.get("implement")?.failed, true)
+  })
+
+  it("counts a stage that ran again, as after a send-back, by its last run", () => {
+    const runs = stageRuns([
+      event({ type: "actor", level: "stage", text: "Plan" }, "plan", "2026-01-01T00:00:00.000Z"),
+      event({ type: "result", session_id: "again", total_cost_usd: 1 }, "plan", "2026-01-01T00:01:00.000Z"),
+      event({ type: "actor", level: "stage", text: "Plan" }, "plan", "2026-01-01T00:10:00.000Z"),
+      event({ type: "result", session_id: "again", total_cost_usd: 1.5 }, "plan", "2026-01-01T00:12:00.000Z"),
+    ])
+    assert.deepEqual(runs.get("plan"), {
+      id: "plan",
+      startedAt: Date.parse("2026-01-01T00:10:00.000Z"),
+      endedAt: Date.parse("2026-01-01T00:12:00.000Z"),
+      cost: 0.5,
+      failed: false,
+    })
+  })
+
+  it("ends a run as failed at actor's error note, and leaves a run still at work without an end", () => {
+    const failed = stageRuns([
+      event({ type: "actor", level: "info", text: "Cloning" }, "prepare", "2026-01-01T00:00:00.000Z"),
+      event({ type: "actor", level: "error", text: "The environment did not start" }, "prepare", "2026-01-01T00:03:00.000Z"),
+    ])
+    assert.deepEqual(failed.get("prepare"), {
+      id: "prepare",
+      startedAt: Date.parse("2026-01-01T00:00:00.000Z"),
+      endedAt: Date.parse("2026-01-01T00:03:00.000Z"),
+      cost: 0,
+      failed: true,
+    })
+    const running = stageRuns([event({ type: "actor", level: "stage", text: "Plan" }, "plan"), said("Reading the code.")])
+    assert.equal(running.get("plan")?.endedAt, undefined)
+  })
+
+  it("counts in whole a cost lower than its session reported before: the session's count started again", () => {
+    const runs = stageRuns([
+      event({ type: "actor", level: "stage", text: "Plan" }, "plan"),
+      event({ type: "result", session_id: "restarted", total_cost_usd: 2 }, "plan"),
+      event({ type: "actor", level: "stage", text: "Implement" }, "implement"),
+      event({ type: "result", session_id: "restarted", total_cost_usd: 0.5 }, "implement"),
+    ])
+    assert.deepEqual([runs.get("plan")?.cost, runs.get("implement")?.cost], [2, 0.5])
+  })
+})
+
+describe("isFilled", () => {
+  it("counts a text as filled when it says something in a language, and a section of any other kind when it has an entry", () => {
+    assert.equal(isFilled({ title: "Approach", type: "text", value: " \n" }), false)
+    assert.equal(isFilled({ title: "Approach", type: "text", value: { ja: "", en: "Split the parser." } }), true)
+    assert.equal(isFilled({ title: "Changes", type: "files", value: [] }), false)
+    assert.equal(isFilled({ title: "Checks", type: "checks", value: [{ command: "npm test", result: "passed", detail: "" }] }), true)
+  })
+})
+
+describe("reportOf", () => {
+  it("reads a step's closing report from actor's note, and nothing from a note without sections or any other event", () => {
+    const sections = [{ title: { ja: "方針", en: "Approach" }, type: "text", value: "Split the parser." }]
+    assert.deepEqual(reportOf(event({ type: "actor", level: "report", text: { ja: "計画", en: "Plan" }, sections })), {
+      title: { ja: "計画", en: "Plan" },
+      sections,
+    })
+    assert.equal(reportOf(event({ type: "actor", level: "report", text: "Plan" })), undefined)
+    assert.equal(reportOf(event({ type: "actor", level: "info", text: "Cloning", sections: [] })), undefined)
+    assert.equal(reportOf(said("Done.")), undefined)
+  })
+})
+
+describe("wholeOf", () => {
+  it("finds a tool call's whole input and output among the events fetched one by one", () => {
+    const events = [call("w1", "Bash", { command: "npm test" }), answer("w1", "12 passing")]
+    assert.deepEqual(wholeOf("w1", events), { input: { command: "npm test" }, output: "12 passing" })
+    assert.deepEqual(wholeOf("w1", events.slice(0, 1)), { input: { command: "npm test" }, output: undefined })
+    assert.deepEqual(wholeOf("other", events), { input: undefined, output: undefined })
+  })
+
+  it("writes an output in parts as their texts one under the other, and a picture as its kind", () => {
+    const result = event({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "w2", content: [{ type: "text", text: "Saved." }, { type: "image" }] }] },
+    })
+    assert.equal(wholeOf("w2", [result]).output, "Saved.\n[image]")
+  })
+})
+
+describe("callsOf", () => {
+  it("counts the tool calls among the items, not those of the subagents they started", () => {
+    const items = toItems([
+      call("k1", "Task", { description: "Search" }),
+      call("k2", "Grep", { pattern: "x" }, "k1"),
+      said("Found it."),
+      call("k3", "Read", { file_path: "a.ts" }),
+    ])
+    assert.equal(callsOf(items), 2)
+  })
+})

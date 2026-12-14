@@ -1,0 +1,71 @@
+# What this factory works on and how a task moves through it.
+
+# A pull request's description ends with a "powered by actor" badge. `pr_label` under a repository
+# gives another line of Markdown (text or an image), or leaves it out with `false`.
+# The repository below is a placeholder: put your own in its place here, or on the settings page.
+repositories:
+  app:
+    github: owner/app
+    base: main
+
+agent:
+  # A Claude Code model alias or full model name.
+  model: opus
+  # low, medium, high, xhigh or max; Claude Code's own default when left out.
+  # effort: high
+  # The model the subagents of a stage run on; the stage's own model when left out.
+  # subagents: sonnet
+
+# Each stage is one `claude -p` call in the task's devcontainer. Stages share
+# one Claude Code session, so a later stage remembers the earlier ones.
+# `report` is the form a stage's final answer has to fit: Claude Code is held to it, and the page, the
+# review and the pull request show its sections. Types: text, list, files (path + change),
+# checks (command + passed/failed/skipped + detail), images (screenshots, each with what it shows).
+# A stage's and a section's `title` is what the pages show: one text, or one per language of the pages
+# ({ ja: …, en: … }). Claude Code and the pull request get the English; the `description`s are for Claude Code.
+# A section with `attention: true` is pointed out beside the approval when it is not empty.
+# `log` is the kinds of lines a stage's running record is made of. Claude Code writes each as `[key] …` on a line
+# of its own; a line of the first kind opens a step, and the page puts the tool calls that follow under it. Nothing
+# holds Claude Code to them: what else it says is shown as it is. Without `log` it comments as it likes.
+# A stage's own `model` and `effort` replace the ones under `agent` for that stage; a task's own choice comes before both.
+# The stages run in the order of the list. Two conditions, each a sentence, bend that:
+# `skip` is when the task goes past the stage (the stage before judges it, by what it found);
+# `gate` is when the task waits for the operator after the stage, as a task told to wait there does.
+stages:
+  - id: plan
+    title: { ja: 計画, en: Plan }
+    prompt: stages/plan.md
+    gate: "The plan changes a database schema, a public API, or how people sign in or what they may access."
+    log:
+      - { key: step, title: { ja: 手順, en: Step }, description: "What you are about to look into and what for, in one short line, before its first tool call. A step is one piece of work a person would name, not one command." }
+      - { key: found, title: { ja: 分かったこと, en: Found }, description: "What the step showed, in one line, once it is done: the fact itself, not that you looked." }
+    report:
+      - { key: approach, title: { ja: 方針, en: Approach }, type: text, description: "How you will do it, in two or three sentences." }
+      - { key: changes, title: { ja: 変更する場所, en: Planned changes }, type: files, description: "Each place you will change and what will change there." }
+      - { key: checks, title: { ja: 確かめ方, en: How it will be checked }, type: list, description: "The tests and commands you will run to check the result." }
+      - { key: assumptions, title: { ja: 前提, en: Assumptions }, type: list, description: "Readings you chose where the request was open, and anything else you assumed. Empty when there are none." }
+      - { key: out_of_scope, title: { ja: 手を付けないこと, en: Left alone }, type: list, description: "Problems you noticed that the request does not cover. Empty when there are none." }
+  - id: implement
+    title: { ja: 実装, en: Implement }
+    prompt: stages/implement.md
+    log:
+      - { key: step, title: { ja: 手順, en: Step }, description: "What you are about to change or build and where, in one short line, before its first tool call. A step is one piece of work a person would name, not one command." }
+      - { key: found, title: { ja: やったこと, en: Done }, description: "What the step changed, in one line, once it is done; say so when it did not go as planned." }
+    report:
+      - { key: summary, title: { ja: やったこと, en: What was done }, type: text, description: "The change in two or three sentences." }
+      - { key: changes, title: { ja: 変更, en: Changes }, type: files, description: "Each file you changed and what changed there. Group many similar files into one entry with a pattern." }
+      - { key: tests, title: { ja: テスト, en: Tests }, type: list, description: "Tests you added or updated. Empty when the change needs none, with the reason under deviations." }
+      - { key: deviations, title: { ja: 計画との違い, en: Deviations from the plan }, type: list, description: "Where you left the plan, and why. Empty when you followed it." }
+  - id: verify
+    title: { ja: 検証, en: Verify }
+    prompt: stages/verify.md
+    log:
+      - { key: step, title: { ja: 検査, en: Check }, description: "What you are about to check and how, in one short line, before its first tool call. One step per check a reviewer would name." }
+      - { key: found, title: { ja: 結果, en: Result }, description: "How it went, in one line: passed, failed with the cause, or why it could not be run." }
+    report:
+      - { key: summary, title: { ja: 概要, en: Summary }, type: text, description: "What changed and why, in two or three sentences. This opens the pull request." }
+      - { key: changes, title: { ja: 変更, en: Changes }, type: list, description: "The changes, grouped the way a reviewer would want to read them." }
+      - { key: checks, title: { ja: 検査, en: Checks }, type: checks, description: "Every check you ran in this stage and how it went." }
+      - { key: screens, title: { ja: 画面, en: Screens }, type: images, description: "For a change that shows in a user interface: screenshots of the changed screens as you saw them running, each with what it shows. Empty when the change has no user interface, or when the application could not be run (say which under not_verified)." }
+      - { key: not_verified, title: { ja: 確かめられなかったこと, en: Not verified }, type: list, attention: true, description: "What you could not check, and why. Empty when there is nothing." }
+      - { key: remaining, title: { ja: 残っていること, en: Remaining }, type: list, description: "What is left for the operator or a later task. Empty when there is nothing." }

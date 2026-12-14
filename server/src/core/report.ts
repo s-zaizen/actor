@@ -1,0 +1,237 @@
+import { flowForms } from './flow.ts'
+import { complete, inLanguage } from './i18n.ts'
+import type { Localized } from './i18n.ts'
+import { PULL_REQUEST, templateSchema } from './template.ts'
+
+/**
+ * What a step hands the operator when it ends: a form with fixed sections,
+ * not free text. A stage's form is part of the factory's definition; Claude
+ * Code is held to it with a JSON schema, and the page, the review and the
+ * pull request all show the same sections in the same order.
+ */
+const SECTION_TYPES = ['text', 'list', 'files', 'checks', 'images'] as const
+
+export type SectionType = (typeof SECTION_TYPES)[number]
+
+/** One section of a stage's form, as the definition writes it. */
+export interface Section {
+  /** The field's name in the form; lower case, digits and `_`. */
+  key: string
+  /** The heading it is shown under: one text, or one per language of the pages. Claude Code and the pull request get the English. */
+  title: Localized
+  /** `text` a short passage, `list` separate points, `files` a path and what changes there, `checks` a command and how it went, `images` screenshots Claude Code took, each with what it shows. */
+  type: SectionType
+  /** What belongs in it, told to Claude Code. */
+  description?: string
+  /** Pointed out to the operator beside the approval when it is not empty: what could not be checked, what is left. */
+  attention?: boolean
+}
+
+export interface FileEntry {
+  path: string
+  change: Localized
+}
+
+export interface CheckEntry {
+  command: string
+  result: 'passed' | 'failed' | 'skipped'
+  detail: Localized
+}
+
+/** A picture Claude Code saved in the task's clone. `name` is the file as the server keeps it; it is missing when the file was not there to take. */
+export interface ImageEntry {
+  path: string
+  caption: Localized
+  name?: string
+}
+
+/** Where a stage puts the pictures it lists: in the clone, and outside what git sees. */
+const SHOTS = '.actor/shots'
+
+/**
+ * A section with its value. What Claude Code filled in is plain text; what actor writes in its own reports has its
+ * translations. A `table` is for actor's own reports only: rows of cells under `columns`.
+ */
+export type Filled = { title: Localized; attention?: boolean } & (
+  | { type: 'text'; value: Localized }
+  | { type: 'list'; value: Localized[] }
+  | { type: 'files'; value: FileEntry[] }
+  | { type: 'checks'; value: CheckEntry[] }
+  | { type: 'images'; value: ImageEntry[] }
+  | { type: 'table'; columns: Localized[]; value: string[][] }
+)
+
+/** What is wrong with a stage's form, if anything, in the operator's language. */
+export function sectionsProblem(stage: Localized, sections: Section[]): Localized | undefined {
+  const keys = new Set<string>()
+  const of = (problem: { ja: string; en: string }): Localized => ({
+    ja: `「${inLanguage(stage, 'ja')}」の report: ${problem.ja}`,
+    en: `The report of "${inLanguage(stage, 'en')}": ${problem.en}`,
+  })
+  for (const section of sections) {
+    if (!/^[a-z][a-z0-9_]*$/.test(section.key ?? '')) {
+      return of({
+        ja: `key「${section.key}」は使えません（英小文字で始め、英小文字・数字・_ のみ）。`,
+        en: `the key "${section.key}" cannot be used (start with a lower-case letter; lower-case letters, digits and _ only).`,
+      })
+    }
+    if (keys.has(section.key)) return of({ ja: `key「${section.key}」が重なっています。`, en: `the key "${section.key}" is used twice.` })
+    keys.add(section.key)
+    if (!section.title || (typeof section.title === 'string' && !section.title.trim()))
+      return of({ ja: `${section.key} に title がありません。`, en: `${section.key} has no title.` })
+    if (!complete(section.title))
+      return of({ ja: `${section.key} の title は ja と en の両方を書いてください。`, en: `the title of ${section.key} needs both ja and en.` })
+    if (!SECTION_TYPES.includes(section.type)) {
+      return of({
+        ja: `${section.key} の type は ${SECTION_TYPES.join('、')} のどれかです。`,
+        en: `the type of ${section.key} is one of ${SECTION_TYPES.join(', ')}.`,
+      })
+    }
+  }
+  return undefined
+}
+
+const TYPE_SCHEMA: Record<SectionType, object> = {
+  text: { type: 'string' },
+  list: { type: 'array', items: { type: 'string' } },
+  files: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'The file, from the root of the repository; add line numbers where they help.' },
+        change: { type: 'string', description: 'What changes there, in a sentence.' },
+      },
+      required: ['path', 'change'],
+      additionalProperties: false,
+    },
+  },
+  checks: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', description: 'The command or check, as it was run.' },
+        result: { type: 'string', enum: ['passed', 'failed', 'skipped'] },
+        detail: { type: 'string', description: 'What it showed: counts, the failure, or why it was skipped.' },
+      },
+      required: ['command', 'result', 'detail'],
+      additionalProperties: false,
+    },
+  },
+  images: {
+    type: 'array',
+    maxItems: 8,
+    items: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: `The picture as you saved it, from the root of the repository: a PNG or JPEG under \`${SHOTS}/\` (git does not see that folder).`,
+        },
+        caption: { type: 'string', description: 'What the picture shows and what to look at in it, in a sentence.' },
+      },
+      required: ['path', 'caption'],
+      additionalProperties: false,
+    },
+  },
+}
+
+/** The JSON schema Claude Code's final answer of a stage has to fit. */
+export function schemaOf(sections: Section[]): object {
+  return {
+    type: 'object',
+    properties: Object.fromEntries(
+      sections.map(section => [
+        section.key,
+        { ...TYPE_SCHEMA[section.type], description: [inLanguage(section.title, 'en'), section.description].filter(Boolean).join(': ') },
+      ]),
+    ),
+    required: sections.map(section => section.key),
+    additionalProperties: false,
+  }
+}
+
+/**
+ * The forms of all stages as one schema, a part per stage under the stage's id. Every stage of a task is
+ * given this same schema and told which part is its own: a schema of its own per stage would change what
+ * Claude Code sends ahead of the conversation, and the stage would pay for reading all of it anew.
+ * A repository's pull request template is one more part, which a stage that can end the line fills in; so are
+ * the parts in which a stage says whether the next stage is skipped and whether its own gate is open (`flow.ts`).
+ */
+export function formsOf(
+  stages: { id: string; title: Localized; report?: Section[]; skip?: string; gate?: string }[],
+  template?: string,
+  titleRule = '',
+  branchRule?: string,
+): object | undefined {
+  const forms = stages.filter(stage => stage.report)
+  const flow = flowForms(stages)
+  if (forms.length === 0 && !template && Object.keys(flow).length === 0) return undefined
+  return {
+    type: 'object',
+    properties: {
+      ...Object.fromEntries(
+        forms.map(stage => [stage.id, { ...schemaOf(stage.report!), description: `The report of the stage "${inLanguage(stage.title, 'en')}".` }]),
+      ),
+      ...(template ? { [PULL_REQUEST]: templateSchema(template, titleRule, branchRule) } : {}),
+      ...flow,
+    },
+    additionalProperties: false,
+  }
+}
+
+/** The form with what Claude Code put in it. The schema was checked by Claude Code; this only keeps a stray value from breaking the page. */
+export function fill(sections: Section[], output: Record<string, unknown>): Filled[] {
+  return sections.map(({ key, title, type, attention }) => {
+    const value = output[key]
+    const head = { title, ...(attention ? { attention } : {}) }
+    if (type === 'text') return { ...head, type, value: typeof value === 'string' ? value : '' }
+    const entries = Array.isArray(value) ? value : []
+    if (type === 'list') return { ...head, type, value: entries.map(String) }
+    if (type === 'files') return { ...head, type, value: entries as FileEntry[] }
+    if (type === 'images')
+      return { ...head, type, value: (entries as ImageEntry[]).map(entry => ({ path: String(entry.path ?? ''), caption: entry.caption ?? '' })) }
+    return { ...head, type, value: entries as CheckEntry[] }
+  })
+}
+
+const RESULT = { passed: '✅ passed', failed: '❌ failed', skipped: '⏭ skipped' }
+
+const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ')
+
+const english = (text: Localized) => inLanguage(text, 'en')
+
+/** A filled form as Markdown, in English: the body of the pull request, and the summary kept with the task. */
+export function markdownOf(report: Filled[]): string {
+  return report
+    .map(section => {
+      const body =
+        section.type === 'text'
+          ? english(section.value).trim() || '—'
+          : section.value.length === 0
+            ? '—'
+            : section.type === 'list'
+              ? section.value.map(entry => `- ${english(entry)}`).join('\n')
+              : section.type === 'files'
+                ? section.value.map(entry => `- \`${entry.path}\`: ${english(entry.change)}`).join('\n')
+                : section.type === 'images'
+                  ? // The pictures themselves are on the task's page in actor; a pull request gets what each one showed.
+                    section.value.map(entry => `- ${english(entry.caption)}`).join('\n')
+                  : section.type === 'table'
+                    ? [
+                        `| ${section.columns.map(english).join(' | ')} |`,
+                        `|${section.columns.map(() => ' --- ').join('|')}|`,
+                        ...section.value.map(row => `| ${row.map(cell).join(' | ')} |`),
+                      ].join('\n')
+                    : [
+                        '| Check | Result | Detail |',
+                        '| --- | --- | --- |',
+                        ...section.value.map(
+                          entry => `| \`${cell(entry.command)}\` | ${RESULT[entry.result] ?? entry.result} | ${cell(english(entry.detail))} |`,
+                        ),
+                      ].join('\n')
+      return `## ${english(section.title)}\n\n${body}`
+    })
+    .join('\n\n')
+}

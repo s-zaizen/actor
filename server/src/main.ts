@@ -1,0 +1,81 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { serve } from '@hono/node-server'
+import { serveStatic } from '@hono/node-server/serve-static'
+import { Hono } from 'hono'
+import { compress } from 'hono/compress'
+import { gate, login, sameOrigin } from './control/http/access.ts'
+import { AGENT_HOST, AGENT_PORT, agents } from './control/http/agents.ts'
+import { routes as connections } from './control/http/connections.ts'
+import { routes as equipment } from './control/http/equipment.ts'
+import { routes as factory } from './control/http/factory.ts'
+import { routes as improve } from './control/http/improve.ts'
+import { routes as journal } from './control/http/journal.ts'
+import { startFleet } from './control/fleet.ts'
+import { record } from './control/journal.ts'
+import { routes as nodes } from './control/http/nodes.ts'
+import { routes as tasks } from './control/http/tasks.ts'
+import { joinToken, startNodes } from './control/nodes.ts'
+import { resume, startScheduler } from './control/scheduler.ts'
+import { startUpkeep } from './control/upkeep.ts'
+import { claudeToken } from './core/credentials.ts'
+import { said } from './core/i18n.ts'
+import { HOST, PORT, ROOT } from './core/paths.ts'
+import { runAgent } from './node/agent.ts'
+
+/**
+ * The server: the page and its API on one listener, the nodes' agents on
+ * another. `core/` holds the factory's own terms, which both sides share;
+ * `control/` is this process, which keeps the tasks and decides where each
+ * runs; `node/` is the work on a task, done on the node that holds it. The
+ * two sides know each other through `core/protocol.ts` alone. This file is
+ * the one place that starts both: the machine the server is on is a node too.
+ */
+const app = new Hono()
+
+app.onError((error, c) => c.json({ error: said(error) }, 500))
+
+// A task's record and changes are text by the megabyte. The record's stream is left alone: compressed, its lines would wait in a buffer.
+const squeeze = compress()
+app.use('*', (c, next) => (c.req.path.endsWith('/events') ? next() : squeeze(c, next)))
+
+app.use('/api/*', sameOrigin)
+app.post('/api/login', login)
+app.use('/api/*', gate)
+for (const routes of [connections, equipment, factory, improve, journal, nodes, tasks]) app.route('/', routes)
+
+const dist = join(ROOT, 'web', 'dist')
+if (existsSync(dist)) {
+  app.use('*', serveStatic({ root: dist }))
+  app.get('*', serveStatic({ path: join(dist, 'index.html') }))
+}
+
+// The server's own rounds, started before any agent can ask for work: the jobs of silent nodes, the line of
+// waiting tasks, the nodes' attendance and samples, and the pull requests and the journal.
+startNodes()
+startScheduler()
+startFleet()
+startUpkeep()
+
+// A node hands over a saved environment of gigabytes in one request: no limit on how long a request may take to arrive.
+serve({ fetch: agents.fetch, hostname: AGENT_HOST, port: AGENT_PORT, serverOptions: { requestTimeout: 0 } }, info => {
+  console.log(`actor takes agents on http://${info.address}:${info.port}`)
+  // This machine is a node too, unless its agent is run apart from the server or it runs no tasks.
+  if (process.env.ACTOR_LOCAL_AGENT !== '0') {
+    void runAgent({
+      server: `http://${AGENT_HOST === '0.0.0.0' ? '127.0.0.1' : AGENT_HOST}:${info.port}`,
+      token: joinToken(),
+      name: process.env.ACTOR_NODE_NAME ?? 'local',
+    })
+  }
+})
+
+// Made now, so that an agent started beside the server finds it.
+joinToken()
+record('info', 'server', 'start', { ja: 'サーバーが起動しました', en: 'The server started' })
+resume()
+
+serve({ fetch: app.fetch, hostname: HOST, port: PORT }, info => {
+  console.log(`actor listening on http://${info.address}:${info.port}`)
+  if (!claudeToken()) console.log('No Claude token is set: tasks will stop at the first Claude Code call. Set one on the settings page.')
+})

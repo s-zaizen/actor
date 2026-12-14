@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, it } from 'node:test'
+import {
+  branchRuleOf,
+  factoryProblem,
+  forRepository,
+  labelOf,
+  parseFactory,
+  parseGithub,
+  PR_LABEL,
+  repositoryOf,
+  stagesOf,
+  templateOf,
+  titleRuleOf,
+} from '../../src/core/factory.ts'
+import { GATE, SKIP } from '../../src/core/flow.ts'
+import { inLanguage } from '../../src/core/i18n.ts'
+import { ROOT } from '../../src/core/paths.ts'
+import { DEFAULT_BRANCH_RULE, DEFAULT_TEMPLATE, DEFAULT_TITLE_RULE, PULL_REQUEST } from '../../src/core/template.ts'
+
+/** The definition a new installation starts from. */
+const shipped = () => readFileSync(join(ROOT, 'factory.yaml'), 'utf8')
+
+/** A definition with one repository and the given stages written inline. */
+const define = (stages: string, repositories = 'app:\n    github: owner/app') => `repositories:\n  ${repositories}\nstages:\n${stages}`
+
+const stage = (id: string, extra = '') => `  - id: ${id}\n    title: { ja: ${id}, en: ${id} }\n    instructions: Do ${id}.\n${extra}`
+
+const problemOf = (text: string) => {
+  const problem = factoryProblem(parseFactory(text))
+  return problem && inLanguage(problem, 'en')
+}
+
+describe('the shipped definition', () => {
+  it("reads, with each stage's instructions taken from its file", () => {
+    const factory = parseFactory(shipped())
+    assert.deepEqual(
+      factory.stages.map(entry => entry.id),
+      ['plan', 'implement', 'verify'],
+    )
+    assert.equal(factory.stages[0].prompt, readFileSync(join(ROOT, 'stages/plan.md'), 'utf8'))
+    assert.ok(factory.stages.every(entry => entry.report?.length && entry.log?.length))
+    assert.equal(factory.repositories.app.github, 'owner/app')
+  })
+
+  it('has nothing wrong with it', () => {
+    assert.equal(problemOf(shipped()), undefined)
+  })
+})
+
+describe('parseFactory', () => {
+  it('needs repositories and at least one stage', () => {
+    assert.throws(() => parseFactory('repositories: {}\nstages: []\n'), /needs `repositories`/)
+    assert.throws(() => parseFactory('stages:\n  - id: a\n'), /needs `repositories`/)
+  })
+
+  it("reads a stage's instructions only from a file of this installation", () => {
+    assert.throws(() => parseFactory(define('  - id: a\n    title: A\n    prompt: ../../etc/passwd\n')), /must name a file under/)
+    assert.throws(() => parseFactory(define('  - id: a\n    title: A\n')), /needs `instructions`/)
+  })
+
+  it("keeps a stage's model, effort and conditions, trimmed, and drops empty ones", () => {
+    const factory = parseFactory(define(stage('a') + stage('b', '    model: " sonnet "\n    effort: high\n    skip: "  "\n    gate: " Schema changed. "\n')))
+    assert.deepEqual(
+      { model: factory.stages[1].model, effort: factory.stages[1].effort, skip: factory.stages[1].skip, gate: factory.stages[1].gate },
+      { model: 'sonnet', effort: 'high', skip: undefined, gate: 'Schema changed.' },
+    )
+  })
+
+  it('reads a report section as written, attention only when it is true', () => {
+    const factory = parseFactory(define(stage('a', '    report:\n      - { key: summary, title: { ja: 概要, en: Summary }, type: text, attention: yes }\n')))
+    assert.deepEqual(factory.stages[0].report, [{ key: 'summary', title: { ja: '概要', en: 'Summary' }, type: 'text' }])
+  })
+
+  it('reads pr_label false as no label, and the badge by default', () => {
+    const factory = parseFactory(define(stage('a'), 'app:\n    github: owner/app\n    pr_label: false\n  docs:\n    github: owner/docs'))
+    assert.equal(labelOf(factory.repositories.app), undefined)
+    assert.equal(labelOf(factory.repositories.docs), PR_LABEL)
+  })
+
+  it("reads the agent, and a repository's base and rules for its pull requests, trimmed", () => {
+    const factory = parseFactory(
+      [
+        'repositories:',
+        '  app:',
+        '    github: owner/app',
+        '    base: develop',
+        '    pr_title: "  Start with the ticket.  "',
+        '    pr_branch: " Name it feat/<ticket>. "',
+        '    pr_label: " Made by actor "',
+        'agent:',
+        '  model: opus',
+        '  effort: high',
+        '  subagents: haiku',
+        'stages:',
+        stage('a'),
+      ].join('\n'),
+    )
+    assert.deepEqual(factory.agent, { model: 'opus', effort: 'high', subagents: 'haiku' })
+    assert.deepEqual(factory.repositories.app, {
+      github: 'owner/app',
+      base: 'develop',
+      pr_title: 'Start with the ticket.',
+      pr_branch: 'Name it feat/<ticket>.',
+      pr_label: 'Made by actor',
+    })
+    assert.equal(labelOf(factory.repositories.app), 'Made by actor')
+  })
+})
+
+describe('factoryProblem', () => {
+  it('names what is wrong with a definition', () => {
+    const cases: [string, RegExp][] = [
+      [define(stage('a'), 'my app:\n    github: owner/app'), /characters that cannot be used/],
+      [define(stage('a'), 'app:\n    github: not-a-repo'), /enter GitHub as owner\/repo/],
+      [define(stage('a') + stage('a')), /"a" is used twice/],
+      [define(stage('review')), /"review" cannot be used/],
+      [define(stage('Plan')), /"Plan" cannot be used/],
+      // A plain string is the same name in every language; a map has to name both.
+      [define('  - id: a\n    title: { en: A }\n    instructions: x\n'), /needs both ja and en/],
+      [define(stage('a', '    model: "two words"\n')), /cannot have spaces/],
+      [define(stage('a', '    effort: extreme\n')), /effort of "a" is one of/],
+      [define(stage('a', '    skip: Never.\n')), /cannot have `skip`/],
+      [define(stage('a'), 'app:\n    github: owner/app\n    stages: [missing]'), /the factory has no stage "missing"/],
+      [define(stage('a', '    report:\n      - { key: Bad, title: { ja: x, en: x }, type: text }\n')), /the key "Bad" cannot be used/],
+      [define(stage('a', '    log:\n      - { key: step, title: { ja: 手順 } }\n')), /needs both ja and en/],
+    ]
+    for (const [text, expected] of cases) assert.match(problemOf(text) ?? 'nothing wrong', expected, text)
+  })
+
+  it("names what is wrong with the agent, a repository's settings, or a repository's own line of stages", () => {
+    const withAgent = (agent: string) => `repositories:\n  app:\n    github: owner/app\nagent:\n  ${agent}\nstages:\n${stage('a')}`
+    const withRepository = (settings: string) => define(stage('a'), `app:\n    github: owner/app\n    ${settings}`)
+    const cases: [string, RegExp][] = [
+      [`repositories: {}\nstages:\n${stage('a')}`, /At least one repository is needed/],
+      [withAgent('model: "claude opus"'), /A model name cannot have spaces/],
+      [withAgent('subagents: "claude haiku"'), /The subagents' model name cannot have spaces/],
+      [withAgent('effort: extreme'), /effort is one of low, medium, high, xhigh, max/],
+      [withRepository('base: "main branch"'), /app: the base branch's name has characters that cannot be used/],
+      [withRepository('pr_label: "Made\\nby actor"'), /app: a pull request's label is one line of at most 200 characters/],
+      [withRepository(`pr_title: ${'x'.repeat(4001)}`), /app: the rule for pull request titles is too long/],
+      [withRepository(`pr_branch: ${'x'.repeat(4001)}`), /app: the rule for branch names is too long/],
+      [withRepository('pr_template: "## Summary\\n\\nWrite a summary."'), /app: The pull request template has no place to write in/],
+      [withRepository('stages:\n      - id: Ready\n        title: Ready\n        instructions: Run the checks.'), /app: The stage ID "Ready" cannot be used/],
+    ]
+    for (const [text, expected] of cases) assert.match(problemOf(text) ?? 'nothing wrong', expected, text)
+  })
+
+  it('refuses a stage named like a part actor adds to the report form', () => {
+    // Each stage's form is a part of the report form named by the stage's ID, beside these.
+    for (const id of [PULL_REQUEST, SKIP, GATE]) assert.match(problemOf(define(stage(id))) ?? 'nothing wrong', new RegExp(`"${id}" cannot be used`), id)
+  })
+})
+
+describe("a repository's own line of stages", () => {
+  const text = define(
+    stage('plan') + stage('implement'),
+    'app:\n    github: owner/app\n    stages:\n      - plan\n      - id: ready\n        title: { ja: 準備, en: Ready }\n        instructions: Run the checks.\n  docs:\n    github: owner/docs',
+  )
+
+  it("mixes the factory's stages, by ID, with stages written out in full", () => {
+    const factory = parseFactory(text)
+    assert.deepEqual(
+      stagesOf(factory, 'app').map(entry => entry.id),
+      ['plan', 'ready'],
+    )
+    assert.deepEqual(
+      stagesOf(factory, 'docs').map(entry => entry.id),
+      ['plan', 'implement'],
+    )
+    assert.deepEqual(
+      forRepository(factory, 'app').stages.map(entry => entry.id),
+      ['plan', 'ready'],
+    )
+    assert.equal(problemOf(text), undefined)
+  })
+})
+
+describe('repositoryOf', () => {
+  const factory = parseFactory(define(stage('plan'), 'app:\n    github: owner/app'))
+
+  it('finds a repository by the name the definition gives it', () => {
+    assert.equal(repositoryOf(factory, 'app')?.github, 'owner/app')
+    assert.equal(repositoryOf(factory, 'docs'), undefined)
+  })
+
+  it('finds none under a name the definition does not have, though every object has something under it', () => {
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) assert.equal(repositoryOf(factory, name), undefined, name)
+  })
+})
+
+describe('parseGithub', () => {
+  it('reads owner/repo out of what an operator pastes', () => {
+    for (const input of [
+      'owner/repo',
+      'https://github.com/owner/repo',
+      'https://www.github.com/owner/repo.git',
+      'git@github.com:owner/repo.git',
+      'ssh://git@github.com/owner/repo',
+      'https://github.com/owner/repo/tree/main/src',
+      // As people write it, without the https://.
+      'github.com/owner/repo',
+      'www.github.com/owner/repo.git',
+    ]) {
+      assert.equal(parseGithub(input), 'owner/repo', input)
+    }
+    assert.equal(parseGithub('not a repository'), undefined)
+  })
+})
+
+describe("a repository's template and rules for its pull requests", () => {
+  it("are its own where it has them, else actor's", () => {
+    const own = { github: 'owner/app', pr_template: '## Why\n\n<!-- why -->\n', pr_title: 'Start with the ticket.', pr_branch: 'Name it feat/<ticket>.' }
+    assert.deepEqual([templateOf(own), titleRuleOf(own), branchRuleOf(own)], [own.pr_template, own.pr_title, own.pr_branch])
+    assert.deepEqual(
+      [templateOf({ github: 'owner/app' }), titleRuleOf(undefined), branchRuleOf(undefined)],
+      [DEFAULT_TEMPLATE, DEFAULT_TITLE_RULE, DEFAULT_BRANCH_RULE],
+    )
+  })
+})

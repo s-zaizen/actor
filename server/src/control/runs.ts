@@ -1,0 +1,82 @@
+import type { Localized } from '../core/i18n.ts'
+import type { TaskEvent } from '../core/task.ts'
+
+/**
+ * A task's record cut into the runs of its stages, with what each run cost: what the traces, the figures and
+ * the journal count by. Read from the record alone, so it comes out the same however often it is read.
+ */
+
+/** One model's part of a run as Claude Code reports it, subagents' calls included: the four kinds of tokens, and what they cost together. */
+export interface ModelUsage {
+  input: number
+  cacheRead: number
+  cacheWrite: number
+  output: number
+  cost: number
+}
+
+const KINDS = ['input', 'cacheRead', 'cacheWrite', 'output', 'cost'] as const
+
+type Reported = { inputTokens?: number; outputTokens?: number; cacheReadInputTokens?: number; cacheCreationInputTokens?: number; costUSD?: number }
+
+const usageOf = (reported: Reported): ModelUsage => ({
+  input: reported.inputTokens ?? 0,
+  cacheRead: reported.cacheReadInputTokens ?? 0,
+  cacheWrite: reported.cacheCreationInputTokens ?? 0,
+  output: reported.outputTokens ?? 0,
+  cost: reported.costUSD ?? 0,
+})
+
+/** One run of a stage: the events from the note that starts it to the next such note. */
+export interface StageRun {
+  stage: string
+  title: Localized
+  /** The `seq` of the event that starts it; with the task's ID it names the trace. */
+  seq: number
+  events: TaskEvent[]
+  /** What the run cost. Claude Code reports what a session has cost so far; this is the run's share of it. */
+  cost?: number
+  /** The run's tokens and cost by model. Reported per session like the cost, so this too is the run's share; absent in a record from before Claude Code said it. */
+  models?: Record<string, ModelUsage>
+}
+
+/** A task's record cut into the runs of its stages. What actor did outside a stage (the environment, the review) is no run. */
+export function stageRuns(events: TaskEvent[]): StageRun[] {
+  const runs: StageRun[] = []
+  let current: StageRun | undefined
+  /** What each Claude Code session had cost when it last reported. */
+  const spent = new Map<string, number>()
+  /** The same by model, with the tokens. */
+  const used = new Map<string, Record<string, ModelUsage>>()
+  for (const event of events) {
+    const data = event.data as { type?: string; level?: string; text?: Localized }
+    if (data.type === 'actor' && data.level === 'stage' && event.stage) {
+      current = { stage: event.stage, title: data.text ?? event.stage, seq: event.seq, events: [] }
+      runs.push(current)
+      continue
+    }
+    if (current && event.stage === current.stage) {
+      current.events.push(event)
+      const result = event.data as { type?: string; total_cost_usd?: number; session_id?: string; modelUsage?: Record<string, Reported> }
+      if (result.type === 'result' && result.total_cost_usd !== undefined) {
+        const before = spent.get(result.session_id ?? '') ?? 0
+        // A session that was not continued starts its count again.
+        current.cost = (current.cost ?? 0) + (result.total_cost_usd >= before ? result.total_cost_usd - before : result.total_cost_usd)
+        spent.set(result.session_id ?? '', result.total_cost_usd)
+      }
+      if (result.type === 'result' && result.modelUsage) {
+        const before = used.get(result.session_id ?? '') ?? {}
+        const now: Record<string, ModelUsage> = {}
+        for (const [model, reported] of Object.entries(result.modelUsage)) {
+          now[model] = usageOf(reported)
+          const earlier = before[model]
+          const continued = earlier !== undefined && KINDS.every(kind => now[model][kind] >= earlier[kind])
+          const held = ((current.models ??= {})[model] ??= { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, cost: 0 })
+          for (const kind of KINDS) held[kind] += continued ? now[model][kind] - earlier[kind] : now[model][kind]
+        }
+        used.set(result.session_id ?? '', now)
+      }
+    } else if (event.stage !== current?.stage) current = undefined
+  }
+  return runs
+}
