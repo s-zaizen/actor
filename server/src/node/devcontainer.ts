@@ -284,9 +284,10 @@ async function provision(
 /**
  * Start the task's environment, or find it running. Safe to repeat. The first
  * time, the repository's files decide what it is; a Compose file or Dockerfile
- * that Claude Code cannot run in gives way to the next candidate.
+ * that Claude Code cannot run in gives way to the next candidate. Returns the
+ * one that runs.
  */
-export async function up(task: Task, github: string, agent = true, caches: Mount[] = []): Promise<void> {
+export async function up(task: Task, github: string, agent = true, caches: Mount[] = []): Promise<Environment> {
   mkdirSync(join(DATA, 'home', '.claude'), { recursive: true })
   const all = environments(workDir(task))
   const kind = existsSync(chosenEnvironment(task)) ? readFileSync(chosenEnvironment(task), 'utf8').trim() : undefined
@@ -295,7 +296,10 @@ export async function up(task: Task, github: string, agent = true, caches: Mount
   const candidates = kept.length ? kept : all[0].kind === 'devcontainer' ? [all[0]] : all
   for (const [index, environment] of candidates.entries()) {
     const problem = await provision(task, environment, agent, caches, github)
-    if (!problem) return writeFileSync(chosenEnvironment(task), environment.kind)
+    if (!problem) {
+      writeFileSync(chosenEnvironment(task), environment.kind)
+      return environment
+    }
     if (index === candidates.length - 1) throw new Problem(problem)
     note(task.id, 'prepare', {
       ja: `${inLanguage(environment.label, 'ja')} では動かせないので、次の候補に切り替えます`,
@@ -303,4 +307,6 @@ export async function up(task: Task, github: string, agent = true, caches: Mount
     })
     await removeContainers(task)
   }
+  // A repository always has a candidate: the standard image is the last.
+  throw new Error('No environment to start.')
 }

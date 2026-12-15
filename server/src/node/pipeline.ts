@@ -38,7 +38,12 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
     if (!task.base_sha) task = await clone(task, repo)
     await fetchAttachments(task)
     // The tools are kept in a cache of the repository, so that only its first task on a node downloads them.
-    await up(task, repo.github, true, await cacheVolumes(repo.github, [...(recipeNow?.caches ?? []), ...(job.equipment?.tools.length ? [TOOLS_DIR] : [])]))
+    const environment = await up(
+      task,
+      repo.github,
+      true,
+      await cacheVolumes(repo.github, [...(recipeNow?.caches ?? []), ...(job.equipment?.tools.length ? [TOOLS_DIR] : [])]),
+    )
     const recipe = await companions(task, factory, repo)
     killsBefore = await memoryKills(task)
     layOut(task, recipe)
@@ -53,6 +58,8 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
           en: `From ${repo.base ?? 'the default branch'} of ${repo.github} (${task.base_sha?.slice(0, 7)}), the branch ${task.branch}`,
         },
       },
+      // What the work runs in: the services below run beside it, and are not it.
+      { title: { ja: '作業の環境', en: 'Environment' }, type: 'text', value: environment.label },
       {
         title: { ja: '一緒に動かしているもの', en: 'Running beside it' },
         type: 'list',
@@ -172,7 +179,8 @@ export async function publish(task: Task, factory: Factory): Promise<void> {
     const commit = (await git(task, ['rev-parse', '--short', 'HEAD'])).trim()
     set(taskId, { status: 'done', stage: null, pr_url: pr || null, pr_state: pr ? 'open' : null })
     conclude(taskId, 'publish', 'PR', [
-      { title: 'Pull request', type: 'text', value: { ja: `${pr}（draft）`, en: `${pr} (draft)` } },
+      // As a link with an end of its own: a bare address takes the words after it into the link.
+      { title: 'Pull request', type: 'text', value: { ja: `[${pr}](${pr})（draft）`, en: `[${pr}](${pr}) (draft)` } },
       {
         title: { ja: '向き先', en: 'Target' },
         type: 'text',

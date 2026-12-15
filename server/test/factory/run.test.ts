@@ -43,6 +43,13 @@ describe('a task, from the request to the pull request', () => {
   after(() => factory.stop())
 
   describe('on its way to the review', () => {
+    it("says in the environment's report what the work runs in, beside what runs beside it", () => {
+      const report = factory.record(task.id).find(event => event.stage === 'prepare' && (event.data as { level?: string }).level === 'report')
+      const sections = (report!.data as { sections: { title: { en: string } | string; value: unknown }[] }).sections
+      const environment = sections.find(section => typeof section.title === 'object' && section.title.en === 'Environment')
+      assert.deepEqual(environment?.value, { ja: '標準イメージ', en: 'the standard image' })
+    })
+
     it('is named by the first line of the request, and placed on a node', () => {
       assert.equal(task.title, 'Add an exclamation mark to the greeting.')
       assert.equal(task.node, 'local')
@@ -191,6 +198,10 @@ describe('a task, from the request to the pull request', () => {
     it('says in the record what it opened', () => {
       const notes = factory.notes(task.id)
       assert.deepEqual(notes.slice(-2), [`info publish: Pushing actor/${task.id}`, 'report publish: PR'])
+      // The pull request's address is a link that ends where the address ends.
+      const report = factory.record(task.id).findLast(event => event.stage === 'publish' && (event.data as { level?: string }).level === 'report')
+      const [pull] = (report!.data as { sections: { value: { en: string } }[] }).sections
+      assert.match(pull.value.en, /^\[(https:\/\/\S+\/pull\/\d+)\]\(\1\) \(draft\)$/)
     })
 
     it("removes the task's clone and container from the node, and keeps the saved environment", async () => {
