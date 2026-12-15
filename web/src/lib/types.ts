@@ -402,6 +402,8 @@ export interface Connections {
     repositories: { name: string; github: string; push: boolean; error: Localized | null }[]
   }
   git: { name: string | null; email: string | null; source: Source | "gitconfig" | null }
+  /** The operator's own model, when one is set; `error` is why its API did not answer with it. */
+  local: { url: string; model: string; error: Localized | null } | null
 }
 
 /** A change to the definition that Claude Code proposed from the tasks' records. */

@@ -124,6 +124,12 @@ export const shell = {
     githubToken: "トークン（Contents と Pull requests を Read and write）",
     createToken: "作る",
     unset: "未設定",
+    local: {
+      title: "自前のモデル",
+      url: "API のアドレス",
+      model: "モデル名",
+      hint: "Anthropic の Messages（/v1/messages）で応答する API で、すべてのノードから届くアドレスを入れます。モデルにこの名前を選んだ段階やタスクは、Claude Code と Claude の代わりに、pi がこのモデルで動かします。",
+    },
   },
   equipment: {
     title: "スキルと道具",

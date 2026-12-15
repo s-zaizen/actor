@@ -49,7 +49,7 @@ export const api = {
   event: (id: string, seq: number) => request<TaskEvent>(`/api/tasks/${id}/events/${seq}`),
   connections: (fresh = false) => request<Connections>(`/api/connections${fresh ? "?fresh=1" : ""}`),
   /** Save a credential; an empty value removes the saved one. Answers with the state after the change. */
-  connect: (kind: "claude" | "github" | "git", body: object) => request<Connections>(`/api/connections/${kind}`, body),
+  connect: (kind: "claude" | "github" | "git" | "local", body: object) => request<Connections>(`/api/connections/${kind}`, body),
   saveFactory: (definition: {
     repositories: { name: string; github: string; base: string; pr_template: string; pr_title: string; pr_branch: string; pr_label: string }[]
     stages: FactoryConfig["stages"]

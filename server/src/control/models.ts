@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { claudeToken } from '../core/credentials.ts'
+import { claudeToken, localModel } from '../core/credentials.ts'
 import { Problem } from '../core/i18n.ts'
 
 /** A model the connected Claude account can use, as Anthropic lists it. */
@@ -10,11 +10,19 @@ export interface Model {
 
 let cached: { token: string; at: number; models: Model[] } | undefined
 
+/** The operator's own model, first in the list, and all of it when no Claude account is connected. */
+export async function listModels(): Promise<Model[]> {
+  const local = localModel()
+  const own = local ? [{ id: local.model, name: local.model }] : []
+  if (own.length && !claudeToken()) return own
+  return [...own, ...(await listed())]
+}
+
 /**
  * The models to choose from, newest first. Asked of Anthropic with the same
  * token Claude Code runs on, and kept for ten minutes.
  */
-export async function listModels(): Promise<Model[]> {
+async function listed(): Promise<Model[]> {
   const token = claudeToken()
   if (!token) throw new Problem({ ja: 'Claude が未接続です。', en: 'Claude is not connected.' })
   if (cached && cached.token === token && Date.now() - cached.at < 600_000) return cached.models

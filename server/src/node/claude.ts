@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Factory } from '../core/factory.ts'
 import { Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
+import { ownModel } from '../core/credentials.ts'
 import { DATA } from '../core/paths.ts'
 import { knownLine } from '../core/recipe.ts'
 import type { Recipe } from '../core/recipe.ts'
@@ -11,10 +12,12 @@ import { devcontainer } from './devcontainer.ts'
 import { TOOLS_PATH, toolsNow } from './equip.ts'
 import { memoryFacts } from './memory.ts'
 import { children, emit, filled, getTask, limits, operatorEnv, pool, set, stopped } from './job.ts'
+import { pi } from './pi.ts'
 
 /**
  * A Claude Code call in the task's environment, and what it is told about
- * that environment.
+ * that environment. A call whose model is the operator's own is pi's to make
+ * (`pi.ts`), and comes back in the same shape.
  */
 
 interface ClaudeResult {
@@ -45,6 +48,8 @@ export async function claude(
   const own = factory.stages.find(entry => entry.id === stage)
   const model = task.model ?? own?.model ?? factory.agent.model
   const effort = task.effort ?? own?.effort ?? factory.agent.effort
+  // The operator's own model is asked by pi, not by Claude Code: the Claude account has no part in such a call.
+  const local = ownModel(model)
   const briefing = options.recipe && describe(task, options.recipe)
   let result: ClaudeResult | undefined
   const began = Date.now()
@@ -58,71 +63,86 @@ export async function claude(
         children.get(task.id)?.kill('SIGTERM')
       }, options.minutes * 60_000)
     : undefined
-  const exit = await devcontainer(
-    task,
-    'exec',
-    [
-      ...remoteEnv(task, options.recipe?.env),
-      ...(factory.agent.subagents ? ['--remote-env', `CLAUDE_CODE_SUBAGENT_MODEL=${factory.agent.subagents}`] : []),
-      'bash',
-      '-lc',
-      `export PATH="$HOME/.local/bin:${TOOLS_PATH}:$PATH"; exec claude "$@"`,
-      'claude',
-      '-p',
-      prompt.trim(),
-      '--output-format',
-      'stream-json',
-      '--verbose',
-      // The environment is the sandbox: nobody is there to answer a permission prompt.
-      '--dangerously-skip-permissions',
-      ...(model ? ['--model', model] : []),
-      ...(effort ? ['--effort', effort] : []),
-      ...(briefing ? ['--append-system-prompt', briefing] : []),
-      ...(options.schema ? ['--json-schema', JSON.stringify(options.schema)] : []),
-      ...(sessionId ? ['--resume', sessionId] : []),
-    ],
-    line => {
-      let message: {
-        type?: string
-        subtype?: string
-        session_id?: string
-        message?: { content?: { type?: string; name?: string; input?: Record<string, unknown> }[] }
-      }
-      try {
-        message = JSON.parse(line)
-      } catch {
-        if (line.trim()) emit(task.id, stage, { type: 'actor', level: 'info', text: line })
-        return
-      }
-      if (options.session && message.type === 'system' && message.subtype === 'init' && message.session_id) {
-        set(task.id, { session_id: message.session_id })
-      }
-      for (const block of message.type === 'assistant' ? (message.message?.content ?? []) : []) {
-        if (block.type !== 'tool_use') continue
-        const what = block.input?.command ?? block.input?.description ?? block.input?.file_path ?? ''
-        lastCall = { at: Date.now(), text: `${block.name}: ${String(what).replace(/\s+/g, ' ').slice(0, 300)}` }
-      }
-      // Progress ticks that carry nothing to show.
-      if (message.type === 'rate_limit_event' || message.subtype === 'thinking_tokens') return
-      if (message.type === 'result') result = message as ClaudeResult
-      emit(task.id, stage, message)
-    },
-  )
+  const asked = local
+    ? await pi(task, stage, prompt, {
+        ...local,
+        effort,
+        briefing,
+        session: options.session,
+        schema: options.schema,
+        env: remoteEnv(task, options.recipe?.env),
+        onCall: text => (lastCall = { at: Date.now(), text }),
+      }).finally(() => clearTimeout(timer))
+    : undefined
+  if (asked) result = asked.result
+  const exit =
+    asked?.exit ??
+    (await devcontainer(
+      task,
+      'exec',
+      [
+        ...remoteEnv(task, options.recipe?.env),
+        ...(factory.agent.subagents ? ['--remote-env', `CLAUDE_CODE_SUBAGENT_MODEL=${factory.agent.subagents}`] : []),
+        'bash',
+        '-lc',
+        `export PATH="$HOME/.local/bin:${TOOLS_PATH}:$PATH"; exec claude "$@"`,
+        'claude',
+        '-p',
+        prompt.trim(),
+        '--output-format',
+        'stream-json',
+        '--verbose',
+        // The environment is the sandbox: nobody is there to answer a permission prompt.
+        '--dangerously-skip-permissions',
+        ...(model ? ['--model', model] : []),
+        ...(effort ? ['--effort', effort] : []),
+        ...(briefing ? ['--append-system-prompt', briefing] : []),
+        ...(options.schema ? ['--json-schema', JSON.stringify(options.schema)] : []),
+        ...(sessionId ? ['--resume', sessionId] : []),
+      ],
+      line => {
+        let message: {
+          type?: string
+          subtype?: string
+          session_id?: string
+          message?: { content?: { type?: string; name?: string; input?: Record<string, unknown> }[] }
+        }
+        try {
+          message = JSON.parse(line)
+        } catch {
+          if (line.trim()) emit(task.id, stage, { type: 'actor', level: 'info', text: line })
+          return
+        }
+        if (options.session && message.type === 'system' && message.subtype === 'init' && message.session_id) {
+          set(task.id, { session_id: message.session_id })
+        }
+        for (const block of message.type === 'assistant' ? (message.message?.content ?? []) : []) {
+          if (block.type !== 'tool_use') continue
+          const what = block.input?.command ?? block.input?.description ?? block.input?.file_path ?? ''
+          lastCall = { at: Date.now(), text: `${block.name}: ${String(what).replace(/\s+/g, ' ').slice(0, 300)}` }
+        }
+        // Progress ticks that carry nothing to show.
+        if (message.type === 'rate_limit_event' || message.subtype === 'thinking_tokens') return
+        if (message.type === 'result') result = message as ClaudeResult
+        emit(task.id, stage, message)
+      },
+    ))
   clearTimeout(timer)
   if (stopped.has(task.id)) throw new Error('Stopped.')
   if (overran) {
     const last = lastCall ? `\n${lastCall.text}` : ''
     throw Object.assign(
       new Problem({
-        ja: `Claude Code が ${options.minutes} 分たっても終わらなかったので、止めました。${last && `最後のツール呼び出し:${last}`}`,
-        en: `Claude Code was ended: it had not finished after ${options.minutes} minutes.${last && ` Its last tool call:${last}`}`,
+        ja: `${local ? 'pi' : 'Claude Code'} が ${options.minutes} 分たっても終わらなかったので、止めました。${last && `最後のツール呼び出し:${last}`}`,
+        en: `${local ? 'pi' : 'Claude Code'} was ended: it had not finished after ${options.minutes} minutes.${last && ` Its last tool call:${last}`}`,
       }),
       { limit: true },
     )
   }
-  if (!result) throw new Problem(await postMortem(task, exit, began, lastCall))
-  set(task.id, { cost_usd: getTask(task.id)!.cost_usd + spent(task, result) })
-  if (result.is_error) throw new Error(result.result || 'Claude Code reported an error.')
+  if (!result) throw new Problem(await postMortem(task, exit, began, lastCall, local ? 'pi' : 'Claude Code'))
+  // What a call on the operator's own model cost is not known here, and is not what Claude Code's session adds up.
+  if (!local) set(task.id, { cost_usd: getTask(task.id)!.cost_usd + spent(task, result) })
+  if (result.is_error) throw new Error(result.result || `${local ? 'pi' : 'Claude Code'} reported an error.`)
   return result
 }
 
@@ -137,6 +157,7 @@ async function postMortem(
   exit: { code: number | null; stderr: string },
   began: number,
   lastCall?: { at: number; text: string },
+  agent = 'Claude Code',
 ): Promise<Localized> {
   const signal = exit.code !== null && exit.code > 128 ? (SIGNALS[exit.code - 128] ?? `signal ${exit.code - 128}`) : undefined
   const memory = await memoryFacts(task).catch(() => ({ peak: null, limit: null, kills: 0 }))
@@ -146,8 +167,8 @@ async function postMortem(
   const lines = (language: 'ja' | 'en') =>
     [
       language === 'ja'
-        ? `Claude Code が結果を出さずに終わりました（exit ${exit.code}${signal ? `、${signal} で止められた` : ''}。開始から ${minutes} 分）。`
-        : `Claude Code ended without a result (exit ${exit.code}${signal ? `, ended by ${signal}` : ''}; ${minutes} min after it started).`,
+        ? `${agent} が結果を出さずに終わりました（exit ${exit.code}${signal ? `、${signal} で止められた` : ''}。開始から ${minutes} 分）。`
+        : `${agent} ended without a result (exit ${exit.code}${signal ? `, ended by ${signal}` : ''}; ${minutes} min after it started).`,
       language === 'ja'
         ? `メモリ: コンテナのピーク ${gib(memory.peak)} GiB、上限 ${gib(memory.limit)} GiB。メモリ不足でカーネルが止めたプロセスは ${memory.kills} 個${memory.kills === 0 && signal === 'SIGKILL' ? '。メモリが原因ではなく、環境の中の何かがプロセスを止めた可能性が高い' : ''}。`
         : `Memory: the containers peaked at ${gib(memory.peak)} GiB of a ${gib(memory.limit)} GiB limit; the kernel ended ${memory.kills} process(es) for want of memory${memory.kills === 0 && signal === 'SIGKILL' ? ', so memory is not the cause and something inside the environment most likely ended the process' : ''}.`,

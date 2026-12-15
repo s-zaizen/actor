@@ -17,6 +17,9 @@ export interface Secrets {
   githubToken?: string
   gitName?: string
   gitEmail?: string
+  /** A model served on the operator's own machines: where its API is, and the name it is asked for by. */
+  localUrl?: string
+  localModel?: string
 }
 
 const SECRETS = join(DATA, 'secrets.json')
@@ -51,7 +54,14 @@ export function useCredentials(secrets: Secrets): void {
 /** The credentials in use, to hand to a node with a job. */
 export function credentials(): Secrets {
   const identity = gitIdentity()
-  return { claudeToken: claudeToken(), githubToken: githubToken(), gitName: identity?.name, gitEmail: identity?.email }
+  const local = localModel()
+  return {
+    claudeToken: claudeToken(),
+    githubToken: githubToken(),
+    gitName: identity?.name,
+    gitEmail: identity?.email,
+    ...(local ? { localUrl: local.url, localModel: local.model } : {}),
+  }
 }
 
 export function readSecrets(): Secrets {
@@ -88,6 +98,21 @@ export function claudeToken(): string | undefined {
 
 export function claudeSource(): Source | undefined {
   return readSecrets().claudeToken ? 'saved' : fromEnv('CLAUDE_CODE_OAUTH_TOKEN') ? 'env' : undefined
+}
+
+/**
+ * The model the operator serves themselves, when one is set: an API that speaks Anthropic's Messages (`/v1/messages`)
+ * at `url`, and the name the model has there.
+ */
+export function localModel(): { url: string; model: string } | undefined {
+  const { localUrl, localModel } = readSecrets()
+  return localUrl && localModel ? { url: localUrl, model: localModel } : undefined
+}
+
+/** The operator's own model when `model` is its name: such a call is not Claude Code's to make. */
+export function ownModel(model: string | undefined): { url: string; model: string } | undefined {
+  const local = localModel()
+  return local && model === local.model ? local : undefined
 }
 
 /** A GitHub token for push and `gh`; without one, both use the host's own git and gh login. */

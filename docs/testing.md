@@ -79,6 +79,7 @@ What `test/factory/` follows:
 | `repeat.test.ts` | A request run again from its starting commit, the comparison, and attachments |
 | `nodes.test.ts`, `restart.test.ts` | Joining, where a task goes among several nodes, what the operator sets of a node; the server restarting while a node works on |
 | `improve.test.ts` | The scorers and Self Improvement, through the server's own Claude Code call |
+| `local-model.test.ts` | The operator's own model: setting it, and a task that pi runs on it in place of Claude Code (`factory.pi([...])` scripts the stand-in for pi) |
 | `api.test.ts`, `access.test.ts` | The rest of what the page asks; the access token, requests from another site, the agents' listener |
 
 `factory.node(name)` starts another machine: an agent of its own with its own Docker, as on another host. `factory.restart()` stops the server and starts it again on what it kept. `factory.standins.break(…)` tells a stand-in to fail at something.

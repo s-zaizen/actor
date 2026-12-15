@@ -39,3 +39,16 @@ routes.post('/api/connections/git', async c => {
   saveSecrets({ gitName: name, gitEmail: email })
   return c.json(await connections(true))
 })
+
+/** The operator's own model: the address of an API that speaks Anthropic's Messages, and the model's name there. Both empty takes it away. */
+routes.post('/api/connections/local', async c => {
+  const { url = '', model = '' } = (await c.req.json()) as { url?: string; model?: string }
+  const address = url.trim().replace(/\/+$/, '').replace(/\/v1$/, '')
+  if (Boolean(address) !== Boolean(model.trim()))
+    return c.json({ error: { ja: 'アドレスとモデル名は両方入れてください。', en: 'Enter both the address and the model name.' } }, 400)
+  if (address && !/^https?:\/\/[^\s/]+(\/\S*)?$/.test(address))
+    return c.json({ error: { ja: 'アドレスは http:// か https:// で始めてください。', en: 'The address starts with http:// or https://.' } }, 400)
+  if (/\s/.test(model.trim())) return c.json({ error: { ja: 'モデル名に空白は使えません。', en: 'A model name cannot have spaces.' } }, 400)
+  saveSecrets({ localUrl: address, localModel: model })
+  return c.json(await connections(true))
+})

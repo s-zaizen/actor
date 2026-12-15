@@ -137,6 +137,64 @@ function Author({ git, onSave }: { git: Connections["git"]; onSave: (name: strin
   )
 }
 
+/** Where the operator's own model is served, and the name it has there. */
+function LocalModel({ local, onSave }: { local: Connections["local"]; onSave: (url: string, model: string) => Promise<void> }) {
+  const urlId = useId()
+  const modelId = useId()
+  const [url, setUrl] = useState(local?.url ?? "")
+  const [model, setModel] = useState(local?.model ?? "")
+  const [error, setError] = useState<string>()
+  return (
+    <form
+      className="flex flex-col gap-1.5"
+      onSubmit={event => {
+        event.preventDefault()
+        onSave(url, model).catch(cause => setError((cause as Error).message))
+      }}
+    >
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex min-w-48 flex-[1.4] flex-col gap-1.5">
+          <label htmlFor={urlId} className="text-sm">
+            {t("shell.connections.local.url")}
+          </label>
+          <Input
+            id={urlId}
+            type="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="http://192.168.1.10:8888"
+            value={url}
+            onChange={event => setUrl(event.target.value)}
+            className="h-8 font-mono text-sm"
+          />
+        </div>
+        <div className="flex min-w-36 flex-1 flex-col gap-1.5">
+          <label htmlFor={modelId} className="text-sm">
+            {t("shell.connections.local.model")}
+          </label>
+          <Input
+            id={modelId}
+            autoComplete="off"
+            spellCheck={false}
+            value={model}
+            onChange={event => setModel(event.target.value)}
+            className="h-8 font-mono text-sm"
+          />
+        </div>
+        <Button type="submit" size="sm">
+          {t("common.save")}
+        </Button>
+      </div>
+      <p className="text-xs text-pretty text-muted-foreground">{t("shell.connections.local.hint")}</p>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </form>
+  )
+}
+
 /** A note on what is in use now, with the way back when it was set here. */
 function InUse({ source, onClear }: { source: keyof typeof SOURCE | null; onClear?: () => void }) {
   if (!source) return null
@@ -163,13 +221,13 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
   // A new `version` means the repositories changed, so the push check is done again.
   useEffect(() => load(version > 0), [load, version])
 
-  async function save(kind: "claude" | "github" | "git", body: object) {
+  async function save(kind: "claude" | "github" | "git" | "local", body: object) {
     setState(await api.connect(kind, body))
     refreshConfig()
   }
 
   if (!state) return <Skeleton className="h-36" />
-  const { claude, github, git } = state
+  const { claude, github, git, local } = state
   const blocked = github.repositories.filter(repository => !repository.push)
   const githubOk = github.connected && blocked.length === 0
   const authorOk = Boolean(git.name && git.email)
@@ -282,6 +340,29 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
             <>
               <Author key={`${git.name}/${git.email}`} git={git} onSave={(name, email) => save("git", { name, email }).then(close)} />
               <InUse source={git.source} onClear={() => void save("git", { name: "", email: "" })} />
+            </>
+          )}
+        </Row>
+        <Row
+          group="connection"
+          title={t("shell.connections.local.title")}
+          ok={local ? !local.error : undefined}
+          status={local ? (local.error ? `${local.model} · ${localize(local.error)}` : `${local.model} · ${local.url}`) : t("shell.connections.unset")}
+        >
+          {close => (
+            <>
+              <LocalModel key={`${local?.url}/${local?.model}`} local={local} onSave={(url, model) => save("local", { url, model }).then(close)} />
+              {local && (
+                <p className="text-xs text-muted-foreground">
+                  <button
+                    type="button"
+                    onClick={() => void save("local", { url: "", model: "" })}
+                    className="cursor-pointer underline underline-offset-4 hover:text-foreground"
+                  >
+                    {t("shell.connections.undo")}
+                  </button>
+                </p>
+              )}
             </>
           )}
         </Row>

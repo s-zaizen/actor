@@ -126,6 +126,12 @@ export const shell: typeof ja.shell = {
     githubToken: "Token (Contents and Pull requests: Read and write)",
     createToken: "Create",
     unset: "Not set",
+    local: {
+      title: "Your own model",
+      url: "Address of its API",
+      model: "Model name",
+      hint: "An API that speaks Anthropic's Messages (/v1/messages), reachable from every node. A stage or task whose model is this name is run on it by pi, in place of Claude Code on Claude.",
+    },
   },
   equipment: {
     title: "Skills and tools",

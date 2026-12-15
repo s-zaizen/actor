@@ -21,6 +21,20 @@ Most of actor is configured on its settings page: the definition, the credential
 | `GH_TOKEN` | the host's `gh` login | A GitHub token for cloning, pushing and pull requests. Also settable on the page. |
 | `ACTOR_GIT_NAME`, `ACTOR_GIT_EMAIL` | git's own configuration | The author of actor's commits. Also settable on the page. |
 
+## A model of your own
+
+The settings page takes, under "Your own model", the address of an API that speaks Anthropic's Messages (`/v1/messages`) and the name the model has there, for a model you serve yourself. The address has to be one every node's task containers reach: not `localhost`. A stage, or a task, whose model is that name is not run by Claude Code: [pi](https://pi.dev) runs it, on your model, and neither Claude Code nor the Claude account has a part in such a call. Everything else stays on Claude Code. The page shows whether the API answers and lists the model.
+
+pi is not part of actor and is not shipped with it. An environment that has a `pi` command uses it; one that has none gets a fixed release from npm at the first such call, into `~/.actor-pi` in the environment's home, with a Node.js of its own beside it (checked against its published checksum) where the environment's is older than pi needs. The project's own Node.js stays the one its commands find. pi is MIT-licensed.
+
+What differs from a stage on Claude Code:
+
+- pi has its seven tools (read, bash, edit, write, grep, find, ls) and no subagents. It reads `AGENTS.md` and `CLAUDE.md`, and the skills actor puts in the environment; a repository's own extensions for pi are not loaded.
+- pi has no report form of its own, so the stage is asked to end with the form as a JSON object, and asked again, twice at most, when it does not. A model that cannot do that fails the stage.
+- The stages of a task share one conversation of pi, kept in the environment. It is not the conversation Claude Code has: a task whose stages go from one to the other starts anew at each change.
+- No cost is counted, and pi keeps up to 262,144 tokens of a conversation before it sums it up.
+- The server's own questions (the look at the records, under Self Improvement) go straight to the model's API when the definition's model is yours.
+
 ## A node's agent
 
 The join script sets these on the agent's container; an agent started by hand (`node src/agent.ts`) reads them the same way.

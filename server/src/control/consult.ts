@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { eventsAfter } from './db.ts'
 import { loadFactory } from './definition.ts'
 import type { TaskFlow } from './flows.ts'
-import { claudeToken } from '../core/credentials.ts'
+import { claudeToken, ownModel } from '../core/credentials.ts'
 import { run } from '../core/exec.ts'
 import { inLanguage, Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
@@ -59,12 +59,53 @@ export function taskRecord(flow: TaskFlow): string {
   ].join('\n')
 }
 
-/** Claude Code, once, without tools: the records go in, the form `schema` describes comes out. */
+/**
+ * The operator's own model, asked once over its API: the only tool it has is the form, and it has to call it.
+ * No agent is needed for a call without tools, so none is started.
+ */
+async function ask<T>(local: { url: string; model: string }, text: string, schema: object, onStart?: (end: () => void) => void): Promise<{ output: T }> {
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), 15 * 60_000)
+  onStart?.(() => stop.abort())
+  const failed = (why: string) =>
+    new Problem({
+      ja: `モデル（${local.model}）が答えを返しませんでした: ${cut(why, 600)}`,
+      en: `The model (${local.model}) returned no answer: ${cut(why, 600)}`,
+    })
+  try {
+    const response = await fetch(`${local.url}/v1/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': 'local' },
+      body: JSON.stringify({
+        model: local.model,
+        max_tokens: 16_000,
+        messages: [{ role: 'user', content: text }],
+        tools: [{ name: 'answer', description: 'Hand in the answer in this form.', input_schema: schema }],
+        tool_choice: { type: 'tool', name: 'answer' },
+      }),
+      signal: stop.signal,
+    })
+    const body = await response.text()
+    if (!response.ok) throw failed(`HTTP ${response.status} ${body}`)
+    const { content = [] } = JSON.parse(body) as { content?: { type?: string; input?: T }[] }
+    const output = content.find(block => block.type === 'tool_use')?.input
+    if (!output) throw failed(body)
+    return { output }
+  } catch (cause) {
+    throw cause instanceof Problem ? cause : failed((cause as Error).message)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Claude Code, once, without tools: the records go in, the form `schema` describes comes out. The operator's own model is asked directly. */
 export async function consult<T>(text: string, schema: object, onStart?: (end: () => void) => void): Promise<{ output: T; cost?: number }> {
+  const { agent } = loadFactory()
+  const local = ownModel(agent.model)
+  if (local) return ask<T>(local, text, schema, onStart)
   const token = claudeToken()
   if (!token)
     throw new Problem({ ja: 'Claude が未接続です。工場の設定で接続してください。', en: 'Claude is not connected. Connect it in the factory settings.' })
-  const { agent } = loadFactory()
   // A folder of its own as home and as the place it starts in: it has nothing to read there, and keeps its own files there.
   const home = join(DATA, 'improve')
   mkdirSync(home, { recursive: true })

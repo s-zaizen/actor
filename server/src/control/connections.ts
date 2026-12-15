@@ -1,6 +1,6 @@
 import { lastAgentSuccess } from './db.ts'
 import { loadFactory } from './definition.ts'
-import { claudeSource, ghEnv, gitIdentity, githubSource } from '../core/credentials.ts'
+import { claudeSource, ghEnv, gitIdentity, githubSource, localModel } from '../core/credentials.ts'
 import { run } from '../core/exec.ts'
 import type { Localized } from '../core/i18n.ts'
 
@@ -15,6 +15,8 @@ export interface Connections {
     repositories: { name: string; github: string; push: boolean; error: Localized | null }[]
   }
   git: { name: string | null; email: string | null; source: 'saved' | 'env' | 'gitconfig' | null }
+  /** The operator's own model, when one is set; `error` is why its API did not answer with it. */
+  local: { url: string; model: string; error: Localized | null } | null
 }
 
 const lastLine = (text: string) => text.trim().split('\n').pop() ?? ''
@@ -38,9 +40,24 @@ async function gitConfig(key: string): Promise<string | null> {
   }
 }
 
+/** Ask the operator's own model's API for its models: the one that is set has to be among them. */
+async function answers(local: { url: string; model: string }): Promise<Localized | null> {
+  try {
+    const response = await fetch(`${local.url}/v1/models`, { signal: AbortSignal.timeout(3000) })
+    if (!response.ok) return `HTTP ${response.status}`
+    const { data = [] } = (await response.json()) as { data?: { id?: string }[] }
+    if (data.some(model => model.id === local.model)) return null
+    const served = data.map(model => model.id).join(', ')
+    return { ja: `この API にあるモデルは ${served} です`, en: `The models this API has are: ${served}` }
+  } catch {
+    return { ja: '応答がありません', en: 'No answer' }
+  }
+}
+
 async function check(): Promise<Connections> {
   const factory = loadFactory()
-  const [user, repositories, name, email] = await Promise.all([
+  const local = localModel()
+  const [user, repositories, name, email, localError] = await Promise.all([
     gh('user', '.login'),
     Promise.all(
       Object.entries(factory.repositories).map(async ([repoName, repo]) => {
@@ -55,6 +72,7 @@ async function check(): Promise<Connections> {
     ),
     gitConfig('user.name'),
     gitConfig('user.email'),
+    local ? answers(local) : null,
   ])
   const identity = gitIdentity()
   const source = claudeSource()
@@ -68,6 +86,7 @@ async function check(): Promise<Connections> {
       repositories,
     },
     git: identity ? { name: identity.name, email: identity.email, source: identity.source } : { name, email, source: name && email ? 'gitconfig' : null },
+    local: local ? { ...local, error: localError } : null,
   }
 }
 
