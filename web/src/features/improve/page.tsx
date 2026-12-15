@@ -45,6 +45,9 @@ export function ImprovePage() {
       .map(proposal => ({ key: proposal.id, kind: "definition" as const, proposal })),
   ]
   const decided = data?.proposals.filter(proposal => proposal.status !== "proposed") ?? []
+  const answered = data?.answered ?? []
+  const counted = (answer: "approved" | "rejected") =>
+    decided.filter(proposal => proposal.status === answer).length + answered.filter(recipe => recipe.answer === answer).length
   const look = data?.look
   return (
     <Page wide>
@@ -58,8 +61,8 @@ export function ImprovePage() {
         {data && (
           <dl className="grid grid-cols-3 divide-x border @xl/page:max-w-xl">
             <Figure strong={items.length > 0} value={items.length} label={t("improve.stats.waiting")} />
-            <Figure value={decided.filter(proposal => proposal.status === "approved").length} label={t("improve.stats.applied")} />
-            <Figure value={decided.filter(proposal => proposal.status === "rejected").length} label={t("improve.stats.rejected")} />
+            <Figure value={counted("approved")} label={t("improve.stats.applied")} />
+            <Figure value={counted("rejected")} label={t("improve.stats.rejected")} />
           </dl>
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -105,7 +108,7 @@ export function ImprovePage() {
         )}
       </section>
 
-      {decided.length > 0 && <History proposals={decided} onDone={load} />}
+      {decided.length + answered.length > 0 && <History proposals={decided} recipes={answered} onDone={load} />}
 
       <p className="text-xs text-muted-foreground">
         <a href={href({ page: "journal" })} className="underline underline-offset-4 hover:text-foreground">

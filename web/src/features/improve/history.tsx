@@ -4,11 +4,13 @@ import { ChevronRightIcon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { Body } from "@/features/improve/proposal"
+import { Body, Kind } from "@/features/improve/proposal"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
 import { timeAgo } from "@/lib/format"
-import type { Improvement } from "@/lib/types"
+import type { Improvement, Improvements } from "@/lib/types"
+
+type Answered = Improvements["answered"][number]
 
 const STATE: Record<Exclude<Improvement["status"], "proposed">, string> = {
   approved: "text-added",
@@ -64,13 +66,43 @@ function Decided({ proposal, onDone }: { proposal: Improvement; onDone: () => vo
   )
 }
 
+/** A correction to a repository's recipe the operator has answered. An approved one is the recipe now, and is changed there. */
+function AnsweredRecipe({ recipe }: { recipe: Answered }) {
+  return (
+    <li>
+      <details className="disclosure group">
+        <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3 text-sm hover:bg-muted/60 [&::-webkit-details-marker]:hidden">
+          <ChevronRightIcon
+            aria-hidden
+            className="size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
+          />
+          <span className={cn("label w-12 shrink-0 normal-case", STATE[recipe.answer])}>{t(`improve.status.${recipe.answer}`)}</span>
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
+            {t("improve.recipe.heading", { name: recipe.name })}
+            <Kind kind="recipe" />
+          </span>
+          <span className="text-xs text-muted-foreground">{timeAgo(recipe.decided_at)}</span>
+        </summary>
+        <div className="flex flex-col gap-5 px-4 pt-2 pb-5 @xl/page:pl-[2.625rem]">
+          <Body item={{ key: `recipe:${recipe.decided_at}`, kind: "recipe", proposal: recipe }} />
+        </div>
+      </details>
+    </li>
+  )
+}
+
 const FILTERS = ["all", "approved", "rejected", "reverted"] as const
 
 /** What was decided, narrowed to one answer when the operator asks: approved ones are what the definition runs on now. */
-export function History({ proposals, onDone }: { proposals: Improvement[]; onDone: () => void }) {
+export function History({ proposals, recipes, onDone }: { proposals: Improvement[]; recipes: Answered[]; onDone: () => void }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all")
-  const count = (status: (typeof FILTERS)[number]) => (status === "all" ? proposals.length : proposals.filter(proposal => proposal.status === status).length)
-  const shown = filter === "all" ? proposals : proposals.filter(proposal => proposal.status === filter)
+  // Both kinds in one list, by when each was answered, the newest first.
+  const rows = [
+    ...proposals.map(proposal => ({ status: proposal.status, at: proposal.decided_at ?? proposal.created_at, proposal })),
+    ...recipes.map(recipe => ({ status: recipe.answer, at: recipe.decided_at, recipe })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  const count = (status: (typeof FILTERS)[number]) => (status === "all" ? rows.length : rows.filter(row => row.status === status).length)
+  const shown = filter === "all" ? rows : rows.filter(row => row.status === filter)
   return (
     <section aria-labelledby="decided-heading" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -93,9 +125,13 @@ export function History({ proposals, onDone }: { proposals: Improvement[]; onDon
         </div>
       </div>
       <ul role="list" className="flex flex-col divide-y border">
-        {shown.map(proposal => (
-          <Decided key={proposal.id} proposal={proposal} onDone={onDone} />
-        ))}
+        {shown.map(row =>
+          "proposal" in row ? (
+            <Decided key={row.proposal.id} proposal={row.proposal} onDone={onDone} />
+          ) : (
+            <AnsweredRecipe key={`recipe:${row.recipe.decided_at}`} recipe={row.recipe} />
+          ),
+        )}
       </ul>
     </section>
   )

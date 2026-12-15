@@ -364,7 +364,13 @@ describe("the page's API", () => {
       assert.equal((await post('/api/recipes/app/proposal', { accept: true })).status, 200)
       const kept = (await repository('app')).recipe
       assert.deepEqual([kept.setup, kept.source], [['npm ci', 'npm run build'], 'operator'])
-      assert.deepEqual((await get('/api/improvements')).body.recipes, [])
+      // Answered, it no longer waits, and stays to be read with the answer it got.
+      const after = (await get('/api/improvements')).body
+      assert.deepEqual(after.recipes, [])
+      assert.deepEqual(
+        after.answered.map((entry: Record<string, unknown>) => [entry.name, entry.answer, entry.task, entry.reasons]),
+        [['app', 'approved', 'tsome', ['The build was missing.']]],
+      )
     })
 
     it('drops a correction the operator does not want', async () => {
@@ -375,6 +381,11 @@ describe("the page's API", () => {
       assert.equal((await post('/api/recipes/app/proposal', { accept: false })).status, 200)
       assert.deepEqual((await repository('app')).recipe.setup, ['npm ci', 'npm run build'])
       assert.ok(!existsSync(join(factory.data, 'proposals', 'acme', 'app.json')))
+      // The newest answer first.
+      assert.deepEqual(
+        (await get('/api/improvements')).body.answered.map((entry: Record<string, unknown>) => entry.answer),
+        ['rejected', 'approved'],
+      )
     })
 
     it('is forgotten when the operator resets it, for the next task to work out again', async () => {

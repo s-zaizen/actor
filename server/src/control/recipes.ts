@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DATA, save } from '../core/paths.ts'
 import { knownList } from '../core/recipe.ts'
@@ -71,4 +71,45 @@ export function saveProposal(github: string, proposal: Proposal): void {
 
 export function removeProposal(github: string): void {
   rmSync(proposalPath(github), { force: true })
+}
+
+/** A proposal the operator has answered, kept so that the answer can be read again; the recipe itself is where the answer took effect. */
+export interface Answered extends Proposal {
+  github: string
+  answer: 'approved' | 'rejected'
+  decided_at: string
+}
+
+const ANSWERED = join(DATA, 'proposals-answered')
+
+/** How many answered proposals are kept; the oldest go first. */
+const KEPT = 100
+
+export function keepAnswer(github: string, proposal: Proposal, answer: Answered['answer']): void {
+  const kept: Answered = { ...proposal, github, answer, decided_at: new Date().toISOString() }
+  save(join(ANSWERED, `${Date.now().toString(36).padStart(9, '0')}.json`), JSON.stringify(kept, null, 2))
+  for (const old of answeredFiles().slice(KEPT)) rmSync(join(ANSWERED, old), { force: true })
+}
+
+/** The files of the answered proposals, the newest first. */
+function answeredFiles(): string[] {
+  try {
+    return readdirSync(ANSWERED)
+      .filter(file => file.endsWith('.json'))
+      .sort()
+      .reverse()
+  } catch {
+    return []
+  }
+}
+
+/** The proposals the operator has answered, the newest first. */
+export function answered(): Answered[] {
+  return answeredFiles().flatMap(file => {
+    try {
+      return [JSON.parse(readFileSync(join(ANSWERED, file), 'utf8')) as Answered]
+    } catch {
+      return []
+    }
+  })
 }

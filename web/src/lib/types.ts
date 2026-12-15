@@ -447,6 +447,8 @@ export interface Improvements {
   proposals: Improvement[]
   /** Corrections to repositories' recipes that tasks proposed and the operator has not answered; `name` is the repository's. */
   recipes: (Proposal & { name: string })[]
+  /** The corrections to recipes the operator has answered, the newest first. */
+  answered: (Proposal & { name: string; answer: "approved" | "rejected"; decided_at: string })[]
   /** How the last look at the records went; null when there has been none since the server started. */
   look: { at: string; running: boolean; found?: number; dropped?: number; note?: Localized; cost?: number; error?: Localized } | null
   signedIn: boolean

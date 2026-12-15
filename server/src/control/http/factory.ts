@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { definitionProblem, factoryIsCustom, factoryText, loadFactory, resetFactory, saveFactory, saveFactoryText } from '../definition.ts'
 import { listModels } from '../models.ts'
-import { readProposal, readRecipe, removeProposal, removeRecipe, saveRecipe } from '../recipes.ts'
+import { keepAnswer, readProposal, readRecipe, removeProposal, removeRecipe, saveRecipe } from '../recipes.ts'
 import { claudeToken, ghEnv, repositoryEnv, saveRepositoryEnv } from '../../core/credentials.ts'
 import { run } from '../../core/exec.ts'
 import { DEFAULT_TEMPLATE, DEFAULT_TITLE_RULE } from '../../core/template.ts'
@@ -234,6 +234,7 @@ routes.post('/api/recipes/:name/proposal', async c => {
       lastStart: recipe?.lastStart,
     })
   }
+  keepAnswer(repo.github, proposal, accept ? 'approved' : 'rejected')
   removeProposal(repo.github)
   return c.json({ ok: true })
 })

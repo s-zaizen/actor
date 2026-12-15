@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { loadFactory } from '../definition.ts'
 import { apply, improvements, lastLook, reject, startLook, stopLook } from '../improve.ts'
-import { readProposal } from '../recipes.ts'
+import { answered, readProposal } from '../recipes.ts'
 import { claudeToken } from '../../core/credentials.ts'
 
 /** Self improvement: the changes Claude Code proposed, to the definition and to the repositories' recipes, and the operator's answer to each. */
@@ -14,8 +14,20 @@ const recipeProposals = () =>
     return proposal ? [{ name, ...proposal }] : []
   })
 
+/** The ones the operator has answered, under the name each repository has now, or its GitHub name when it is no longer in the definition. */
+const answeredRecipes = () => {
+  const names = new Map(Object.entries(loadFactory().repositories).map(([name, repo]) => [repo.github, name]))
+  return answered().map(({ github, ...proposal }) => ({ name: names.get(github) ?? github, ...proposal }))
+}
+
 routes.get('/api/improvements', c =>
-  c.json({ proposals: improvements(), recipes: recipeProposals(), look: lastLook() ?? null, signedIn: Boolean(claudeToken()) }),
+  c.json({
+    proposals: improvements(),
+    recipes: recipeProposals(),
+    answered: answeredRecipes(),
+    look: lastLook() ?? null,
+    signedIn: Boolean(claudeToken()),
+  }),
 )
 
 /** Have Claude Code read the records and propose. Answers at once; the proposals appear when it is done. */
