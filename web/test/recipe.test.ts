@@ -1,0 +1,59 @@
+import assert from "node:assert/strict"
+import { describe, it } from "node:test"
+
+import { draftRecipe, parseEnv, recipeDraft } from "../src/lib/recipe.ts"
+
+const RECIPE = {
+  services: [
+    { name: "db", image: "postgres:17", port: 5432, env: { POSTGRES_DB: "app" }, timeout: 60 },
+    { name: "api", repository: "octocat/api", command: "npm start", caches: ["node_modules"] },
+  ],
+  env: { NODE_ENV: "test", DATABASE_URL: "postgres://db:5432/app?sslmode=disable" },
+  setup: ["npm ci", "npm run migrate"],
+  checks: ["npm test"],
+  secrets: [{ name: "OPENAI_API_KEY", description: "for the summaries", required: true }],
+  caches: [".npm"],
+  resources: { cpus: 4, memory: 16 },
+  missing: ["octocat/billing"],
+  known: [{ command: "npm run e2e", failure: "times out", cause: "no browser", commit: "abc1234" }],
+  notes: "Run the migration first.",
+}
+
+describe("a recipe in the form", () => {
+  it("comes back as it went in", () => {
+    const draft = recipeDraft(RECIPE)
+    assert.ok(draft)
+    assert.deepEqual(draftRecipe(draft), { recipe: RECIPE })
+  })
+
+  it("leaves out what was left empty", () => {
+    const draft = recipeDraft(null)
+    assert.ok(draft)
+    assert.deepEqual(draftRecipe(draft), {
+      recipe: { services: [], env: {}, setup: [], checks: [], secrets: [], caches: [], missing: [], known: [], notes: "" },
+    })
+    const made = draftRecipe({ ...draft, setup: "npm ci\n\n  npm run build  \n", secrets: [{ name: " ", description: "", required: true }] })
+    assert.deepEqual("recipe" in made && [made.recipe.setup, made.recipe.secrets], [["npm ci", "npm run build"], []])
+  })
+
+  it("is not opened for a recipe with a line break in an entry", () => {
+    assert.equal(recipeDraft({ ...RECIPE, setup: ["cat <<EOF\nhello\nEOF"] }), undefined)
+  })
+
+  it("names the line of variables it cannot read", () => {
+    const draft = recipeDraft(RECIPE)
+    assert.ok(draft)
+    assert.deepEqual(draftRecipe({ ...draft, env: "NODE_ENV=test\nnot a variable" }), { unreadable: "not a variable" })
+  })
+})
+
+describe("the lines of a .env file", () => {
+  it("are read as names and values", () => {
+    assert.deepEqual(parseEnv('# keys\nA=1\nexport B="two words"\n\nC=x=y\nD=\n'), { env: { A: "1", B: "two words", C: "x=y", D: "" } })
+  })
+
+  it("are refused where a line has no name", () => {
+    assert.deepEqual(parseEnv("=1"), { unreadable: "=1" })
+    assert.deepEqual(parseEnv("1A=1"), { unreadable: "1A=1" })
+  })
+})

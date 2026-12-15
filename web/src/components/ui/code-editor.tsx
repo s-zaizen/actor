@@ -9,7 +9,8 @@ import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutt
 import { classHighlighter } from "@lezer/highlight"
 import { cn } from "cn"
 
-const languages = { json, yaml }
+// `text` is lines of anything: commands, folders, NAME=value. Numbered like code, coloured as none.
+const languages = { json, yaml, text: undefined }
 
 // The colors come from the page's own tokens, so the editor follows the light and dark themes.
 // Syntax colors are in index.css, on the classes `classHighlighter` gives each token.
@@ -37,6 +38,7 @@ export default function CodeEditor({
   value,
   onChange,
   language,
+  wrap = true,
   invalid,
   className,
   ...aria
@@ -44,6 +46,8 @@ export default function CodeEditor({
   value: string
   onChange: (next: string) => void
   language: keyof typeof languages
+  /** Whether a long line continues below; without it the field scrolls sideways, and a line stays a line. */
+  wrap?: boolean
   invalid?: boolean
   className?: string
   "aria-labelledby"?: string
@@ -73,9 +77,9 @@ export default function CodeEditor({
           bracketMatching(),
           closeBrackets(),
           keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
-          languages[language](),
+          ...(languages[language] ? [languages[language]()] : []),
           syntaxHighlighting(classHighlighter),
-          EditorView.lineWrapping,
+          ...(wrap ? [EditorView.lineWrapping] : []),
           EditorView.contentAttributes.of({
             spellcheck: "false",
             ...(labelledBy ? { "aria-labelledby": labelledBy } : {}),
@@ -92,7 +96,7 @@ export default function CodeEditor({
     return () => editor.destroy()
     // The editor keeps its own text; a value from outside is written into it below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [language, labelledBy, describedBy])
+  }, [language, wrap, labelledBy, describedBy])
 
   // A value that did not come from typing replaces the text: a reset, or a newer saved version.
   useEffect(() => {
