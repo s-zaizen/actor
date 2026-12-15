@@ -7,14 +7,14 @@ import { attendance } from './fleet.ts'
 import { isThere, launch, listen, watch } from './nodes.ts'
 import type { Handle } from './nodes.ts'
 import { GIB, forgetStatuses, nodeOf, place, running } from './placement.ts'
-import type { Placement } from './placement.ts'
+import type { Placement, Run } from './placement.ts'
 import { readRecipe, saveProposal, saveRecipe } from './recipes.ts'
 import { credentials, repositoryEnv } from '../core/credentials.ts'
 import { forRepository } from '../core/factory.ts'
 import { fromColumn, inLanguage, said, stacked, toColumn } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import type { Report, Resources, Upstream } from '../core/protocol.ts'
-import { requested } from '../core/recipe.ts'
+import { faded, requested } from '../core/recipe.ts'
 import type { Task, TaskPatch } from '../core/task.ts'
 
 /**
@@ -64,6 +64,9 @@ function relay(taskId: string, github: string, message: Upstream): void {
     case 'usage': {
       const recipe = readRecipe(github)
       const memory = Math.round((message.memory / GIB) * 10) / 10
+      const run = running.get(taskId)
+      if (run) run.peak = Math.max(run.peak ?? 0, memory)
+      // A new high counts at once; a lower run brings the figure down only when it ends (`settle`).
       if (recipe && memory > (recipe.measured?.memory ?? 0)) saveRecipe(github, { ...recipe, measured: { memory, at: new Date().toISOString() } })
     }
   }
@@ -122,12 +125,19 @@ function begin(task: Task, entry: Reentry, { node, resources, pool, ceiling }: P
     },
     message => relay(task.id, repo.github, message),
   )
-  follow(task.id, node.name, resources, handle)
+  follow(task.id, repo.github, node.name, resources, handle)
+}
+
+/** Let what was measured for a repository come down after a run that held less. */
+function settle(github: string, peak: number): void {
+  const recipe = readRecipe(github)
+  if (!recipe?.measured || peak >= recipe.measured.memory) return
+  saveRecipe(github, { ...recipe, measured: { memory: faded(recipe.measured.memory, peak), at: new Date().toISOString() } })
 }
 
 /** Count a task's run against its node until it ends. */
-function follow(taskId: string, node: string, resources: Resources, handle: Handle): void {
-  const entry = { node, resources, handle }
+function follow(taskId: string, github: string, node: string, resources: Resources, handle: Handle): void {
+  const entry: Run = { node, resources, handle }
   running.set(taskId, entry)
   handle.done
     .catch(error => {
@@ -138,6 +148,7 @@ function follow(taskId: string, node: string, resources: Resources, handle: Hand
       set(taskId, { status: 'failed', error: toColumn(message) })
     })
     .finally(() => {
+      if (entry.peak !== undefined) settle(github, entry.peak)
       if (running.get(taskId) === entry) running.delete(taskId)
       progressNow.delete(taskId)
       bus.emit('progress', { taskId, text: '' })
@@ -373,7 +384,7 @@ function adopt(node: string, job: Report, handle: Handle): void {
   if (!task || running.has(task.id) || !['preparing', 'running'].includes(task.status)) return
   const github = loadFactory().repositories[task.repo]?.github ?? ''
   listen(job.id, message => relay(task.id, github, message))
-  follow(task.id, node, job.resources ?? requested(readRecipe(github)), handle)
+  follow(task.id, github, node, job.resources ?? requested(readRecipe(github)), handle)
 }
 
 /**

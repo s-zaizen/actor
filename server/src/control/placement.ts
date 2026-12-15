@@ -11,8 +11,16 @@ import type { Task } from '../core/task.ts'
  * been given.
  */
 
-/** The tasks at work, with the node each is on and what it was given there. The scheduler keeps it. */
-export const running = new Map<string, { node: string; resources: Resources; handle: Handle }>()
+/** A task at work: the node it is on, what it was given there, and the most memory (GiB) one of its containers has held in this run. */
+export interface Run {
+  node: string
+  resources: Resources
+  handle: Handle
+  peak?: number
+}
+
+/** The tasks at work. The scheduler keeps it. */
+export const running = new Map<string, Run>()
 
 export type Answer = NodeStatus | { error: Localized }
 
@@ -155,11 +163,20 @@ export async function place(task: Task, request: Resources): Promise<Placement |
     const resources = { cpus: Math.min(request.cpus, all.cpus), memory: Math.min(request.memory, all.memory) }
     // What the running tasks were expected to hold is one thing; what the node has left right now is another.
     const available = status.available === null ? undefined : Math.floor(status.available / GIB)
-    if (taken.cpus + resources.cpus > all.cpus || taken.memory + resources.memory > all.memory) {
-      reasons.push({
-        ja: `${node.name}: ${all.cpus} CPU 中 ${taken.cpus}、${all.memory} GiB 中 ${taken.memory} GiB を使用中`,
-        en: `${node.name}: ${taken.cpus} of ${all.cpus} CPUs and ${taken.memory} of ${all.memory} GiB in use`,
-      })
+    // A pool's tasks share the node's cores, so there the CPUs asked for are not added up: what counts is how busy the node is.
+    const busy = status.pool && status.load !== null && status.load >= all.cpus
+    if (status.pool ? taken.memory + resources.memory > all.memory : taken.cpus + resources.cpus > all.cpus || taken.memory + resources.memory > all.memory) {
+      reasons.push(
+        status.pool
+          ? { ja: `${node.name}: ${all.memory} GiB 中 ${taken.memory} GiB を使用中`, en: `${node.name}: ${taken.memory} of ${all.memory} GiB in use` }
+          : {
+              ja: `${node.name}: ${all.cpus} CPU 中 ${taken.cpus}、${all.memory} GiB 中 ${taken.memory} GiB を使用中`,
+              en: `${node.name}: ${taken.cpus} of ${all.cpus} CPUs and ${taken.memory} of ${all.memory} GiB in use`,
+            },
+      )
+    } else if (busy) {
+      const load = Math.round(status.load! * 10) / 10
+      reasons.push({ ja: `${node.name}: ${all.cpus} CPU に対して負荷が ${load} です`, en: `${node.name}: the load is ${load} on ${all.cpus} CPUs` })
     } else if (available !== undefined && available < neededFree(resources.memory, status)) {
       reasons.push({ ja: `${node.name}: いま空いているメモリは ${available} GiB です`, en: `${node.name}: ${available} GiB of memory is free right now` })
     } else if (!task.node && status.disk && status.disk.free < diskReserve(status.disk.total)) {

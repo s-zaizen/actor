@@ -207,6 +207,25 @@ describe('place', () => {
     assert.equal(large.ceiling, 40)
   })
 
+  it("does not add up the CPUs asked for in a pool, and waits there only while the node's load is at its CPUs", async () => {
+    const pooled = startAgent('pooled', { status: status({ memory: 128 * GIB, available: 120 * GIB, pool: { parent: 'actor.slice', memory: 64 * GIB } }) })
+    atWork('pooled', 8, 8)
+    assert.equal(where(await place(task('app'), asks)), 'pooled')
+    pooled.answers.status = status({ memory: 128 * GIB, available: 120 * GIB, load: 8.04, pool: { parent: 'actor.slice', memory: 64 * GIB } })
+    forgetStatuses()
+    assert.equal(where(await place(task('app'), asks)), `${WAITING}\npooled: the load is 8 on 8 CPUs`)
+    // The memory the tasks were given is still added up.
+    pooled.answers.status = status({ memory: 128 * GIB, available: 120 * GIB, pool: { parent: 'actor.slice', memory: 64 * GIB } })
+    forgetStatuses()
+    atWork('pooled', 4, 50)
+    assert.equal(where(await place(task('app'), asks)), `${WAITING}\npooled: 58 of 64 GiB in use`)
+  })
+
+  it('does not look at the load of a node without a pool', async () => {
+    startAgent('busy', { status: status({ load: 30 }) })
+    assert.equal(where(await place(task('app'), asks)), 'busy')
+  })
+
   it("puts a new task where its repository's earlier task is, else where the most memory is free", async () => {
     startAgent('large', { status: status({ memory: 64 * GIB, available: 64 * GIB }) })
     startAgent('medium', { status: status() })

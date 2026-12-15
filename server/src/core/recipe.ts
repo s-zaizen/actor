@@ -129,9 +129,19 @@ function resources(value: unknown): Partial<Resources> | undefined {
   return found.cpus || found.memory ? { ...(found.cpus ? { cpus: found.cpus } : {}), ...(found.memory ? { memory: found.memory } : {}) } : undefined
 }
 
+/** How much of the memory measured on earlier runs is still believed after a run that held less. */
+const FADE = 0.97
+
+/**
+ * What is measured (GiB) after a run that held less than that: the run's high, but no less than `FADE` of what it
+ * was. One run that held far more than the others is so forgotten over the runs that follow, while what a task
+ * asks for (one and a half times this) stays above every one of the last fourteen runs.
+ */
+export const faded = (measured: number, peak: number): number => Math.round(Math.max(peak, measured * FADE) * 10) / 10
+
 /**
  * What a task of the repository asks its node for: what the recipe says, else
- * one and a half times the most an earlier task was seen to hold, else actor's
+ * one and a half times what earlier tasks were seen to hold, else actor's
  * default.
  */
 export function requested(recipe: Recipe | undefined): Resources {

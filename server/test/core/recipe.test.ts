@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { parseFactory } from '../../src/core/factory.ts'
 import { inLanguage, Problem } from '../../src/core/i18n.ts'
-import { knownLine, knownList, parseRecipe, requested, written } from '../../src/core/recipe.ts'
+import { faded, knownLine, knownList, parseRecipe, requested, written } from '../../src/core/recipe.ts'
 
 const factory = parseFactory(
   'repositories:\n  app:\n    github: owner/app\n  api:\n    github: owner/api\nstages:\n  - id: a\n    title: A\n    instructions: Do it.\n',
@@ -143,6 +143,20 @@ describe('requested', () => {
 
   it('takes the CPUs the recipe asks for, and the default memory where it says none', () => {
     assert.deepEqual(requested({ ...read({}), resources: { cpus: 8 } }), { cpus: 8, memory: 8 })
+  })
+})
+
+describe('faded', () => {
+  it('comes down to the high of a run that held less, by no more than three in a hundred at a time', () => {
+    assert.equal(faded(20, 19.8), 19.8)
+    assert.equal(faded(20, 5), 19.4)
+  })
+
+  it('still asks for more than a run held thirteen runs later, and forgets a run of twice the others in some twenty', () => {
+    const after = (runs: number) => Array.from({ length: runs }).reduce<number>(measured => faded(measured, 10), 20)
+    assert.ok(after(13) * 1.5 >= 20)
+    assert.ok(after(20) > 10)
+    assert.equal(after(25), 10)
   })
 })
 
