@@ -57,6 +57,8 @@ export const task: typeof ja.task = {
     failedChecks: "Some checks failed",
     none: "None",
     noShot: "The picture did not arrive: {{path}}",
+    enlarge: "Enlarge the picture: {{caption}}",
+    openShot: "Open in a new tab",
     result: {
       passed: "Passed",
       failed: "Failed",

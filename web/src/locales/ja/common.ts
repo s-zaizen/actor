@@ -35,6 +35,7 @@ export const common = {
   copied: "コピーしました",
   checking: "確認中…",
   recheck: "確認し直す",
+  close: "閉じる",
   defaultModel: "既定のモデル",
   spend: { start: "実行する", cancel: "やめる", stop: "止める" },
 }

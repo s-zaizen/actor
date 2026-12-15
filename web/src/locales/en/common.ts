@@ -36,6 +36,7 @@ export const common: typeof ja.common = {
   copied: "Copied",
   checking: "Checking…",
   recheck: "Check again",
+  close: "Close",
   defaultModel: "default model",
   spend: { start: "Start", cancel: "Cancel", stop: "Stop" },
 }

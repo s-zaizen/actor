@@ -56,6 +56,8 @@ export const task = {
     failedChecks: "失敗した検査があります",
     none: "なし",
     noShot: "画像を受け取れませんでした: {{path}}",
+    enlarge: "画像を大きく表示: {{caption}}",
+    openShot: "新しいタブで開く",
     result: {
       passed: "成功",
       failed: "失敗",
