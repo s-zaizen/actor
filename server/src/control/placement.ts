@@ -165,7 +165,16 @@ export async function place(task: Task, request: Resources): Promise<Placement |
     const available = status.available === null ? undefined : Math.floor(status.available / GIB)
     // A pool's tasks share the node's cores, so there the CPUs asked for are not added up: what counts is how busy the node is.
     const busy = status.pool && status.load !== null && status.load >= all.cpus
-    if (status.pool ? taken.memory + resources.memory > all.memory : taken.cpus + resources.cpus > all.cpus || taken.memory + resources.memory > all.memory) {
+    if (status.pool && request.memory > all.memory) {
+      // Alone on a node without a pool, a task that asks for more than the node has is held to what the node has. A pool
+      // is shared with what the operator keeps beside it, so a task it cannot hold does not go there at all.
+      reasons.push({
+        ja: `${node.name}: タスク全体の枠は ${all.memory} GiB で、このタスクの見積もり（${request.memory} GiB）が入りません`,
+        en: `${node.name}: its pool is ${all.memory} GiB, less than this task is expected to hold (${request.memory} GiB)`,
+      })
+    } else if (
+      status.pool ? taken.memory + resources.memory > all.memory : taken.cpus + resources.cpus > all.cpus || taken.memory + resources.memory > all.memory
+    ) {
       reasons.push(
         status.pool
           ? { ja: `${node.name}: ${all.memory} GiB 中 ${taken.memory} GiB を使用中`, en: `${node.name}: ${taken.memory} of ${all.memory} GiB in use` }

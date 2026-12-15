@@ -221,6 +221,17 @@ describe('place', () => {
     assert.equal(where(await place(task('app'), asks)), `${WAITING}\npooled: 58 of 64 GiB in use`)
   })
 
+  it('keeps a task out of a pool smaller than what it is expected to hold, while a node without a pool takes it alone', async () => {
+    startAgent('small-pool', { status: status({ memory: 128 * GIB, available: 120 * GIB, pool: { parent: 'actor.slice', memory: 8 * GIB } }) })
+    assert.equal(
+      where(await place(task('app'), { cpus: 4, memory: 16 })),
+      'Waiting for room on a node (needed: 4 CPUs, 16 GiB)\nsmall-pool: its pool is 8 GiB, less than this task is expected to hold (16 GiB)',
+    )
+    assert.equal(where(await place(task('app'), asks)), 'small-pool')
+    startAgent('laptop', { status: status({ memory: 10 * GIB, available: 10 * GIB }) })
+    assert.equal(where(await place(task('app'), { cpus: 4, memory: 16 })), 'laptop')
+  })
+
   it('does not look at the load of a node without a pool', async () => {
     startAgent('busy', { status: status({ load: 30 }) })
     assert.equal(where(await place(task('app'), asks)), 'busy')
