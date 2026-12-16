@@ -100,6 +100,14 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
 
   return (
     <div className="dots flex h-dvh min-h-0 bg-canvas text-foreground max-md:flex-col">
+      {/* The keyboard's first stop, out of sight until it is reached: past the navigation and the tasks, to the page's heading. Not a link, since the address is the route. */}
+      <button
+        type="button"
+        onClick={() => document.querySelector<HTMLElement>("main h1[tabindex]")?.focus()}
+        className="fixed top-2 left-2 z-50 -translate-y-16 bg-foreground px-3 py-2 text-sm text-background transition-[translate] focus-visible:translate-y-0 motion-reduce:transition-none"
+      >
+        {t("shell.frame.skip")}
+      </button>
       <header className="flex h-12 shrink-0 items-center gap-2 px-2 md:hidden">
         <Button variant="ghost" size="icon-sm" aria-label={t("shell.frame.openMenu")} popoverTarget="sidebar">
           <MenuIcon />
@@ -131,7 +139,7 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
             <XIcon />
           </Button>
         </div>
-        <nav className="flex flex-col gap-0.5 px-2">
+        <nav aria-label={t("shell.frame.pages")} className="flex flex-col gap-0.5 px-2">
           <NavLink to={{ page: "home" }} current={route.page === "home"} icon={InboxIcon} count={waiting}>
             {t("shell.frame.home")}
           </NavLink>
@@ -149,8 +157,10 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
           </NavLink>
         </nav>
 
-        <p className="label mt-6 px-4.5 pb-1.5">{t("shell.frame.recent")}</p>
-        <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
+        <p id="recent-tasks" className="label mt-6 px-4.5 pb-1.5">
+          {t("shell.frame.recent")}
+        </p>
+        <nav aria-labelledby="recent-tasks" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
           {tasks.slice(0, 30).map(task => (
             <RecentTask key={task.id} task={task} current={route.page === "task" && route.id === task.id} />
           ))}

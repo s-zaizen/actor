@@ -2,6 +2,7 @@ import { Page, Wordmark } from "@/components/page"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Composer } from "@/features/tasks/composer"
 import { Compute } from "@/features/tasks/compute"
+import { Heading } from "@/features/tasks/heading"
 import { Marks } from "@/features/tasks/marks"
 import { TaskRow } from "@/features/tasks/task-row"
 import { useFactory } from "@/hooks/use-factory"
@@ -13,12 +14,9 @@ function Section({ index, title, hint, tasks }: { index: string; title: string; 
   if (tasks.length === 0) return null
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="flex items-baseline gap-2.5 text-sm">
-        <span className="label">{index}</span>
+      <Heading index={index} count={tasks.length} note={hint}>
         {title}
-        <span className="label tabular-nums">{tasks.length}</span>
-        {hint && <span className="ml-auto font-sans text-xs font-normal tracking-normal text-muted-foreground">{hint}</span>}
-      </h2>
+      </Heading>
       <div className="flex flex-col divide-y border">
         {tasks.map(task => (
           <TaskRow key={task.id} task={task} />
@@ -40,8 +38,10 @@ export function HomePage() {
       <Wordmark className="self-center text-4xl @xl/page:text-5xl" />
       <div className="flex flex-col gap-5">
         <div className="flex items-end justify-between gap-6">
-          <h1 className="text-3xl">{t("shell.home.heading")}</h1>
-          <Compute className="hidden shrink-0 pb-1 @xl/page:block" />
+          <h1 tabIndex={-1} className="text-3xl">
+            {t("shell.home.heading")}
+          </h1>
+          <Compute className="hidden shrink-0 py-1.5 @xl/page:block" />
         </div>
         {config && !config.signedIn && (
           <p className="border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">

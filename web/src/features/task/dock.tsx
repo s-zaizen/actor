@@ -72,6 +72,7 @@ function MessageBox({
             void send()
           }
         }}
+        aria-label={t("task.dock.message")}
         placeholder={placeholder}
         className="max-h-48 min-h-14 px-4 pt-3"
       />

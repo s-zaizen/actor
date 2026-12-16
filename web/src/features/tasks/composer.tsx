@@ -165,6 +165,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
               void submit()
             }
           }}
+          aria-label={t("shell.composer.request")}
           placeholder={t("shell.composer.placeholder")}
           className="max-h-80 min-h-28 px-4 pt-4 text-[0.95rem] leading-relaxed"
         />
@@ -244,8 +245,9 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
                   data-chosen={model || effort ? "" : undefined}
                   className="data-chosen:border-foreground/60 data-chosen:bg-highlight data-chosen:text-highlight-foreground"
                 >
+                  {/* The words go out of sight on a narrow page, and are still the button's name there. */}
                   <CpuIcon />{" "}
-                  <span className="hidden @xl/page:inline">
+                  <span className="sr-only @xl/page:not-sr-only">
                     {model || effort
                       ? [model ? (models.find(entry => entry.id === model)?.name ?? model) : undefined, effort].filter(Boolean).join(" · ")
                       : t("shell.composer.model")}
@@ -296,7 +298,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
                 setHold(!hold)
               }}
             >
-              <HandIcon /> <span className="hidden @xl/page:inline">{t("shell.composer.hold", { stage: localize(first.title) })}</span>
+              <HandIcon /> <span className="sr-only @xl/page:not-sr-only">{t("shell.composer.hold", { stage: localize(first.title) })}</span>
             </InputGroupButton>
           )}
           <span className="ml-auto flex items-center gap-2">

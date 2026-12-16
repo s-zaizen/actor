@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { cn } from "cn"
 
+import { Heading } from "@/features/tasks/heading"
 import { useFactory } from "@/hooks/use-factory"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
@@ -191,14 +192,13 @@ export function Marks({ index, tasks }: { index: string; tasks: Task[] }) {
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="flex items-baseline gap-2.5 text-sm">
-        <span className="label">{index}</span>
+      <Heading
+        index={index}
+        count={open.length}
+        note={t("shell.marks.week", { active: working.length, shipped: shipped.length, spent: cost(recent.reduce((sum, task) => sum + task.cost_usd, 0)) })}
+      >
         {t("shell.marks.title")}
-        <span className="label tabular-nums">{open.length}</span>
-        <span className="ml-auto font-sans text-xs font-normal tracking-normal text-muted-foreground tabular-nums">
-          {t("shell.marks.week", { active: working.length, shipped: shipped.length, spent: cost(recent.reduce((sum, task) => sum + task.cost_usd, 0)) })}
-        </span>
-      </h2>
+      </Heading>
       <div className="dots border bg-background px-6 pt-5 pb-4">
         {all.length ? (
           <div className="flex flex-wrap gap-x-7 gap-y-6 px-1.5 pt-1.5 pb-1.5">

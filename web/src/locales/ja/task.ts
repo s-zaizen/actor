@@ -97,6 +97,7 @@ export const task = {
     repeatReviewHint: "比較のためのタスクで、PR にはなりません。見終えたら破棄するか、直す点を書いて差し戻してください。",
     discardRepeat: "破棄する",
     openChanges: "変更を開く",
+    message: "このタスクに伝えること",
     sendBackPlaceholder: "直してほしい点を書いて差し戻す",
     sendBack: "差し戻す",
     approve: "承認して draft PR を作る",

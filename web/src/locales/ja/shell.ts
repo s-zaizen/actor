@@ -11,6 +11,8 @@ export const shell = {
     improve: "自己改善",
     journal: "ログ",
     factory: "工場の設定",
+    skip: "本文へ進む",
+    pages: "ページ",
     openMenu: "メニューを開く",
     closeMenu: "メニューを閉じる",
     waiting: "確認待ち {{count}}",
@@ -75,6 +77,7 @@ export const shell = {
     doneNote: "draft PR を作り、環境を片付けました。",
   },
   composer: {
+    request: "依頼の内容",
     placeholder: "何を頼みますか？ 1 行目がタイトルになります。期待する動き、いまの動き、再現の手順など。ファイルやフォルダはここへドロップして添付できます。",
     attachments: "添付ファイル",
     detach: "{{path}} を外す",

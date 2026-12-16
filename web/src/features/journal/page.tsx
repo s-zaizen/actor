@@ -53,7 +53,9 @@ export function JournalPage() {
     <Page wide>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-2">
-          <h1 className="text-3xl">{t("journal.title")}</h1>
+          <h1 tabIndex={-1} className="text-3xl">
+            {t("journal.title")}
+          </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">{t("journal.lead")}</p>
         </div>
         <div role="group" aria-label={t("journal.range.label")} className="flex gap-1.5">

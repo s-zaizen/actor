@@ -98,6 +98,7 @@ export const task: typeof ja.task = {
     repeatReviewHint: "It is there to be compared and does not become a pull request. Discard it when you have seen it, or write what to fix and send it back.",
     discardRepeat: "Discard",
     openChanges: "Open the changes",
+    message: "A word to this task",
     sendBackPlaceholder: "Write what to fix and send it back",
     sendBack: "Send back",
     approve: "Approve and create a draft PR",

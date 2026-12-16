@@ -141,7 +141,8 @@
     text-wrap: balance;
     word-break: auto-phrase;
   }
-  :where(a, [tabindex]):focus-visible {
+  /* One ring for whatever the keyboard lands on; a control that draws its own says `outline-none`. */
+  :where(a, button, summary, [tabindex]):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
@@ -469,10 +470,14 @@ main {
   }
 }
 
-/* A finger is less precise than a pointer: on a touch screen every control is at least 44px to a side. */
-@media (pointer: coarse) {
-  :where(button, select, textarea, input:not([type="checkbox"], [type="radio"]), [role="button"], [role="tab"], nav a) {
-    min-block-size: 44px;
-    min-inline-size: 44px;
+/* No control is smaller than a pointer hits with ease: 24px to a side, and 44px on a touch screen, where a finger is less precise. */
+:root {
+  --target: 24px;
+  @media (pointer: coarse) {
+    --target: 44px;
   }
+}
+:where(button, select, summary, textarea, input:not([type="checkbox"], [type="radio"]), [role="button"], [role="tab"], nav a) {
+  min-block-size: var(--target);
+  min-inline-size: var(--target);
 }

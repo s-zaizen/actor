@@ -12,6 +12,8 @@ export const shell: typeof ja.shell = {
     improve: "Self Improvement",
     journal: "Journal",
     factory: "Factory settings",
+    skip: "Skip to the page",
+    pages: "Pages",
     openMenu: "Open the menu",
     closeMenu: "Close the menu",
     waiting: "To review: {{count}}",
@@ -76,6 +78,7 @@ export const shell: typeof ja.shell = {
     doneNote: "The draft PR is created and the environment cleaned up.",
   },
   composer: {
+    request: "The request",
     placeholder:
       "What do you need? The first line becomes the title. Say what should happen, what happens now, how to reproduce it. Drop files or folders here to attach them.",
     attachments: "Attachments",
