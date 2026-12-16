@@ -61,7 +61,8 @@ async function answers(local: { url: string; model: string }): Promise<Localized
 /** Ask OpenRouter whose key the saved one is: an answer means it takes the key. */
 async function takesKey(): Promise<Localized | null> {
   try {
-    await openRouter().apiKeys.getCurrentKeyMetadata(undefined, { timeoutMs: 5000 })
+    // Asked once: the page waits for this, and has its own way of asking again.
+    await openRouter().apiKeys.getCurrentKeyMetadata(undefined, { timeoutMs: 5000, retries: { strategy: 'none' } })
     return null
   } catch (cause) {
     // An answer in a shape this release of the SDK does not know is still an answer to the key.

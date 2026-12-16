@@ -7,7 +7,7 @@ import { claudeToken, openrouterKey, ownModel } from '../core/credentials.ts'
 import { run } from '../core/exec.ts'
 import { inLanguage, Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
-import { openRouter, parts, routed } from '../core/openrouter.ts'
+import { AGAIN, openRouter, parts, routed } from '../core/openrouter.ts'
 import { DATA } from '../core/paths.ts'
 import type { Filled } from '../core/report.ts'
 
@@ -130,7 +130,7 @@ async function askRouted<T>(name: string, text: string, schema: object, onStart?
           toolChoice: { type: 'function', function: { name: 'answer' } },
         },
       },
-      { signal: stop.signal },
+      { signal: stop.signal, ...AGAIN },
     )
     const handed = answer.choices[0]?.message.toolCalls?.[0]?.function.arguments
     if (!handed) throw failed(JSON.stringify(answer.choices[0]?.message ?? null))

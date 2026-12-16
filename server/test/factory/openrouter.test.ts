@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { Factory, MODEL } from '../support/factory.ts'
+import type { Router } from '../support/standins/openrouter.ts'
 import type { Call } from '../support/standins/state.ts'
 
 /**
@@ -15,6 +16,29 @@ describe('OpenRouter', () => {
   let factory: Factory
 
   const KEY = 'sk-or-v1-standin'
+  const ROUTER: Router = {
+    key: KEY,
+    models: {
+      'acme/coder-1': {
+        name: 'Acme: Coder 1',
+        providers: {
+          swift: { name: 'Swift' },
+          // Dearer and with other limits than the model at large, as a provider's faster endpoint is.
+          'swift/fast': {
+            name: 'Swift',
+            context: 128_000,
+            output: 64_000,
+            pricing: { prompt: '0.000002', completion: '0.00001', input_cache_read: '0.0000002' },
+          },
+          'steady/fp4': { name: 'Steady', quantization: 'fp4', tools: false },
+        },
+      },
+      'acme/classic-1': { name: 'Acme: Classic 1', providers: { steady: { name: 'Steady' } } },
+      'acme/reader-1': { name: 'Acme: Reader 1', tools: false },
+      // What OpenRouter says little about: no limits, and a price for a token read and one written only.
+      'acme/plain-1:free': { name: 'Acme: Plain 1 (free)', reasoning: false, context: null, output: null, pricing: { prompt: '0.0000003', completion: '0' } },
+    },
+  }
   const get = (path: string) => factory.api(path)
   const post = (path: string, body: unknown = {}) => factory.api(path, { method: 'POST', body })
   /** The calls of a stand-in that belong to a task, oldest first; pi's without the ones that only ask what its catalog has. */
@@ -32,29 +56,7 @@ describe('OpenRouter', () => {
   before(async () => {
     // No Claude account is connected here, so the list of models is what OpenRouter gives and nothing is asked of Anthropic.
     factory = await Factory.start({ repositories: { 'acme/app': { 'README.md': '# app\n' } }, env: { CLAUDE_CODE_OAUTH_TOKEN: '' } })
-    factory.openrouter({
-      key: KEY,
-      models: {
-        'acme/coder-1': {
-          name: 'Acme: Coder 1',
-          providers: {
-            swift: { name: 'Swift' },
-            // Dearer and with other limits than the model at large, as a provider's faster endpoint is.
-            'swift/fast': {
-              name: 'Swift',
-              context: 128_000,
-              output: 64_000,
-              pricing: { prompt: '0.000002', completion: '0.00001', input_cache_read: '0.0000002' },
-            },
-            'steady/fp4': { name: 'Steady', quantization: 'fp4', tools: false },
-          },
-        },
-        'acme/classic-1': { name: 'Acme: Classic 1', providers: { steady: { name: 'Steady' } } },
-        'acme/reader-1': { name: 'Acme: Reader 1', tools: false },
-        // What OpenRouter says little about: no limits, and a price for a token read and one written only.
-        'acme/plain-1:free': { name: 'Acme: Plain 1 (free)', reasoning: false, context: null, output: null, pricing: { prompt: '0.0000003', completion: '0' } },
-      },
-    })
+    factory.openrouter(ROUTER)
     factory.claude([{ stage: 'recipe', cost: 0.02, recipe: { notes: 'A plain repository.' } }])
     factory.pi(
       [
@@ -88,6 +90,16 @@ describe('OpenRouter', () => {
     assert.deepEqual(saved.body.openrouter, { models: [], error: null })
     assert.ok(!JSON.stringify(saved.body).includes(KEY))
     assert.equal(JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8')).openrouterKey, KEY)
+  })
+
+  it('says so at once when OpenRouter is not reached, and does not keep the page waiting', async () => {
+    factory.openrouter(null)
+    const began = Date.now()
+    const { openrouter } = (await get('/api/connections?fresh=1')).body
+    assert.match(openrouter.error.en, /^OpenRouter could not be asked: /)
+    assert.ok(Date.now() - began < 5000)
+    factory.openrouter(ROUTER)
+    assert.equal((await get('/api/connections?fresh=1')).body.openrouter.error, null)
   })
 
   it('offers the models OpenRouter has that call tools, under the names OpenRouter has for them', async () => {

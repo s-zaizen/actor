@@ -27,6 +27,23 @@ export function parts(name: string): { id: string; provider?: string } {
 /** The SDK's client, with the saved key. What OpenRouter lists can be read without one. */
 export const openRouter = () => new OpenRouter({ apiKey: openrouterKey() })
 
+/**
+ * How a question to OpenRouter is asked again when it cannot answer just now, because it has too many requests,
+ * fails itself or is not reached: with growing pauses, and the pause OpenRouter names where it names one, for a
+ * quarter of a minute. Left to itself the SDK goes on asking for an hour, and does not ask again after "too many".
+ */
+export const AGAIN = {
+  retries: {
+    strategy: 'backoff' as const,
+    backoff: { initialInterval: 500, maxInterval: 5_000, exponent: 1.5, maxElapsedTime: 15_000 },
+    retryConnectionErrors: true,
+  },
+  retryCodes: ['429', '5XX'],
+}
+
+/** How OpenRouter is asked what it lists: each try has ten seconds for its answer. */
+const LISTING = { timeoutMs: 10_000, ...AGAIN }
+
 /** A model as OpenRouter lists it, as far as actor reads it. */
 export interface Listed {
   id: string
@@ -74,6 +91,33 @@ function prices(pricing: { prompt: string; completion: string; inputCacheRead?: 
   }
 }
 
+/** How long what OpenRouter said is kept, and how long an older answer holds on when OpenRouter could not be asked again. */
+const KEPT = 600_000
+const HELD = 60_000
+
+/**
+ * What OpenRouter said, by the question. An answer is kept for ten minutes: the pages ask for the same models
+ * again and again, and so do the calls of a task. Those who ask the same thing at the same time share one
+ * question. When OpenRouter cannot be asked again, what it said before holds a minute longer; that it does not
+ * have a thing is an answer of its own, and is not kept.
+ */
+const answers = new Map<string, { at: number; answer: Promise<unknown> }>()
+
+function kept<T>(question: string, ask: () => Promise<T>): Promise<T> {
+  const known = answers.get(question)
+  if (known && Date.now() - known.at < KEPT) return known.answer as Promise<T>
+  const answer = ask().catch((cause: unknown) => {
+    if (known && !(cause instanceof NotFoundResponseError)) {
+      answers.set(question, { at: Date.now() - KEPT + HELD, answer: known.answer })
+      return known.answer as Promise<T>
+    }
+    answers.delete(question)
+    throw cause
+  })
+  answers.set(question, { at: Date.now(), answer })
+  return answer
+}
+
 /** Ask OpenRouter about a model by its name there: an author and a slug with a slash between. */
 async function about<T>(id: string, ask: (model: { author: string; slug: string }) => Promise<T>): Promise<T> {
   const missing = new Problem({ ja: `OpenRouter に ${id} というモデルはありません。`, en: `OpenRouter has no model named ${id}.` })
@@ -88,24 +132,14 @@ async function about<T>(id: string, ask: (model: { author: string; slug: string 
   }
 }
 
-const endpoints = (id: string) => about(id, model => openRouter().endpoints.list(model, { timeoutMs: 15_000 }))
-
-/** What was looked up, kept for ten minutes: the pages ask for the same models again and again, and so do the calls of a task. */
-const kept = new Map<string, { at: number; model: Listed }>()
+const model = (id: string) => about(id, name => kept(`model ${id}`, () => openRouter().models.get(name, LISTING)))
+const endpoints = (id: string) => about(id, name => kept(`endpoints ${id}`, () => openRouter().endpoints.list(name, LISTING)))
 
 /** Look a model up by OpenRouter's name for it, with the provider chosen for it where the name has one. */
 export async function listed(name: string): Promise<Listed> {
-  const known = kept.get(name)
-  if (known && Date.now() - known.at < 600_000) return known.model
-  const model = await asked(name)
-  kept.set(name, { at: Date.now(), model })
-  return model
-}
-
-async function asked(name: string): Promise<Listed> {
   const { id, provider } = parts(name)
   if (provider === undefined) {
-    const { data } = await about(id, model => openRouter().models.get(model, { timeoutMs: 15_000 }))
+    const { data } = await model(id)
     return {
       id: data.id,
       name: data.name,

@@ -49,7 +49,7 @@ A stage on such a model is run by pi too, and what is said above of pi holds, wi
 - A model with a provider chosen is always described to pi from what OpenRouter lists of that provider's endpoint, whose limits and prices are its own, and is asked through OpenRouter's chat API: the one of its APIs through which pi passes the choice of a provider on.
 - The server's own questions go to OpenRouter when the definition's model is one of its.
 
-The server and the nodes ask OpenRouter what a model is, which providers serve it, and whether it takes the key, through OpenRouter's own SDK (`@openrouter/sdk`, Apache-2.0), at the version `server/package.json` names.
+The server and the nodes ask OpenRouter what a model is, which providers serve it, and whether it takes the key, through OpenRouter's own SDK (`@openrouter/sdk`, Apache-2.0), at the version `server/package.json` names. What OpenRouter lists of a model is kept for ten minutes, by the server and by each run of a task for itself, so a task's run asks when it starts. When OpenRouter has too many requests, fails or is not reached, it is asked again with growing pauses for a quarter of a minute; after that the server goes on with what it was told before, where it was told anything, and a task's run stops and says so. The settings page asks which providers a model has when the model is named there, not while it is typed.
 
 ## A node's agent
 

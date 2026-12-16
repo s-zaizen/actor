@@ -227,7 +227,8 @@ function RoutedModels({ models, onSave }: { models: string[]; onSave: (models: s
   const [saving, setSaving] = useState(false)
   const asked = useRef(new Set<string>())
 
-  const look = useCallback((model: string, row?: number) => {
+  /** Ask which providers serve a model, once for each name. */
+  const look = (model: string, row?: number) => {
     const name = model.trim()
     if (!name || asked.current.has(name)) return
     asked.current.add(name)
@@ -239,10 +240,11 @@ function RoutedModels({ models, onSave }: { models: string[]; onSave: (models: s
         if (row !== undefined) setProblem({ row, text: (cause as Error).message })
       },
     )
-  }, [])
-  useEffect(() => {
-    for (const name of models) look(offerOf(name).model)
-  }, [look, models])
+  }
+  // Asked when the operator comes to the form, by pointer or by keyboard, not when the page opens: most visits to the settings are not for this.
+  const lookAll = () => {
+    for (const offer of offers) look(offer.model)
+  }
 
   const change = (row: number, part: Partial<Offer>) => {
     setOffers(list => list.map((offer, at) => (at === row ? { ...offer, ...part } : offer)))
@@ -252,6 +254,8 @@ function RoutedModels({ models, onSave }: { models: string[]; onSave: (models: s
   return (
     <form
       className="flex flex-col gap-1.5"
+      onPointerEnter={lookAll}
+      onFocus={lookAll}
       onSubmit={event => {
         event.preventDefault()
         if (saving) return
