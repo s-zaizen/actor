@@ -77,6 +77,9 @@ describe("the operator's own model", () => {
         const provider = (call.models as { providers: { actor: { baseUrl: string; api: string; models: { id: string }[] } } }).providers.actor
         assert.deepEqual([provider.baseUrl, provider.api, provider.models[0].id], ['http://127.0.0.1:9', 'anthropic-messages', 'own-35b'])
         assert.deepEqual([call.model, call.thinking], ['own-35b', 'high'])
+        // The effort is to reach the model by its name, the highest levels too, not as a budget of tokens.
+        const model = provider.models[0] as { compat?: unknown; thinkingLevelMap?: unknown }
+        assert.deepEqual([model.compat, model.thinkingLevelMap], [{ forceAdaptiveThinking: true }, { xhigh: 'xhigh', max: 'max' }])
         assert.equal(envOf(call).PI_OFFLINE, '1')
       }
     })

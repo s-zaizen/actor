@@ -166,7 +166,17 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
         api: 'anthropic-messages',
         apiKey: 'local',
         models: [
-          { id: call.model, reasoning: true, contextWindow: CONTEXT, maxTokens: MAX_TOKENS, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
+          {
+            id: call.model,
+            reasoning: true,
+            contextWindow: CONTEXT,
+            maxTokens: MAX_TOKENS,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            // The effort goes as the Messages API names it (`output_config.effort`), every level of actor's by its own
+            // name. Left to itself pi sends a model it does not know a budget of tokens, which says none of them.
+            compat: { forceAdaptiveThinking: true },
+            thinkingLevelMap: { xhigh: 'xhigh', max: 'max' },
+          },
         ],
       },
     },
