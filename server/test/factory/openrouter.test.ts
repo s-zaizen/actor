@@ -6,9 +6,10 @@ import { Factory, MODEL } from '../support/factory.ts'
 import type { Call } from '../support/standins/state.ts'
 
 /**
- * OpenRouter: set on the settings page as a key and the models to offer from it. A task or stage whose model is
- * `openrouter/` and OpenRouter's name for one is run by pi in place of Claude Code, with actor's key. OpenRouter
- * is the stand-in's here: it has two models and takes one key.
+ * OpenRouter: set on the settings page as a key and the models to offer from it, each with the provider that is
+ * to serve it where one is chosen. A task or stage whose model is `openrouter/` and OpenRouter's name for one is
+ * run by pi in place of Claude Code, with actor's key. OpenRouter is the stand-in's here: it has a few models and
+ * takes one key.
  */
 describe('OpenRouter', () => {
   let factory: Factory
@@ -34,8 +35,21 @@ describe('OpenRouter', () => {
     factory.openrouter({
       key: KEY,
       models: {
-        'acme/coder-1': { name: 'Acme: Coder 1' },
-        'acme/classic-1': { name: 'Acme: Classic 1' },
+        'acme/coder-1': {
+          name: 'Acme: Coder 1',
+          providers: {
+            swift: { name: 'Swift' },
+            // Dearer and with other limits than the model at large, as a provider's faster endpoint is.
+            'swift/fast': {
+              name: 'Swift',
+              context: 128_000,
+              output: 64_000,
+              pricing: { prompt: '0.000002', completion: '0.00001', input_cache_read: '0.0000002' },
+            },
+            'steady/fp4': { name: 'Steady', quantization: 'fp4', tools: false },
+          },
+        },
+        'acme/classic-1': { name: 'Acme: Classic 1', providers: { steady: { name: 'Steady' } } },
         'acme/reader-1': { name: 'Acme: Reader 1', tools: false },
         // What OpenRouter says little about: no limits, and a price for a token read and one written only.
         'acme/plain-1:free': { name: 'Acme: Plain 1 (free)', reasoning: false, context: null, output: null, pricing: { prompt: '0.0000003', completion: '0' } },
@@ -91,6 +105,31 @@ describe('OpenRouter', () => {
     assert.deepEqual((await get('/api/models')).body.models, [
       { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1' },
       { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)' },
+    ])
+  })
+
+  it('lists the providers that serve a model, and offers the model with one of them that calls tools', async () => {
+    assert.deepEqual((await get('/api/connections/openrouter/providers?model=acme/coder-1')).body.providers, [
+      { slug: 'swift', name: 'Swift', quantization: null, tools: true, input: 1, output: 5 },
+      { slug: 'swift/fast', name: 'Swift', quantization: null, tools: true, input: 2, output: 10 },
+      { slug: 'steady/fp4', name: 'Steady', quantization: 'fp4', tools: false, input: 1, output: 5 },
+    ])
+    assert.deepEqual((await get('/api/connections/openrouter/providers?model=acme/plain-1:free')).body.providers, [])
+    const unknown = await get('/api/connections/openrouter/providers?model=acme/gone')
+    assert.deepEqual([unknown.status, unknown.body.error.en], [400, 'OpenRouter has no model named acme/gone.'])
+
+    const nowhere = await post('/api/connections/openrouter', { models: 'acme/coder-1@nowhere' })
+    assert.deepEqual([nowhere.status, nowhere.body.error.en], [400, 'OpenRouter has no provider named nowhere for acme/coder-1.'])
+    const toolless = await post('/api/connections/openrouter', { models: 'acme/coder-1@steady/fp4' })
+    assert.deepEqual([toolless.status, toolless.body.error.en], [400, 'acme/coder-1@steady/fp4 does not call tools, so no stage can be run on it.'])
+
+    // The same model may be offered as OpenRouter routes it and as one provider serves it.
+    const saved = await post('/api/connections/openrouter', { models: 'acme/coder-1 acme/plain-1:free openrouter/acme/coder-1@swift/fast' })
+    assert.deepEqual(saved.body.openrouter, { models: ['acme/coder-1', 'acme/plain-1:free', 'acme/coder-1@swift/fast'], error: null })
+    assert.deepEqual((await get('/api/models')).body.models, [
+      { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1' },
+      { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)' },
+      { id: 'openrouter/acme/coder-1@swift/fast', name: 'Acme: Coder 1 (swift/fast)' },
     ])
   })
 
@@ -195,6 +234,64 @@ describe('OpenRouter', () => {
       assert.deepEqual(call.models, { providers: { openrouter: { apiKey: '$ACTOR_OPENROUTER_KEY' } } })
       assert.equal(envOf(call).ACTOR_OPENROUTER_KEY, KEY)
     }
+  })
+
+  it('holds OpenRouter to the provider chosen for a model, and tells pi what that provider has', async () => {
+    // pi has this model in its catalog; with a provider chosen it is told the model all the same, and not asked.
+    const task = await factory.until(
+      (await factory.request('app', 'Say yet more in the README.', { model: 'openrouter/acme/classic-1@steady', effort: 'high' })).id,
+      'review',
+    )
+    assert.deepEqual(catalogue(task.id), [])
+    const calls = asked('pi', task.id)
+    assert.ok(calls.length >= 3)
+    for (const call of calls) {
+      assert.deepEqual([modelOf(call), call.thinking], ['openrouter/acme/classic-1', 'high'])
+      assert.deepEqual(call.models, {
+        providers: {
+          openrouter: {
+            apiKey: '$ACTOR_OPENROUTER_KEY',
+            models: [
+              {
+                id: 'acme/classic-1',
+                name: 'Acme: Classic 1 (steady)',
+                reasoning: true,
+                input: ['text'],
+                contextWindow: 200_000,
+                maxTokens: 32_000,
+                cost: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
+                thinkingLevelMap: { xhigh: 'xhigh', max: 'max' },
+                api: 'openai-completions',
+                baseUrl: 'https://openrouter.ai/api/v1',
+                compat: { openRouterRouting: { only: ['steady'], allow_fallbacks: false } },
+              },
+            ],
+          },
+        },
+      })
+    }
+    const said = factory
+      .record(task.id)
+      .map(event => event.data as { type: string; message?: { model?: string } })
+      .filter(data => data.type === 'assistant')
+    assert.ok(said.length > 0)
+    for (const data of said) assert.equal(data.message?.model, 'openrouter/acme/classic-1@steady')
+  })
+
+  it("tells pi a provider's own limits and prices, where they differ from the model's", async () => {
+    const task = await factory.until((await factory.request('app', 'Say a little more.', { model: 'openrouter/acme/coder-1@swift/fast' })).id, 'review')
+    const [call] = asked('pi', task.id)
+    const [model] = (call.models as { providers: { openrouter: { models: Record<string, unknown>[] } } }).providers.openrouter.models
+    assert.deepEqual(
+      [model.contextWindow, model.maxTokens, model.cost, model.compat],
+      [128_000, 64_000, { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2 }, { openRouterRouting: { only: ['swift/fast'], allow_fallbacks: false } }],
+    )
+  })
+
+  it('stops a task on a provider OpenRouter does not have for the model, and says which', async () => {
+    const task = await factory.until((await factory.request('app', 'Say it elsewhere.', { model: 'openrouter/acme/coder-1@nowhere' })).id, 'failed')
+    assert.match(JSON.stringify(task.error), /OpenRouter has no provider named nowhere for acme\/coder-1\./)
+    assert.deepEqual(asked('pi', task.id), [])
   })
 
   it('stops a task on a model OpenRouter does not have, and says which', async () => {

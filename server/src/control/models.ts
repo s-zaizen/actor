@@ -13,11 +13,11 @@ export interface Model {
 async function routedModels(): Promise<Model[]> {
   if (!openrouterKey()) return []
   return Promise.all(
-    openrouterModels().map(async id => ({
-      id: prefixed(id),
-      name: await listed(id).then(
+    openrouterModels().map(async name => ({
+      id: prefixed(name),
+      name: await listed(name).then(
         model => model.name,
-        () => id,
+        () => name,
       ),
     })),
   )

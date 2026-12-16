@@ -404,8 +404,21 @@ export interface Connections {
   git: { name: string | null; email: string | null; source: Source | "gitconfig" | null }
   /** The operator's own model, when one is set; `error` is why its API did not answer with it. */
   local: { url: string; model: string; error: Localized | null } | null
-  /** OpenRouter, when a key is saved: the models chosen from it, and why OpenRouter did not take the key. */
+  /**
+   * OpenRouter, when a key is saved: the models chosen from it, by OpenRouter's names for them (`author/model`, or
+   * `author/model@provider` where one provider is to serve the model), and why OpenRouter did not take the key.
+   */
   openrouter: { models: string[]; error: Localized | null } | null
+}
+
+/** A provider that serves one of OpenRouter's models: its slug there, and what a million tokens read and answered cost, in USD. */
+export interface RoutedProvider {
+  slug: string
+  name: string
+  quantization: string | null
+  tools: boolean
+  input: number
+  output: number
 }
 
 /** A change to the definition that Claude Code proposed from the tasks' records. */

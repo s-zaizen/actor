@@ -11,6 +11,7 @@ import type {
   LlmMetrics,
   LogEntry,
   Nodes,
+  RoutedProvider,
   Scores,
   Skill,
   Stage,
@@ -50,6 +51,8 @@ export const api = {
   connections: (fresh = false) => request<Connections>(`/api/connections${fresh ? "?fresh=1" : ""}`),
   /** Save a credential; an empty value removes the saved one. Answers with the state after the change. */
   connect: (kind: "claude" | "github" | "git" | "local" | "openrouter", body: object) => request<Connections>(`/api/connections/${kind}`, body),
+  /** The providers that serve one of OpenRouter's models, in OpenRouter's order. */
+  routedProviders: (model: string) => request<{ providers: RoutedProvider[] }>(`/api/connections/openrouter/providers?model=${encodeURIComponent(model)}`),
   saveFactory: (definition: {
     repositories: { name: string; github: string; base: string; pr_template: string; pr_title: string; pr_branch: string; pr_label: string }[]
     stages: FactoryConfig["stages"]

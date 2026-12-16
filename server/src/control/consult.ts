@@ -7,7 +7,7 @@ import { claudeToken, openrouterKey, ownModel } from '../core/credentials.ts'
 import { run } from '../core/exec.ts'
 import { inLanguage, Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
-import { openRouter, routed } from '../core/openrouter.ts'
+import { openRouter, parts, routed } from '../core/openrouter.ts'
 import { DATA } from '../core/paths.ts'
 import type { Filled } from '../core/report.ts'
 
@@ -100,11 +100,12 @@ async function ask<T>(local: { url: string; model: string }, text: string, schem
 }
 
 /** One of OpenRouter's models, asked once through OpenRouter's SDK: as with the operator's own, the only tool it has is the form. */
-async function askRouted<T>(id: string, text: string, schema: object, onStart?: (end: () => void) => void): Promise<{ output: T; cost?: number }> {
+async function askRouted<T>(name: string, text: string, schema: object, onStart?: (end: () => void) => void): Promise<{ output: T; cost?: number }> {
+  const { id, provider } = parts(name)
   const failed = (why: string) =>
     new Problem({
-      ja: `OpenRouter のモデル（${id}）が答えを返しませんでした: ${cut(why, 600)}`,
-      en: `OpenRouter's model (${id}) returned no answer: ${cut(why, 600)}`,
+      ja: `OpenRouter のモデル（${name}）が答えを返しませんでした: ${cut(why, 600)}`,
+      en: `OpenRouter's model (${name}) returned no answer: ${cut(why, 600)}`,
     })
   if (!openrouterKey())
     throw new Problem({
@@ -119,6 +120,8 @@ async function askRouted<T>(id: string, text: string, schema: object, onStart?: 
       {
         chatRequest: {
           model: id,
+          // The provider chosen for the model, and no other in its place.
+          ...(provider ? { provider: { only: [provider], allowFallbacks: false } } : {}),
           maxTokens: 16_000,
           messages: [{ role: 'user', content: text }],
           tools: [
@@ -147,8 +150,8 @@ export async function consult<T>(text: string, schema: object, onStart?: (end: (
   const { agent } = loadFactory()
   const local = ownModel(agent.model)
   if (local) return ask<T>(local, text, schema, onStart)
-  const id = routed(agent.model)
-  if (id) return askRouted<T>(id, text, schema, onStart)
+  const name = routed(agent.model)
+  if (name) return askRouted<T>(name, text, schema, onStart)
   const token = claudeToken()
   if (!token)
     throw new Problem({ ja: 'Claude が未接続です。工場の設定で接続してください。', en: 'Claude is not connected. Connect it in the factory settings.' })

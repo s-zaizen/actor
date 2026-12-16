@@ -20,7 +20,7 @@ export interface Secrets {
   /** A model served on the operator's own machines: where its API is, and the name it is asked for by. */
   localUrl?: string
   localModel?: string
-  /** OpenRouter: the key, and the models the pages offer from it, by OpenRouter's names for them with a space between two. */
+  /** OpenRouter: the key, and the models the pages offer from it, by OpenRouter's names for them (`author/model`, or `author/model@provider`) with a space between two. */
   openrouterKey?: string
   openrouterModels?: string
 }
@@ -125,7 +125,7 @@ export function openrouterKey(): string | undefined {
   return readSecrets().openrouterKey
 }
 
-/** The models of OpenRouter's that the pages offer, by OpenRouter's names for them. */
+/** The models of OpenRouter's that the pages offer, by OpenRouter's names for them, each with the provider chosen for it where one was. */
 export function openrouterModels(): string[] {
   return readSecrets().openrouterModels?.split(' ').filter(Boolean) ?? []
 }

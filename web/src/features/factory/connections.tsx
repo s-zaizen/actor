@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
-import { CopyIcon, ExternalLinkIcon } from "lucide-react"
+import { CopyIcon, ExternalLinkIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -9,7 +9,7 @@ import { Row } from "@/features/factory/setting-row"
 import { useFactory } from "@/hooks/use-factory"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
-import type { Connections } from "@/lib/types"
+import type { Connections, RoutedProvider } from "@/lib/types"
 import { timeAgo } from "@/lib/format"
 
 /** The page a fine-grained GitHub token is made on. */
@@ -199,12 +199,56 @@ function LocalModel({ local, onSave }: { local: Connections["local"]; onSave: (u
   )
 }
 
-/** The models to offer from OpenRouter, by OpenRouter's names for them. */
+/** A model to offer from OpenRouter, and the provider that is to serve it; with none, OpenRouter chooses. */
+interface Offer {
+  model: string
+  provider: string
+}
+
+/** A model as the settings keep it: OpenRouter's name for it and, after an `@`, its slug for the provider. */
+function offerOf(name: string): Offer {
+  const at = name.indexOf("@")
+  return at < 0 ? { model: name, provider: "" } : { model: name.slice(0, at), provider: name.slice(at + 1) }
+}
+
+/** OpenRouter's price for a million tokens, as short as it is: $0.035, $1. */
+const dollars = (usd: number) => `$${Number(usd.toFixed(3))}`
+
+/**
+ * The models to offer from OpenRouter, a row each: OpenRouter's name for the model, and the provider that is to
+ * serve it where one is chosen. Which providers a model has is asked of OpenRouter once the model is named, and
+ * offered as the field is typed in; a provider that does not call tools is left out, since no stage runs on one.
+ */
 function RoutedModels({ models, onSave }: { models: string[]; onSave: (models: string) => Promise<void> }) {
   const id = useId()
-  const [value, setValue] = useState(models.join(" "))
-  const [error, setError] = useState<string>()
+  const [offers, setOffers] = useState<Offer[]>(() => (models.length ? models.map(offerOf) : [{ model: "", provider: "" }]))
+  const [served, setServed] = useState<Record<string, RoutedProvider[]>>({})
+  const [problem, setProblem] = useState<{ row?: number; text: string }>()
   const [saving, setSaving] = useState(false)
+  const asked = useRef(new Set<string>())
+
+  const look = useCallback((model: string, row?: number) => {
+    const name = model.trim()
+    if (!name || asked.current.has(name)) return
+    asked.current.add(name)
+    api.routedProviders(name).then(
+      result => setServed(known => ({ ...known, [name]: result.providers })),
+      cause => {
+        asked.current.delete(name)
+        // A name OpenRouter does not know is said where it was typed; a saved one is said when it is saved again.
+        if (row !== undefined) setProblem({ row, text: (cause as Error).message })
+      },
+    )
+  }, [])
+  useEffect(() => {
+    for (const name of models) look(offerOf(name).model)
+  }, [look, models])
+
+  const change = (row: number, part: Partial<Offer>) => {
+    setOffers(list => list.map((offer, at) => (at === row ? { ...offer, ...part } : offer)))
+    setProblem(undefined)
+  }
+
   return (
     <form
       className="flex flex-col gap-1.5"
@@ -212,46 +256,111 @@ function RoutedModels({ models, onSave }: { models: string[]; onSave: (models: s
         event.preventDefault()
         if (saving) return
         setSaving(true)
-        onSave(value)
-          .catch(cause => setError((cause as Error).message))
+        const names = offers
+          .map(offer => ({ model: offer.model.trim(), provider: offer.provider.trim() }))
+          .filter(offer => offer.model)
+          .map(offer => (offer.provider ? `${offer.model}@${offer.provider}` : offer.model))
+        onSave(names.join(" "))
+          .catch(cause => setProblem({ text: (cause as Error).message }))
           .finally(() => setSaving(false))
       }}
     >
-      <label htmlFor={id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        {t("shell.connections.openrouter.models")}
-        <a
-          href={ROUTER_MODELS_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 text-muted-foreground underline underline-offset-4 hover:text-foreground"
-        >
-          {t("shell.connections.openrouter.list")} <ExternalLinkIcon className="size-3" />
-        </a>
-      </label>
+      <fieldset className="flex min-w-0 flex-col gap-1.5">
+        <legend className="float-left mb-1 flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          {t("shell.connections.openrouter.models")}
+          <a
+            href={ROUTER_MODELS_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          >
+            {t("shell.connections.openrouter.list")} <ExternalLinkIcon className="size-3" />
+          </a>
+        </legend>
+        <div className="flex gap-2 text-xs text-muted-foreground">
+          <span id={`${id}-model`} className="min-w-0 flex-[1.6]">
+            {t("shell.connections.openrouter.model")}
+          </span>
+          <span id={`${id}-provider`} className="min-w-0 flex-1">
+            {t("shell.connections.openrouter.provider")}
+          </span>
+          <span className="w-8 shrink-0" />
+        </div>
+        {offers.map((offer, row) => (
+          <div key={row} className="flex gap-2">
+            <Input
+              aria-labelledby={`${id}-model`}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="author/model"
+              value={offer.model}
+              aria-invalid={problem?.row === row ? true : undefined}
+              aria-describedby={problem ? `${id}-error` : `${id}-hint`}
+              onChange={event => change(row, { model: event.target.value })}
+              onBlur={() => look(offer.model, row)}
+              className="h-8 min-w-0 flex-[1.6] font-mono text-xs"
+            />
+            <Input
+              aria-labelledby={`${id}-provider`}
+              list={`${id}-providers-${row}`}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder={t("shell.connections.openrouter.anyProvider")}
+              value={offer.provider}
+              aria-describedby={`${id}-hint`}
+              onChange={event => change(row, { provider: event.target.value })}
+              className="h-8 min-w-0 flex-1 font-mono text-xs placeholder:font-sans"
+            />
+            <datalist id={`${id}-providers-${row}`}>
+              {(served[offer.model.trim()] ?? [])
+                .filter(provider => provider.tools)
+                .map(provider => (
+                  <option
+                    key={provider.slug}
+                    value={provider.slug}
+                    label={
+                      t("shell.connections.openrouter.served", {
+                        slug: provider.slug,
+                        input: dollars(provider.input),
+                        output: dollars(provider.output),
+                      }) + (provider.quantization ? ` · ${provider.quantization}` : "")
+                    }
+                  />
+                ))}
+            </datalist>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={
+                offer.model.trim() ? t("shell.connections.openrouter.remove", { model: offer.model.trim() }) : t("shell.connections.openrouter.removeEmpty")
+              }
+              onClick={() => {
+                setOffers(list => (list.length > 1 ? list.filter((_, at) => at !== row) : [{ model: "", provider: "" }]))
+                setProblem(undefined)
+              }}
+              className="shrink-0 text-muted-foreground"
+            >
+              <XIcon />
+            </Button>
+          </div>
+        ))}
+      </fieldset>
+      {problem && (
+        <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
+          {problem.text}
+        </p>
+      )}
       <div className="flex gap-2">
-        <Input
-          id={id}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="author/model author/model"
-          value={value}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error ${id}-hint` : `${id}-hint`}
-          onChange={event => {
-            setValue(event.target.value)
-            setError(undefined)
-          }}
-          className="h-8 min-w-0 flex-1 font-mono text-xs"
-        />
+        <Button type="button" variant="outline" size="sm" onClick={() => setOffers(list => [...list, { model: "", provider: "" }])}>
+          {t("shell.connections.openrouter.add")}
+        </Button>
         <Button type="submit" size="sm" disabled={saving}>
           {saving ? t("common.checking") : t("common.save")}
         </Button>
       </div>
-      {error && (
-        <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      )}
       <p id={`${id}-hint`} className="text-xs text-pretty text-muted-foreground">
         {t("shell.connections.openrouter.hint")}
       </p>

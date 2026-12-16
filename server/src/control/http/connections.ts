@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { connections } from '../connections.ts'
 import { openrouterKey, saveSecrets } from '../../core/credentials.ts'
 import { said } from '../../core/i18n.ts'
-import { listed, routed } from '../../core/openrouter.ts'
+import { listed, parts, providers, routed } from '../../core/openrouter.ts'
 
 /** The credentials actor works with: what it is signed in to, and saving each. No secret is ever sent back. */
 export const routes = new Hono()
@@ -57,7 +57,9 @@ routes.post('/api/connections/local', async c => {
 
 /**
  * OpenRouter: its key, or the models to offer from it, by OpenRouter's names for them with a space or a comma
- * between two. An empty key takes both away. A model has to be one OpenRouter has, and one that calls tools.
+ * between two. A name may end in `@` and OpenRouter's slug for the one provider that is to serve the model. An
+ * empty key takes both away. A model has to be one OpenRouter has, and one that calls tools, at that provider
+ * where one is named.
  */
 routes.post('/api/connections/openrouter', async c => {
   const { key, models } = (await c.req.json()) as { key?: string; models?: string }
@@ -67,7 +69,7 @@ routes.post('/api/connections/openrouter', async c => {
   }
   if (models !== undefined) {
     if (!openrouterKey()) return c.json({ error: { ja: '先に OpenRouter の API キーを保存してください。', en: 'Save a key for OpenRouter first.' } }, 400)
-    const ids = [
+    const names = [
       ...new Set(
         models
           .split(/[\s,]+/)
@@ -76,17 +78,27 @@ routes.post('/api/connections/openrouter', async c => {
       ),
     ]
     try {
-      for (const id of ids) {
-        if (!(await listed(id)).tools)
+      for (const name of names) {
+        if (!(await listed(name)).tools)
           return c.json(
-            { error: { ja: `${id} はツールを呼べないので、段階を任せられません。`, en: `${id} does not call tools, so no stage can be run on it.` } },
+            { error: { ja: `${name} はツールを呼べないので、段階を任せられません。`, en: `${name} does not call tools, so no stage can be run on it.` } },
             400,
           )
       }
     } catch (error) {
       return c.json({ error: said(error) }, 400)
     }
-    saveSecrets({ openrouterModels: ids.join(' ') })
+    saveSecrets({ openrouterModels: names.join(' ') })
   }
   return c.json(await connections(true))
+})
+
+/** The providers OpenRouter lists for one of its models, for choosing the one a model is offered with. */
+routes.get('/api/connections/openrouter/providers', async c => {
+  const model = c.req.query('model')?.trim() ?? ''
+  try {
+    return c.json({ providers: await providers(parts(routed(model) ?? model).id) })
+  } catch (error) {
+    return c.json({ error: said(error) }, 400)
+  }
 })

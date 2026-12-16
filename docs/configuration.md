@@ -37,16 +37,19 @@ What differs from a stage on Claude Code:
 
 ## Models from OpenRouter
 
-The settings page takes, under "OpenRouter", an API key of [OpenRouter](https://openrouter.ai) and the models to offer from it, by OpenRouter's names for them (`author/model`, a space between two). Each is then chosen as `openrouter/author/model`: for the definition, a stage or a task. A model has to be one that calls tools. The list is what the pages offer; any other of OpenRouter's models runs the same way once its name is written into the definition.
+The settings page takes, under "OpenRouter", an API key of [OpenRouter](https://openrouter.ai) and the models to offer from it, by OpenRouter's names for them (`author/model`). Each is then chosen as `openrouter/author/model`: for the definition, a stage or a task. A model has to be one that calls tools. The list is what the pages offer; any other of OpenRouter's models runs the same way once its name is written into the definition.
+
+OpenRouter has most models from several providers, which differ in price, speed, limits and in how far the weights were rounded, and it chooses one for each call. To have one provider serve a model, choose it beside the model on the settings page: the page offers the providers OpenRouter lists for the model, by OpenRouter's slugs for their endpoints (`provider`, or `provider/variant`). The model's name then ends in `@` and the slug, `openrouter/author/model@provider`. OpenRouter asks that provider and no other for such a model, and a call fails where the provider does. The same model can be offered more than once, as OpenRouter routes it and with one provider or another.
 
 A stage on such a model is run by pi too, and what is said above of pi holds, with these differences:
 
 - pi asks OpenRouter from inside the task's environment, so the environment has to reach `openrouter.ai`, and it holds the key, as it holds the Claude token. The key is there as `ACTOR_OPENROUTER_KEY`; an `OPENROUTER_API_KEY` of the project's own is left as it is.
 - What OpenRouter says each call cost is counted as the task's cost, and OpenRouter charges the key for it.
 - A model that pi has in its own catalog is run as the catalog describes it. One that pi does not have, such as a model newer than the release of pi, is described to pi from what OpenRouter lists for it: how much it reads, how long an answer may be, whether it thinks, and its prices. OpenRouter takes every effort by its name and gives a model the nearest one it has.
+- A model with a provider chosen is always described to pi from what OpenRouter lists of that provider's endpoint, whose limits and prices are its own, and is asked through OpenRouter's chat API: the one of its APIs through which pi passes the choice of a provider on.
 - The server's own questions go to OpenRouter when the definition's model is one of its.
 
-The server and the nodes ask OpenRouter what a model is, and whether it takes the key, through OpenRouter's own SDK (`@openrouter/sdk`, Apache-2.0), at the version `server/package.json` names.
+The server and the nodes ask OpenRouter what a model is, which providers serve it, and whether it takes the key, through OpenRouter's own SDK (`@openrouter/sdk`, Apache-2.0), at the version `server/package.json` names.
 
 ## A node's agent
 

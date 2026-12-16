@@ -29,6 +29,9 @@ const NODE = {
 const CONTEXT = 262_144
 const MAX_TOKENS = 32_768
 
+/** Where OpenRouter's chat API is. */
+const ROUTER_CHAT = 'https://openrouter.ai/api/v1'
+
 /**
  * A model as a call of pi is told of it: pi's name for it (`provider/id`), the name it is shown by, and the
  * `models.json` that describes it. `known` is the `models.json` for an environment whose pi has the model in its
@@ -76,34 +79,39 @@ export function own(local: { url: string; model: string }): Model {
  * catalog is run as the catalog says, which knows more than a listing: which of OpenRouter's APIs the model is
  * best asked through, and how its cache and its thinking are asked for. One that pi does not have, such as a
  * model newer than the release of pi, is told to it from what OpenRouter lists, so that pi guesses nothing.
+ *
+ * A model with a provider chosen for it is always told to pi, from what OpenRouter lists of that provider's
+ * endpoint, and asked through OpenRouter's chat API: the one of its APIs pi passes the choice of a provider on
+ * to. OpenRouter then asks that provider and no other, and fails the call where the provider does.
  */
 export function onOpenRouter(model: Listed): Model {
   const apiKey = `$${OPENROUTER_KEY}`
+  const told = {
+    id: model.id,
+    name: model.name,
+    reasoning: model.reasoning,
+    input: model.images ? ['text', 'image'] : ['text'],
+    contextWindow: model.context ?? CONTEXT,
+    maxTokens: model.output ?? MAX_TOKENS,
+    // What OpenRouter says a call cost comes before these; they count where it says nothing.
+    cost: model.price,
+    // OpenRouter takes every level of actor's by its own name, and gives a model the nearest one it has.
+    ...(model.reasoning ? { thinkingLevelMap: { xhigh: 'xhigh', max: 'max' } } : {}),
+  }
+  const ref = `openrouter/${model.id}`
+  if (model.provider) {
+    const chosen = { api: 'openai-completions', baseUrl: ROUTER_CHAT, compat: { openRouterRouting: { only: [model.provider], allow_fallbacks: false } } }
+    return {
+      ref,
+      name: prefixed(`${model.id}@${model.provider}`),
+      models: { providers: { openrouter: { apiKey, models: [{ ...told, ...chosen }] } } },
+    }
+  }
   return {
-    ref: `openrouter/${model.id}`,
+    ref,
     name: prefixed(model.id),
     known: { providers: { openrouter: { apiKey } } },
-    models: {
-      providers: {
-        openrouter: {
-          apiKey,
-          models: [
-            {
-              id: model.id,
-              name: model.name,
-              reasoning: model.reasoning,
-              input: model.images ? ['text', 'image'] : ['text'],
-              contextWindow: model.context ?? CONTEXT,
-              maxTokens: model.output ?? MAX_TOKENS,
-              // What OpenRouter says a call cost comes before these; they count where it says nothing.
-              cost: model.price,
-              // OpenRouter takes every level of actor's by its own name, and gives a model the nearest one it has.
-              ...(model.reasoning ? { thinkingLevelMap: { xhigh: 'xhigh', max: 'max' } } : {}),
-            },
-          ],
-        },
-      },
-    },
+    models: { providers: { openrouter: { apiKey, models: [told] } } },
   }
 }
 

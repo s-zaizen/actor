@@ -197,6 +197,16 @@ describe('consult', () => {
       assert.deepEqual(chats, [{ model: 'acme/coder-1', text: 'Read this.', tool: 'answer', parameters: schema }])
     })
 
+    it('holds OpenRouter to the provider chosen for the model', async () => {
+      saveFactory({ ...loadFactory(), agent: { model: 'openrouter/acme/coder-1@swift/fast' } })
+      chats = []
+      assert.deepEqual(await consult('Read this.', schema), { output: { verdict: 'fine' }, cost: 0.004 })
+      assert.deepEqual(chats, [
+        { model: 'acme/coder-1', text: 'Read this.', tool: 'answer', parameters: schema, provider: { only: ['swift/fast'], allow_fallbacks: false } },
+      ])
+      saveFactory({ ...loadFactory(), agent: { model: 'openrouter/acme/coder-1' } })
+    })
+
     it('says what came back when the model did not hand in the form', async () => {
       router.answer = undefined
       await assert.rejects(consult('Read this.', schema), /^Error: OpenRouter's model \(acme\/coder-1\) returned no answer: \{.*"No\."/)
