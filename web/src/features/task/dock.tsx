@@ -201,10 +201,10 @@ function BriefingBar({ briefing }: { briefing: Briefing }) {
         ))}
       </div>
       {open === "checks" && (
-        <ul className="mt-1.5 flex max-h-60 flex-col divide-y overflow-y-auto border text-[13px]">
+        <ul className="mt-1.5 flex max-h-60 flex-col divide-y overflow-y-auto border text-[0.8125rem]">
           {ORDER.flatMap(result => checks.filter(check => check.result === result)).map((check, index) => (
             <li key={index} className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5 px-3 py-2">
-              <span aria-hidden className={cn("mt-[5px] size-2", RESULT[check.result])} />
+              <span aria-hidden className={cn("mt-[0.3125rem] size-2", RESULT[check.result])} />
               <span className="min-w-0 font-mono text-xs break-words">
                 <span className="sr-only">{t(`task.dock.briefing.result.${check.result}`)} </span>
                 {check.command}
@@ -215,10 +215,10 @@ function BriefingBar({ briefing }: { briefing: Briefing }) {
         </ul>
       )}
       {note && (
-        <ul className="mt-1.5 flex max-h-60 flex-col divide-y overflow-y-auto border text-[13px]">
+        <ul className="mt-1.5 flex max-h-60 flex-col divide-y overflow-y-auto border text-[0.8125rem]">
           {note.items.map((item, index) => (
             <li key={index} className="grid grid-cols-[auto_1fr] gap-x-2.5 px-3 py-2 leading-relaxed">
-              <span aria-hidden className="mt-[7px] size-1.5 bg-highlight outline outline-foreground/50" />
+              <span aria-hidden className="mt-[0.4375rem] size-1.5 bg-highlight outline outline-foreground/50" />
               <span className="min-w-0 break-words">{item}</span>
             </li>
           ))}

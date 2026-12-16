@@ -36,7 +36,7 @@ function TotalLine({ nodes }: { nodes: Node[] }) {
   const memory = { tasks: sum(node => node.used.memory), other: sum(node => memoryOf(node).other), total: sum(node => memoryOf(node).total) }
   const cpus = { tasks: sum(node => node.used.cpus), total: sum(node => node.capacity!.cpus) }
   return (
-    <li className="flex items-center gap-2 border-b pb-1.5 font-mono text-[11px] leading-none text-muted-foreground tabular-nums">
+    <li className="flex items-center gap-2 border-b pb-1.5 font-mono text-[0.6875rem] leading-none text-muted-foreground tabular-nums">
       <span aria-hidden className="size-1.5" />
       <span className="w-[7ch] text-foreground">{t("shell.compute.total")}</span>
       <Bar tasks={memory.tasks} other={memory.other} total={memory.total} className="w-16" />
@@ -63,7 +63,7 @@ function NodeLine({ node }: { node: Node }) {
         })
       : `${node.name}: ${node.error ? localize(node.error) : t("shell.compute.noAnswer")}`
   return (
-    <li title={said} className="flex items-center gap-2 font-mono text-[11px] leading-none text-muted-foreground tabular-nums">
+    <li title={said} className="flex items-center gap-2 font-mono text-[0.6875rem] leading-none text-muted-foreground tabular-nums">
       <span className="sr-only">{said}</span>
       <span aria-hidden className={cn("size-1.5", !node.there ? "bg-destructive" : node.tasks.length ? "animate-pulse bg-brand" : "bg-foreground/40")} />
       <span aria-hidden className="w-[7ch] text-foreground">

@@ -119,6 +119,8 @@
   }
   html {
     @apply font-sans;
+    /* Every size on the pages is in rem, so this one number scales them all: text, spacing, controls. */
+    font-size: 115%;
     accent-color: var(--primary);
     scrollbar-color: color-mix(in oklch, var(--foreground) 25%, transparent) transparent;
     /* Japanese: no line starts with a closing bracket or a small kana. */

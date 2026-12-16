@@ -88,7 +88,7 @@ function Typed({ text }: { text: string }) {
     return () => clearInterval(timer)
   }, [text])
   return (
-    <p className="font-pixel mt-4 truncate border-t bg-background pt-3 text-[13px]">
+    <p className="font-pixel mt-4 truncate border-t bg-background pt-3 text-[0.8125rem]">
       <span className="sr-only">{text}</span>
       <span ref={shown} aria-hidden />
       <span aria-hidden className="mark-caret">
@@ -168,7 +168,7 @@ export function Marks({ index, tasks }: { index: string; tasks: Task[] }) {
       href={href({ page: "task", id: task.id })}
       aria-label={`${task.title} — ${stateOf(task)}`}
       className={cn(
-        "font-pixel flex flex-col items-center gap-2 text-[11px] leading-none outline-none",
+        "font-pixel flex flex-col items-center gap-2 text-[0.6875rem] leading-none outline-none",
         chosen?.id === task.id ? "text-foreground" : "text-muted-foreground",
       )}
       onMouseEnter={() => ((held.current = true), setPicked(task.id))}

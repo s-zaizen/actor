@@ -118,7 +118,7 @@ export function TimeChart({
           {ticks.map(tick => (
             <g key={tick}>
               <line x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} className="stroke-border" />
-              <text x={left - 8} y={y(tick) + 4} textAnchor="end" className="fill-muted-foreground font-mono text-[10px] tabular-nums">
+              <text x={left - 8} y={y(tick) + 4} textAnchor="end" className="fill-muted-foreground font-mono text-[0.625rem] tabular-nums">
                 {format(tick)}
               </text>
             </g>
@@ -126,7 +126,7 @@ export function TimeChart({
           {limit > 0 && (
             <>
               <line x1={left} x2={width - right} y1={y(limit)} y2={y(limit)} className="stroke-foreground/40" />
-              <text x={width - right} y={y(limit) - 5} textAnchor="end" className="fill-muted-foreground font-mono text-[10px]">
+              <text x={width - right} y={y(limit) - 5} textAnchor="end" className="fill-muted-foreground font-mono text-[0.625rem]">
                 {limitLabel}
               </text>
             </>
@@ -137,7 +137,7 @@ export function TimeChart({
               x={left + share * inner}
               y={height - 5}
               textAnchor={share === 0 ? "start" : share === 1 ? "end" : "middle"}
-              className="fill-muted-foreground font-mono text-[10px] tabular-nums"
+              className="fill-muted-foreground font-mono text-[0.625rem] tabular-nums"
             >
               {when(from + share * span)}
             </text>
@@ -180,7 +180,7 @@ export function TimeChart({
           className="pointer-events-none absolute top-1 z-10 flex min-w-36 flex-col gap-1 border bg-popover px-2.5 py-2 text-xs shadow-sm"
           style={x(times[shown]) > width / 2 ? { right: width - x(times[shown]) + 10 } : { left: x(times[shown]) + 10 }}
         >
-          <span className="font-mono text-[10px] text-muted-foreground">{when(times[shown])}</span>
+          <span className="font-mono text-[0.625rem] text-muted-foreground">{when(times[shown])}</span>
           {series.map(entry => (
             <span key={entry.label} className="flex items-center gap-2">
               <span aria-hidden className={cn("h-0.5 w-3", KEY[entry.tone])} />
@@ -239,7 +239,7 @@ export function Bars({ label, bars, format }: { label: string; bars: Bar[]; form
         >
           <span className="min-w-0 truncate text-xs">
             {bar.label}
-            {bar.note && <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">{bar.note}</span>}
+            {bar.note && <span className="ml-1.5 font-mono text-[0.625rem] text-muted-foreground">{bar.note}</span>}
           </span>
           <span className="relative flex h-5 items-center">
             <span
@@ -290,7 +290,7 @@ export function Columns({
   return (
     <div className="flex flex-col gap-1.5">
       <div role="list" aria-label={label} className="relative flex h-28 items-end gap-[2px] border-b border-foreground/40">
-        <span aria-hidden className="absolute top-0 left-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+        <span aria-hidden className="absolute top-0 left-0 font-mono text-[0.625rem] text-muted-foreground tabular-nums">
           {format(top)}
         </span>
         {slots.map((slot, index) => (
@@ -315,7 +315,7 @@ export function Columns({
           </div>
         ))}
       </div>
-      <div aria-hidden className="flex justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
+      <div aria-hidden className="flex justify-between font-mono text-[0.625rem] text-muted-foreground tabular-nums">
         <span>{slots[0]?.name}</span>
         <span>{slots.at(-1)?.name}</span>
       </div>

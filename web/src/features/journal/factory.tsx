@@ -54,7 +54,7 @@ export function Factory({ analytics }: { analytics: FactoryAnalytics }) {
           <ul className="flex flex-col gap-1.5 text-sm">
             {findings.map(finding => (
               <li key={finding} className="grid grid-cols-[auto_1fr] gap-x-2.5">
-                <span aria-hidden className="mt-[7px] size-1.5 bg-foreground" />
+                <span aria-hidden className="mt-[0.4375rem] size-1.5 bg-foreground" />
                 {finding}
               </li>
             ))}
