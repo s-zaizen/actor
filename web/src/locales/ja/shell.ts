@@ -13,8 +13,6 @@ export const shell = {
     factory: "工場の設定",
     skip: "本文へ進む",
     pages: "ページ",
-    markStill: "アイコンの動きを止める",
-    markMove: "アイコンを動かす",
     openMenu: "メニューを開く",
     closeMenu: "メニューを閉じる",
     waiting: "確認待ち {{count}}",

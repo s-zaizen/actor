@@ -1,8 +1,6 @@
-import { useState } from "react"
 import { cn } from "cn"
 
 import { TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { t } from "@/i18n"
 
 /**
  * The frame the pages share: one scrolling column, centred. It is the container its parts measure
@@ -137,9 +135,9 @@ function runs(row: string) {
   return found
 }
 
-function Mark({ still }: { still: boolean }) {
+function Mark() {
   return (
-    <svg aria-hidden viewBox="0 0 64 64" shapeRendering="crispEdges" data-still={still || undefined} className="factory-mark size-full">
+    <svg aria-hidden viewBox="0 0 64 64" shapeRendering="crispEdges" className="factory-mark size-[1.25em]">
       <rect width="64" height="64" fill={INK.f} />
       {PICTURES.map((rows, at) => (
         <g key={at} className="picture" style={{ "--at": at } as React.CSSProperties}>
@@ -154,43 +152,11 @@ function Mark({ still }: { still: boolean }) {
   )
 }
 
-const STILL = "actor.mark.still"
-
-/**
- * The factory's mark beside its name, as on the banner: at the head of the home page and of the sign-in, where
- * the name is the heading. The mark moves for as long as the page is open, so a click on it stops it, and it stays
- * stopped on this browser until it is clicked again.
- */
+/** The factory's mark beside its name, as on the banner: at the head of the home page and of the sign-in, where the name is the heading. */
 export function Brand({ heading, className }: { heading?: boolean; className?: string }) {
-  const [still, setStill] = useState(() => {
-    try {
-      return localStorage.getItem(STILL) === "1"
-    } catch {
-      return false
-    }
-  })
-  const turn = () => {
-    setStill(!still)
-    try {
-      if (still) localStorage.removeItem(STILL)
-      else localStorage.setItem(STILL, "1")
-    } catch {
-      // Without storage the choice lasts as long as the page.
-    }
-  }
-  const label = still ? t("shell.frame.markMove") : t("shell.frame.markStill")
   return (
     <span className={cn("flex items-center gap-[0.4em]", className)}>
-      {/* Where the reader's own setting already keeps things still, there is nothing to stop. */}
-      {window.matchMedia("(prefers-reduced-motion: reduce)").matches ? (
-        <span className="size-[1.25em]">
-          <Mark still />
-        </span>
-      ) : (
-        <button type="button" aria-label={label} title={label} onClick={turn} className="size-[1.25em] cursor-pointer">
-          <Mark still={still} />
-        </button>
-      )}
+      <Mark />
       {heading ? (
         <h1>
           <Wordmark />
