@@ -112,7 +112,7 @@ export default function CodeEditor({
       data-slot="code-editor"
       data-invalid={invalid || undefined}
       className={cn(
-        "overflow-hidden rounded-lg border border-input transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20 dark:bg-input/30 [&_.cm-editor]:max-h-[inherit] [&_.cm-editor]:min-h-[inherit]",
+        "overflow-hidden rounded-lg border border-field transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20 dark:bg-input/30 [&_.cm-editor]:max-h-[inherit] [&_.cm-editor]:min-h-[inherit]",
         className,
       )}
     />

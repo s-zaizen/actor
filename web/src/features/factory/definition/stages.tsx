@@ -1,4 +1,5 @@
 import { Fragment, useId, useState } from "react"
+import { cn } from "cn"
 import { ArrowLeftIcon, ArrowRightIcon, PlusIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -45,7 +46,7 @@ export function Stages({ value, onChange }: { value: Definition["stages"]; onCha
               onClick={() => setSelected(entry.id)}
               className="label flex h-7 cursor-pointer items-center gap-1.5 border px-2 text-foreground hover:bg-muted aria-selected:border-brand aria-selected:bg-brand aria-selected:text-brand-foreground"
             >
-              <span className="opacity-60">{String(at + 1).padStart(2, "0")}</span>
+              <span className={cn(at !== index && "opacity-60")}>{String(at + 1).padStart(2, "0")}</span>
               {localize(entry.title) || t("definition.stages.unnamed")}
             </button>
           </Fragment>

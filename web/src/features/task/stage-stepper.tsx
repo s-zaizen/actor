@@ -73,6 +73,8 @@ export function StageStepper({
         const number = gate ? undefined : String(++station).padStart(2, "0")
         const run = runs.get(step.id)
         const spent = run ? (run.endedAt ?? (state === "current" ? now : run.startedAt)) - run.startedAt : 0
+        // The number and the time stand back only on ink strong enough to be thinned and still read.
+        const quiet = state === "done" || state === "waiting"
         return (
           <Fragment key={step.id}>
             {index > 0 && <ArrowRightIcon aria-hidden className={cn("size-3 shrink-0", index <= position ? "text-foreground/60" : "text-border")} />}
@@ -95,12 +97,12 @@ export function StageStepper({
                 state === "skipped" && "border-dashed text-muted-foreground line-through hover:bg-muted",
               )}
             >
-              {number && <span className="opacity-60">{number}</span>}
+              {number && <span className={cn(quiet && "opacity-60")}>{number}</span>}
               <span>{gate ? `[ ${step.title} ]` : step.title}</span>
               {state === "done" && <CheckIcon className="size-3" />}
               {state === "failed" && <XIcon className="size-3" />}
               {state === "current" && <span className="size-1.5 animate-pulse bg-brand-foreground" />}
-              {spent >= 1000 && <span className="font-sans tracking-normal normal-case tabular-nums opacity-70">{duration(spent)}</span>}
+              {spent >= 1000 && <span className={cn("font-sans tracking-normal normal-case tabular-nums", quiet && "opacity-70")}>{duration(spent)}</span>}
             </button>
           </Fragment>
         )

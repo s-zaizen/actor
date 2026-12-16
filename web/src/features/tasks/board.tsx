@@ -105,7 +105,7 @@ export function BoardPage() {
                       />
                     }
                   >
-                    {number && <span className="opacity-60">{number}</span>}
+                    {number && <span className={cn(!empty && "opacity-60")}>{number}</span>}
                     {gate ? `[ ${title} ]` : title}
                     {!empty && <span className="ml-auto tabular-nums">{items.length}</span>}
                   </TooltipTrigger>

@@ -19,7 +19,7 @@ const CodeEditor = lazy(() => import("@/components/ui/code-editor"))
 /** A field for a file's worth of code. Sized by `className`; scrolls past its maximum height. */
 export function Code(props: React.ComponentProps<typeof CodeEditor>) {
   return (
-    <Suspense fallback={<div className={cn("rounded-lg border border-input", props.className)} />}>
+    <Suspense fallback={<div className={cn("rounded-lg border border-field", props.className)} />}>
       <CodeEditor {...props} />
     </Suspense>
   )

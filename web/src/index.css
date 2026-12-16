@@ -25,6 +25,7 @@
   --color-added: var(--added);
   --color-ring: var(--ring);
   --color-input: var(--input);
+  --color-field: var(--field);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
@@ -68,9 +69,12 @@
   --muted-foreground: #595f60;
   --accent: #f1f1f4;
   --accent-foreground: #08090a;
-  --destructive: #d92d33;
+  /* Dark enough to read as text on its own tint as well (4.5 to 1). */
+  --destructive: #cc2930;
   --border: #dbdfe0;
   --input: #cfd4d6;
+  /* The edge of a field to type in: all that says where an empty one is, so it stands out from the page (3 to 1) where a hairline does not. */
+  --field: #8a9194;
   --ring: #2b1cf0;
   --brand: #2b1cf0;
   --brand-foreground: #ffffff;
@@ -101,8 +105,10 @@
   --destructive: #ff6166;
   --border: #2b2e30;
   --input: #3a3e40;
+  --field: #666c6f;
   --ring: #8b83ff;
-  --brand: #6f63ff;
+  /* As light as white letters on it stay readable (4.5 to 1). */
+  --brand: #6a5cff;
   --brand-foreground: #ffffff;
   --brand-soft: #1f1c4d;
   --highlight: #e6f55e;

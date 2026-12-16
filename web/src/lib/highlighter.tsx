@@ -48,7 +48,8 @@ let highlighter: Promise<HighlighterCore> | undefined
 
 function getHighlighter() {
   highlighter ??= createHighlighterCore({
-    themes: [import("shiki/themes/github-light.mjs"), import("shiki/themes/github-dark.mjs")],
+    // GitHub's own themes of today: every colour of the light one is readable on white (4.5 to 1), which the older "github-light" was not.
+    themes: [import("shiki/themes/github-light-default.mjs"), import("shiki/themes/github-dark-default.mjs")],
     langs: [],
     engine: createJavaScriptRegexEngine({ forgiving: true }),
   })
@@ -101,7 +102,7 @@ export async function loadHighlighter(language: string) {
       const tokenize = (text: string) =>
         shiki.codeToTokens(text, {
           lang,
-          themes: { light: "github-light", dark: "github-dark" },
+          themes: { light: "github-light-default", dark: "github-dark-default" },
           defaultColor: false,
           grammarState: state,
         }).tokens

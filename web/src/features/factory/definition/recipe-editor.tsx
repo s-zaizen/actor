@@ -159,7 +159,7 @@ function ServiceCard({
             aria-label={t("definition.editor.service.repository")}
             value={service.source}
             onChange={event => onChange({ source: event.target.value })}
-            className={cn("h-7 w-fit max-w-full rounded-lg border border-input bg-transparent px-2", MONO)}
+            className={cn("h-7 w-fit max-w-full rounded-lg border border-field bg-transparent px-2", MONO)}
           >
             <option value="">{t("definition.editor.service.choose")}</option>
             {repositories.map(github => (
