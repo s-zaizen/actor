@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react"
 
 import { AppShell } from "@/app/app-shell"
-import { Wordmark } from "@/components/page"
+import { Brand } from "@/components/page"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { FactoryProvider } from "@/hooks/use-factory"
@@ -45,7 +45,7 @@ function Login() {
         }}
       >
         <h1 className="self-center">
-          <Wordmark className="text-3xl" />
+          <Brand className="text-3xl" />
         </h1>
         <label htmlFor={id} className="text-sm">
           {t("shell.login.token")}

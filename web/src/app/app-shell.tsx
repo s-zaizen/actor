@@ -123,23 +123,17 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
         )}
       </header>
       <aside ref={drawer} id="sidebar" popover="auto" className="sidebar w-60 shrink-0 flex-col md:flex">
-        <div className="flex h-14 shrink-0 items-center">
+        {/* The drawer's own head. Beside the page the column starts with the navigation: the mark and the name stand on the home page. */}
+        <div className="flex h-14 shrink-0 items-center md:hidden">
           <a href={href({ page: "home" })} className="flex h-full flex-1 items-center gap-2.5 px-4">
             <img src="/favicon.svg" alt="" className="size-6" />
             <span className="font-mono font-medium tracking-tight">actor</span>
           </a>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("shell.frame.closeMenu")}
-            popoverTarget="sidebar"
-            popoverTargetAction="hide"
-            className="mr-2 md:hidden"
-          >
+          <Button variant="ghost" size="icon-sm" aria-label={t("shell.frame.closeMenu")} popoverTarget="sidebar" popoverTargetAction="hide" className="mr-2">
             <XIcon />
           </Button>
         </div>
-        <nav aria-label={t("shell.frame.pages")} className="flex flex-col gap-0.5 px-2">
+        <nav aria-label={t("shell.frame.pages")} className="flex flex-col gap-0.5 px-2 md:pt-2">
           <NavLink to={{ page: "home" }} current={route.page === "home"} icon={InboxIcon} count={waiting}>
             {t("shell.frame.home")}
           </NavLink>

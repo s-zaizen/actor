@@ -87,3 +87,13 @@ export function Wordmark({ className }: { className?: string }) {
     </svg>
   )
 }
+
+/** The factory's mark beside its name, as on the banner: at the head of the home page and of the sign-in. */
+export function Brand({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex items-center gap-[0.4em]", className)}>
+      <img src="/favicon.svg" alt="" className="size-[1.25em]" />
+      <Wordmark />
+    </span>
+  )
+}

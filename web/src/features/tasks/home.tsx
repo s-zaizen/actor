@@ -1,4 +1,4 @@
-import { Page, Wordmark } from "@/components/page"
+import { Brand, Page } from "@/components/page"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Composer } from "@/features/tasks/composer"
 import { Compute } from "@/features/tasks/compute"
@@ -35,7 +35,7 @@ export function HomePage() {
 
   return (
     <Page>
-      <Wordmark className="self-center text-4xl @xl/page:text-5xl" />
+      <Brand className="self-center text-4xl @xl/page:text-5xl" />
       <div className="flex flex-col gap-5">
         <div className="flex items-end justify-between gap-6">
           <h1 tabIndex={-1} className="text-3xl">
