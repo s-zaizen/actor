@@ -133,7 +133,8 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
             <XIcon />
           </Button>
         </div>
-        <nav aria-label={t("shell.frame.pages")} className="flex flex-col gap-0.5 px-2 md:pt-2">
+        {/* Down from the window's corner, where a pointer overshoots: its first line is level with the page's heading. */}
+        <nav aria-label={t("shell.frame.pages")} className="flex flex-col gap-0.5 px-2 md:pt-5">
           <NavLink to={{ page: "home" }} current={route.page === "home"} icon={InboxIcon} count={waiting}>
             {t("shell.frame.home")}
           </NavLink>
