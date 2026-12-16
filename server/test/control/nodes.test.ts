@@ -501,6 +501,15 @@ describe('joinScript', () => {
     assert.match(script, /^ {2}actor:1\.4 node src\/agent\.ts/m)
   })
 
+  it('gives the user it runs the agent as a name inside, which the image alone has only for its own users', () => {
+    assert.match(script, /^docker run --rm actor:1\.4 cat \/etc\/passwd > "\$PASSWD"$/m)
+    assert.match(
+      script,
+      /grep -q "\^\[\^:\]\*:\[\^:\]\*:\$\(id -u\):" "\$PASSWD" \|\| echo "actor:x:\$\(id -u\):\$\(id -g\)::\$DATA\/home:\/bin\/sh" >> "\$PASSWD"/,
+    )
+    assert.match(script, /-v "\$PASSWD:\/etc\/passwd:ro"/)
+  })
+
   it('writes a script every sh reads, also the old bash that is the sh of macOS', () => {
     // That bash takes an apostrophe inside `${NAME:?message}` for a quote that is never closed.
     assert.doesNotMatch(script, /\$\{[^}]*'[^}]*\}/)

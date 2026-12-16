@@ -283,12 +283,23 @@ GROUP="$(stat -c %g "$SOCKET" 2>/dev/null || stat -f %g "$SOCKET")"
 
 docker rm -f actor-agent >/dev/null 2>&1 || true
 
+# The image knows only its own users, and the devcontainer CLI asks for the
+
+# name of the one it runs as: this user gets one inside.
+
+PASSWD="$DATA/passwd"
+
+docker run --rm ${image} cat /etc/passwd > "$PASSWD"
+
+grep -q "^[^:]*:[^:]*:$(id -u):" "$PASSWD" || echo "actor:x:$(id -u):$(id -g)::$DATA/home:/bin/sh" >> "$PASSWD"
+
 # As this user, so that the clones belong to them, and with the data folder at
 
 # the same path inside: the Docker daemon resolves bind mounts on the host.
 
 docker run -d --name actor-agent --restart unless-stopped \\
   --user "$(id -u):$(id -g)" --group-add "$GROUP" \\
+  -v "$PASSWD:/etc/passwd:ro" \\
   -e ACTOR_DATA="$DATA" -e HOME="$DATA/home" \\
   -e ACTOR_SERVER="$SERVER" -e ACTOR_JOIN_TOKEN="$TOKEN" -e ACTOR_NODE_NAME="$NAME" \\
   -e ACTOR_NODE_CPUS="\${ACTOR_NODE_CPUS:-}" -e ACTOR_NODE_MEMORY="\${ACTOR_NODE_MEMORY:-}" \\
