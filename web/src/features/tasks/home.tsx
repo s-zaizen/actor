@@ -1,8 +1,9 @@
 import { Brand, Page } from "@/components/page"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Composer } from "@/features/tasks/composer"
-import { Compute } from "@/features/tasks/compute"
+import { Compute, useNodes } from "@/features/tasks/compute"
 import { Heading } from "@/features/tasks/heading"
+import { loadOf } from "@/features/tasks/load"
 import { Marks } from "@/features/tasks/marks"
 import { TaskRow } from "@/features/tasks/task-row"
 import { useFactory } from "@/hooks/use-factory"
@@ -28,6 +29,7 @@ function Section({ index, title, hint, tasks }: { index: string; title: string; 
 
 export function HomePage() {
   const { config, tasks, loaded } = useFactory()
+  const nodes = useNodes()
   const waiting = tasks.filter(needsAttention)
   const active = tasks.filter(task => isActive(task.status))
   const merging = tasks.filter(awaitsMerge)
@@ -35,13 +37,13 @@ export function HomePage() {
 
   return (
     <Page>
-      <Brand className="self-center text-4xl @xl/page:text-5xl" />
+      <Brand heat={loadOf(nodes ?? [])} className="self-center text-4xl @xl/page:text-5xl" />
       <div className="flex flex-col gap-5">
         <div className="flex items-end justify-between gap-6">
           <h1 tabIndex={-1} className="text-3xl">
             {t("shell.home.heading")}
           </h1>
-          <Compute className="hidden shrink-0 py-1.5 @xl/page:block" />
+          <Compute nodes={nodes} className="hidden shrink-0 py-1.5 @xl/page:block" />
         </div>
         {config && !config.signedIn && (
           <p className="border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">

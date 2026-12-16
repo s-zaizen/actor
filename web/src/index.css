@@ -486,6 +486,10 @@ main {
     visibility: visible;
   }
 }
+/* The body warms and cools over a moment, not at once. */
+.factory-mark rect {
+  transition: fill 1.5s;
+}
 @keyframes mark-picture {
   0% {
     visibility: visible;
@@ -497,9 +501,11 @@ main {
 }
 @media (prefers-reduced-motion: no-preference) {
   .factory-mark .picture {
-    animation: mark-picture 1s steps(1) infinite;
+    /* A second at rest, down to 0.4 s with everything the factory has in use. */
+    --round: calc(1s / (1 + var(--heat) * 1.5));
+    animation: mark-picture var(--round) steps(1) infinite;
     /* Each a quarter of the round after the one before, counted back from the start so that the round is already under way. */
-    animation-delay: calc((var(--at) - 4) * 0.25s);
+    animation-delay: calc((var(--at) - 4) * var(--round) / 4);
   }
 }
 

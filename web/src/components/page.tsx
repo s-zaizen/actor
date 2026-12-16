@@ -93,20 +93,31 @@ export function Wordmark({ className }: { className?: string }) {
  * two reds, and ink for the windows. Four pictures shown in turn make it breathe and smoke: the body stands a
  * square taller in the middle two, and a puff leaves the chimney, grows, pales and drifts off over eight of them,
  * two puffs in the air at a time. The last picture is the icon itself, and the one that stands when nothing moves.
+ * The harder the factory works (`--heat`, 0 to 1), the redder the body glows and the quicker the round goes, as an
+ * engine does under load.
  */
-const INK: Record<string, string> = { e: "#fafafa", s: "#8a9092", d: "#33383d", f: "#08090a", r: "#c2363c", R: "#ff6166" }
+const HOT = "calc(var(--heat) * 85%)"
+const INK: Record<string, string> = {
+  e: `color-mix(in oklab, #fafafa, #ff6166 ${HOT})`,
+  a: `color-mix(in oklab, #8a9092, #c2363c ${HOT})`,
+  s: "#8a9092",
+  d: "#33383d",
+  f: "#08090a",
+  r: "#c2363c",
+  R: "#ff6166",
+}
 const BODY = [
-  "..............ees",
-  "..............ees",
-  "..............ees",
-  "..e...e...e...ees",
-  "..es..es..es..ees",
-  "..ess.ess.ess.ees",
-  "..esssesssesssees",
-  "..eeeeeeeeeeeeees",
-  "..eeeefeeefeeeees",
-  "..eeeefeeefeeeees",
-  "..eeeeeefeeeeeees",
+  "..............eea",
+  "..............eea",
+  "..............eea",
+  "..e...e...e...eea",
+  "..ea..ea..ea..eea",
+  "..eaa.eaa.eaa.eea",
+  "..eaaaeaaaeaaaeea",
+  "..eeeeeeeeeeeeeea",
+  "..eeeefeeefeeeeea",
+  "..eeeefeeefeeeeea",
+  "..eeeeeefeeeeeeea",
   ".sssssssssssssssss",
 ]
 /** A square taller: all of it goes up from the ground, the eyes and the mouth with it, and one more row of wall stands under them. */
@@ -135,15 +146,21 @@ function runs(row: string) {
   return found
 }
 
-function Mark() {
+function Mark({ heat }: { heat: number }) {
   return (
-    <svg aria-hidden viewBox="0 0 64 64" shapeRendering="crispEdges" className="factory-mark size-[1.25em]">
+    <svg
+      aria-hidden
+      viewBox="0 0 64 64"
+      shapeRendering="crispEdges"
+      className="factory-mark size-[1.25em]"
+      style={{ "--heat": Math.round(heat * 100) / 100 } as React.CSSProperties}
+    >
       <rect width="64" height="64" fill={INK.f} />
       {PICTURES.map((rows, at) => (
         <g key={at} className="picture" style={{ "--at": at } as React.CSSProperties}>
           {rows.flatMap((row, y) =>
             runs(row).map(([x, length, ink]) => (
-              <rect key={`${x}-${y}`} x={EDGE + x * SQUARE} y={EDGE + (y + 1) * SQUARE} width={length * SQUARE} height={SQUARE} fill={INK[ink]} />
+              <rect key={`${x}-${y}`} x={EDGE + x * SQUARE} y={EDGE + (y + 1) * SQUARE} width={length * SQUARE} height={SQUARE} style={{ fill: INK[ink] }} />
             )),
           )}
         </g>
@@ -152,11 +169,14 @@ function Mark() {
   )
 }
 
-/** The factory's mark beside its name, as on the banner: at the head of the home page and of the sign-in, where the name is the heading. */
-export function Brand({ heading, className }: { heading?: boolean; className?: string }) {
+/**
+ * The factory's mark beside its name, as on the banner: at the head of the home page and of the sign-in, where the
+ * name is the heading. `heat` is how hard the factory works, where the page knows it.
+ */
+export function Brand({ heading, heat = 0, className }: { heading?: boolean; heat?: number; className?: string }) {
   return (
     <span className={cn("flex items-center gap-[0.4em]", className)}>
-      <Mark />
+      <Mark heat={heat} />
       {heading ? (
         <h1>
           <Wordmark />

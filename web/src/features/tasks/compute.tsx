@@ -89,11 +89,8 @@ function NodeLine({ node }: { node: Node }) {
   )
 }
 
-/**
- * The machines the tasks run on, in a corner: per machine, the memory and the CPUs the tasks at work were
- * given (blue) and what else holds memory there (grey). The settings page has the rest.
- */
-export function Compute({ className }: { className?: string }) {
+/** The machines as they stand, asked again every ten seconds; nothing before the first answer. */
+export function useNodes(): Node[] | undefined {
   const [nodes, setNodes] = useState<Node[]>()
   // A failed poll keeps the last answer; the next one corrects it.
   const load = useCallback(
@@ -105,6 +102,14 @@ export function Compute({ className }: { className?: string }) {
     [],
   )
   usePolling(load, 10000, { hiddenMs: 60000 })
+  return nodes
+}
+
+/**
+ * The machines the tasks run on, in a corner: per machine, the memory and the CPUs the tasks at work were
+ * given (blue) and what else holds memory there (grey). The settings page has the rest.
+ */
+export function Compute({ nodes, className }: { nodes?: Node[]; className?: string }) {
   if (!nodes?.length) return null
   return (
     <a
