@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react"
 import { cn } from "cn"
 
-import { Page } from "@/components/page"
+import { Page, ViewTab, ViewTabs } from "@/components/page"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { Events } from "@/features/journal/events"
 import { Factory } from "@/features/journal/factory"
 import { Llm } from "@/features/journal/llm"
@@ -78,34 +79,33 @@ export function JournalPage() {
         </div>
       </div>
 
-      <div role="tablist" aria-label={t("journal.views.label")} className="flex gap-6 border-b">
-        {(["factory", "llm"] as const).map(option => (
-          <button
-            key={option}
-            type="button"
-            role="tab"
-            aria-selected={view === option}
-            onClick={() => setView(option)}
-            className={cn(
-              "-mb-px border-b-2 pb-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              view === option ? "border-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t(`journal.views.${option}`)}
-          </button>
-        ))}
-      </div>
-
-      {failed && !metrics && <p className="text-sm text-destructive">{failed}</p>}
-      {view === "factory" && analytics && <Factory analytics={analytics} />}
-      {view === "factory" && scores && (
-        <Scorers
-          scores={scores}
-          onRun={() => void api.runScores().then(load, cause => setFailed((cause as Error).message))}
-          onStop={() => void api.stopScores().then(load, () => undefined)}
-        />
-      )}
-      {view === "llm" && metrics && <Llm metrics={metrics} range={range} />}
+      <Tabs value={view} onValueChange={next => setView(next as typeof view)} className="gap-10">
+        <ViewTabs label={t("journal.views.label")}>
+          {(["factory", "llm"] as const).map(option => (
+            <ViewTab key={option} value={option}>
+              {t(`journal.views.${option}`)}
+            </ViewTab>
+          ))}
+        </ViewTabs>
+        {failed && !metrics && (
+          <p role="alert" className="text-sm text-destructive">
+            {failed}
+          </p>
+        )}
+        <TabsContent value="factory" className="flex flex-col gap-10 text-base">
+          {analytics && <Factory analytics={analytics} />}
+          {scores && (
+            <Scorers
+              scores={scores}
+              onRun={() => void api.runScores().then(load, cause => setFailed((cause as Error).message))}
+              onStop={() => void api.stopScores().then(load, () => undefined)}
+            />
+          )}
+        </TabsContent>
+        <TabsContent value="llm" className="flex flex-col gap-10 text-base">
+          {metrics && <Llm metrics={metrics} range={range} />}
+        </TabsContent>
+      </Tabs>
 
       <section className="flex flex-col gap-3 border-t pt-6">
         <details>

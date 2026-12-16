@@ -1,5 +1,7 @@
 import { cn } from "cn"
 
+import { TabsList, TabsTrigger } from "@/components/ui/tabs"
+
 /**
  * The frame the pages share: one scrolling column, centred. It is the container its parts measure
  * (`@xl/page:` and the like), since the room a page has depends on the sidebar as much as on the window.
@@ -10,6 +12,24 @@ export function Page({ wide, children }: { wide?: boolean; children: React.React
       <div className={cn("mx-auto flex w-full flex-col gap-10 px-4 py-8 @xl/page:px-6 @xl/page:py-12", wide ? "max-w-5xl" : "max-w-3xl")}>{children}</div>
     </div>
   )
+}
+
+/**
+ * The views of a page by name, on a rule as wide as the page; inside the page's `Tabs`. Too many for a narrow
+ * page to hold side by side: the row scrolls rather than wraps, and fades at the end that has more.
+ */
+export function ViewTabs({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="-mx-4 no-scrollbar scroll-fade-x overflow-x-auto px-4 @xl/page:-mx-6 @xl/page:px-6">
+      <TabsList variant="line" aria-label={label} className="min-w-full justify-start border-b pb-1">
+        {children}
+      </TabsList>
+    </div>
+  )
+}
+
+export function ViewTab({ className, ...props }: React.ComponentProps<typeof TabsTrigger>) {
+  return <TabsTrigger className={cn("flex-none px-2.5", className)} {...props} />
 }
 
 /** A table wider than its column scrolls sideways in here, by keyboard too; the page itself never does. */

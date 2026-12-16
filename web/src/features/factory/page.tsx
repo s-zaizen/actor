@@ -1,7 +1,7 @@
 import { useState } from "react"
 
-import { Page } from "@/components/page"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Page, ViewTab, ViewTabs } from "@/components/page"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { ConnectionsSection } from "@/features/factory/connections"
 import { DefinitionProvider, LinePanel, RepositoriesPanel, SaveBar, useDefinition, YamlPanel } from "@/features/factory/definition/definition"
 import { EquipmentSection } from "@/features/factory/equipment"
@@ -27,22 +27,19 @@ function remembered(): View {
 function Views() {
   const troubled = useDefinition()?.troubled
   return (
-    // Too many for a narrow page to hold side by side: the row scrolls rather than wraps.
-    <div className="-mx-4 overflow-x-auto px-4 @xl/page:-mx-6 @xl/page:px-6">
-      <TabsList variant="line" aria-label={t("definition.page.title")} className="border-b pb-1">
-        {VIEWS.map(view => (
-          <TabsTrigger key={view} value={view} className="flex-none px-2.5">
-            {t(`definition.page.views.${view}`)}
-            {view === "repositories" && troubled && (
-              <>
-                <span aria-hidden className="size-2 border border-foreground/60 bg-highlight" />
-                <span className="sr-only">{t("definition.repositories.waiting")}</span>
-              </>
-            )}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </div>
+    <ViewTabs label={t("definition.page.title")}>
+      {VIEWS.map(view => (
+        <ViewTab key={view} value={view}>
+          {t(`definition.page.views.${view}`)}
+          {view === "repositories" && troubled && (
+            <>
+              <span aria-hidden className="size-2 border border-foreground/60 bg-highlight" />
+              <span className="sr-only">{t("definition.repositories.waiting")}</span>
+            </>
+          )}
+        </ViewTab>
+      ))}
+    </ViewTabs>
   )
 }
 
