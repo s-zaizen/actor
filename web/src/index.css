@@ -497,9 +497,9 @@ main {
 }
 @media (prefers-reduced-motion: no-preference) {
   .factory-mark:not([data-still]) .picture {
-    animation: mark-picture 1.2s steps(1) infinite;
+    animation: mark-picture 1s steps(1) infinite;
     /* Each a quarter of the round after the one before, counted back from the start so that the round is already under way. */
-    animation-delay: calc((var(--at) - 4) * 0.3s);
+    animation-delay: calc((var(--at) - 4) * 0.25s);
   }
 }
 
