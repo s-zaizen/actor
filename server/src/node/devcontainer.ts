@@ -213,7 +213,16 @@ async function provision(
     phases.add(key)
     note(task.id, 'prepare', text)
   }
-  const result = await devcontainer(task, 'up', ['--log-format', 'json'], undefined, line => {
+  // What it ends with is one JSON line on stdout: of a failure before any build, the only word there is.
+  const outcome = (line: string) => {
+    try {
+      const { message, description } = JSON.parse(line) as { message?: string; description?: string }
+      log.push(...[description, message].filter((part): part is string => Boolean(part?.trim()) && !log.includes(part!)))
+    } catch {
+      // Not the outcome.
+    }
+  }
+  const result = await devcontainer(task, 'up', ['--log-format', 'json'], outcome, line => {
     let entry: { type?: string; text?: string; name?: string }
     try {
       entry = JSON.parse(line)
