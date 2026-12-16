@@ -91,8 +91,8 @@ export function BoardPage() {
           return (
             <Fragment key={id}>
               {index > 0 && <ArrowRightIcon aria-hidden className="mx-1 mt-3 size-3 shrink-0 text-muted-foreground/60" />}
-              {/* Lanes with tasks take the room; empty ones shrink to their heading. */}
-              <section aria-label={title} className={cn("flex snap-start flex-col gap-2", empty && anyFilled ? "w-28 shrink-0" : "min-w-60 flex-1")}>
+              {/* Lanes with tasks take the room; empty ones are as wide as their heading, whatever the language makes of it. */}
+              <section aria-label={title} className={cn("flex snap-start flex-col gap-2", empty && anyFilled ? "shrink-0" : "min-w-60 flex-1")}>
                 <Tooltip>
                   <TooltipTrigger
                     render={

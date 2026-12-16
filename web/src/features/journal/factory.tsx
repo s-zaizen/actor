@@ -2,7 +2,7 @@ import { TableRegion } from "@/components/page"
 import { cn } from "cn"
 
 import { Bars } from "@/features/journal/charts"
-import { Tile, day, share, span, took } from "@/features/journal/shared"
+import { TILES, Tile, day, share, span, took } from "@/features/journal/shared"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
 import { cost } from "@/lib/format"
@@ -62,7 +62,7 @@ export function Factory({ analytics }: { analytics: FactoryAnalytics }) {
         </section>
       )}
 
-      <section className="grid grid-cols-2 gap-2 @xl/page:grid-cols-3 @3xl/page:grid-cols-6">
+      <section className={TILES}>
         <Tile
           label={t("journal.factory.firstPass")}
           value={share(quality.firstPass, quality.published)}

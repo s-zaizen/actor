@@ -75,19 +75,21 @@ function MessageBox({
         placeholder={placeholder}
         className="max-h-48 min-h-14 px-4 pt-3"
       />
-      <InputGroupAddon align="block-end" className="gap-2 px-3 pb-3">
-        <span className="mr-auto" />
-        {children}
-        <InputGroupButton
-          variant="outline"
-          size="sm"
-          // `disabled` would grey the whole input group out (its `has-disabled` style).
-          className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
-          aria-disabled={!text.trim()}
-          onClick={() => void send()}
-        >
-          <ArrowUpIcon /> {submitLabel}
-        </InputGroupButton>
+      <InputGroupAddon align="block-end" className="px-3 pb-3">
+        {/* At the far end, and one under the other where the pane is too narrow for both. */}
+        <span className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
+          {children}
+          <InputGroupButton
+            variant="outline"
+            size="sm"
+            // `disabled` would grey the whole input group out (its `has-disabled` style).
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
+            aria-disabled={!text.trim()}
+            onClick={() => void send()}
+          >
+            <ArrowUpIcon /> {submitLabel}
+          </InputGroupButton>
+        </span>
       </InputGroupAddon>
     </InputGroup>
   )

@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ActivityIcon, Columns3Icon, FactoryIcon, InboxIcon, MenuIcon, MoonIcon, SunIcon, TrendingUpIcon, XIcon } from "lucide-react"
 
 import { StatusIcon } from "@/components/status"
@@ -12,6 +12,7 @@ import type { Route } from "@/hooks/use-route"
 import { LANGUAGES, language, setLanguage, t } from "@/i18n"
 import type { Language } from "@/i18n"
 import { needsAttention } from "@/lib/status"
+import type { Task } from "@/lib/types"
 
 function NavLink({
   to,
@@ -36,6 +37,36 @@ function NavLink({
       <span className="flex-1">{children}</span>
       {count ? <span className="bg-highlight px-1.5 font-mono text-xs font-medium text-highlight-foreground tabular-nums">{count}</span> : null}
     </a>
+  )
+}
+
+/** A task among the recent ones. Its title keeps to one line; where that cuts it, pointing at the line or reaching it by keyboard shows all of it. */
+function RecentTask({ task, current }: { task: Task; current: boolean }) {
+  const [open, setOpen] = useState(false)
+  const title = useRef<HTMLSpanElement>(null)
+  const cut = () => title.current !== null && title.current.scrollWidth > title.current.clientWidth
+  return (
+    <Tooltip open={open} onOpenChange={next => setOpen(next && cut())}>
+      <TooltipTrigger
+        delay={400}
+        render={
+          <a
+            href={href({ page: "task", id: task.id })}
+            aria-current={current ? "page" : undefined}
+            className="flex h-8 shrink-0 items-center gap-2.5 px-2.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=page]:bg-foreground/[0.08] aria-[current=page]:text-foreground forced-colors:aria-[current=page]:bg-[Highlight] forced-colors:aria-[current=page]:text-[HighlightText]"
+          />
+        }
+      >
+        <StatusIcon status={task.status} className="size-2" />
+        <span ref={title} className="truncate">
+          {task.title}
+        </span>
+      </TooltipTrigger>
+      {/* The link's own words again, so for the eye only. */}
+      <TooltipContent side="right" aria-hidden className="max-w-sm text-balance">
+        {task.title}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -121,41 +152,43 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
         <p className="label mt-6 px-4.5 pb-1.5">{t("shell.frame.recent")}</p>
         <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
           {tasks.slice(0, 30).map(task => (
-            <a
-              key={task.id}
-              href={href({ page: "task", id: task.id })}
-              aria-current={route.page === "task" && route.id === task.id ? "page" : undefined}
-              className="flex h-8 shrink-0 items-center gap-2.5 px-2.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=page]:bg-foreground/[0.08] aria-[current=page]:text-foreground"
-            >
-              <StatusIcon status={task.status} className="size-2" />
-              <span className="truncate">{task.title}</span>
-            </a>
+            <RecentTask key={task.id} task={task} current={route.page === "task" && route.id === task.id} />
           ))}
         </nav>
 
-        <div role="group" aria-label={t("shell.frame.language")} className="label flex items-center gap-3 px-4 pt-3 normal-case">
-          {(Object.keys(LANGUAGES) as Language[]).map(code => (
-            <button
-              key={code}
-              type="button"
-              lang={code}
-              aria-pressed={code === language()}
-              onClick={() => setLanguage(code)}
-              className="cursor-pointer transition-colors hover:text-foreground aria-pressed:text-foreground aria-pressed:underline aria-pressed:underline-offset-4"
-            >
-              {LANGUAGES[code]}
-            </button>
-          ))}
-        </div>
-        <div className="label flex items-center gap-2 px-4 py-3 normal-case">
-          <span className={cn("size-1.5", config?.signedIn ? "bg-added" : "bg-destructive")} />
-          <span className="flex-1 truncate">
-            {config
-              ? config.signedIn
-                ? `Claude Code · ${config.model ?? t("common.defaultModel")}`
-                : t("shell.frame.signedOut")
-              : t("shell.frame.connecting")}
+        {/* What runs the tasks, on a line of its own: a model's name is long, and it is the thing to read here. */}
+        <p className="label flex gap-2 px-4 pt-3 normal-case">
+          <span aria-hidden className={cn("mt-[0.3125rem] size-1.5 shrink-0", config?.signedIn ? "bg-added" : "bg-destructive")} />
+          <span className="min-w-0 wrap-anywhere">
+            {config ? (
+              config.signedIn ? (
+                <>
+                  {/* The name goes to the next line whole when the two do not fit on one. */}
+                  Claude Code <span className="inline-block">· {config.model ?? t("common.defaultModel")}</span>
+                </>
+              ) : (
+                t("shell.frame.signedOut")
+              )
+            ) : (
+              t("shell.frame.connecting")
+            )}
           </span>
+        </p>
+        <div className="flex items-center gap-3 py-2 pr-2.5 pl-4">
+          <div role="group" aria-label={t("shell.frame.language")} className="label flex flex-1 items-center gap-3 normal-case">
+            {(Object.keys(LANGUAGES) as Language[]).map(code => (
+              <button
+                key={code}
+                type="button"
+                lang={code}
+                aria-pressed={code === language()}
+                onClick={() => setLanguage(code)}
+                className="cursor-pointer transition-colors hover:text-foreground aria-pressed:text-foreground aria-pressed:underline aria-pressed:underline-offset-4"
+              >
+                {LANGUAGES[code]}
+              </button>
+            ))}
+          </div>
           <Tooltip>
             <TooltipTrigger
               render={

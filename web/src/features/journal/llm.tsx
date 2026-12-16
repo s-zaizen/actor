@@ -1,6 +1,6 @@
 import { TableRegion } from "@/components/page"
 import { Bars, Columns } from "@/features/journal/charts"
-import { Tile, count, day, share, slotLabel, took } from "@/features/journal/shared"
+import { TILES, Tile, count, day, share, slotLabel, took } from "@/features/journal/shared"
 import type { Range } from "@/features/journal/shared"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
@@ -21,7 +21,7 @@ export function Llm({ metrics, range }: { metrics: LlmMetrics; range: Range }) {
   if (totals.runs === 0) return <p className="border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">{t("journal.llm.none")}</p>
   return (
     <>
-      <section className="grid grid-cols-2 gap-2 @xl/page:grid-cols-3 @3xl/page:grid-cols-6">
+      <section className={TILES}>
         <Tile label={t("journal.llm.cost")} value={cost(totals.cost)} note={t("journal.llm.costNote", { tasks: totals.tasks, runs: totals.runs })} />
         <Tile label={t("journal.llm.tokens")} value={count(all)} note={t("journal.llm.tokensNote", { output: count(totals.output) })} />
         <Tile

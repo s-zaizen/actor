@@ -32,16 +32,22 @@ export const count = (value: number) =>
 /** A part of a whole as a percentage; a dash where there is no whole. */
 export const share = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "—")
 
-/** A figure with its name, and a line under it that says more. */
+/**
+ * A figure with its name, and a line under it that says more. Nothing of them is cut: a long name takes a second
+ * line, and the tiles of a row share their three lines (`TILES`), so the figures still stand level.
+ */
 export function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 border px-4 py-3">
-      <span className="label truncate">{label}</span>
+    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 border px-4 py-3">
+      <span className="label">{label}</span>
       <span className="font-mono text-2xl tabular-nums">{value}</span>
-      {note && <span className="truncate text-xs text-muted-foreground tabular-nums">{note}</span>}
+      {note && <span className="text-xs text-muted-foreground tabular-nums">{note}</span>}
     </div>
   )
 }
+
+/** The row the tiles stand in: six side by side only where each has room for its name. */
+export const TILES = "grid grid-cols-2 gap-2 @xl/page:grid-cols-3 @5xl/page:grid-cols-6"
 
 /** A length of time in the largest unit that fits: 45 seconds, 12 minutes, 3.5 hours, 2.1 days. */
 export const span = (seconds: number) =>

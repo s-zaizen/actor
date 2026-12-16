@@ -51,7 +51,7 @@ export function TaskRow({ task }: { task: Task }) {
       <span className="hidden shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums @xl/page:flex">
         <span className="border px-1.5 py-0.5">{task.repo}</span>
         {task.cost_usd > 0 && <span>{cost(task.cost_usd)}</span>}
-        <span className="w-16 text-right font-sans">{timeAgo(task.updated_at)}</span>
+        <span className="min-w-16 text-right font-sans whitespace-nowrap">{timeAgo(task.updated_at)}</span>
       </span>
       <ArrowRightIcon className="size-3.5 shrink-0 text-muted-foreground/50 transition-[translate,color] group-hover:translate-x-0.5 group-hover:text-foreground" />
     </a>

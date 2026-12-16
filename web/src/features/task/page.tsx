@@ -168,7 +168,8 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex shrink-0 flex-col gap-3 border-b px-4 pt-4 pb-3.5 sm:px-6">
-        <div className="flex items-start gap-3">
+        {/* On a narrow screen the title takes a line of its own under the controls; beside them it would be cut to a word. */}
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
           <Tooltip>
             <TooltipTrigger
               render={
@@ -179,50 +180,56 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
             />
             <TooltipContent>{t("task.header.home")}</TooltipContent>
           </Tooltip>
-          <h1 tabIndex={-1} title={task.title} className="min-w-0 flex-1 pt-0.5 font-sans text-base leading-snug font-semibold tracking-tight sm:text-lg">
+          <h1
+            tabIndex={-1}
+            title={task.title}
+            className="order-last min-w-0 grow basis-full pt-0.5 font-sans text-base leading-snug font-semibold tracking-tight sm:order-none sm:basis-0 sm:text-lg"
+          >
             <span className="line-clamp-2 w-fit max-w-full" style={{ viewTransitionName: `task-${task.id}` }}>
               {task.title}
             </span>
           </h1>
-          <StatusPill status={task.status} label={statusLabel(task)} />
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button variant="ghost" size="icon-sm" aria-pressed={panel} aria-label={t("task.header.togglePanel")} onClick={() => setPanel(open => !open)}>
-                  <PanelRightIcon />
-                </Button>
-              }
-            />
-            <TooltipContent>{t("task.header.panel")}</TooltipContent>
-          </Tooltip>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button variant="ghost" size="icon-sm" aria-label={t("task.header.more")}>
-                  <EllipsisIcon />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="end" className="min-w-52">
-              <DropdownMenuItem
-                disabled={!task.branch}
-                onClick={() => navigator.clipboard.writeText(task.branch ?? "").then(() => toast.success(t("task.header.branchCopied")))}
-              >
-                <CopyIcon /> {t("task.header.copyBranch")}
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<a href={`/api/tasks/${task.id}/export`} download />}>
-                <DownloadIcon /> {t("task.header.export")}
-              </DropdownMenuItem>
-              {task.status !== "done" && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}>
-                    <Trash2Icon /> {t("task.header.discard")}
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="ml-auto flex items-start gap-3">
+            <StatusPill status={task.status} label={statusLabel(task)} />
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button variant="ghost" size="icon-sm" aria-pressed={panel} aria-label={t("task.header.togglePanel")} onClick={() => setPanel(open => !open)}>
+                    <PanelRightIcon />
+                  </Button>
+                }
+              />
+              <TooltipContent>{t("task.header.panel")}</TooltipContent>
+            </Tooltip>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="ghost" size="icon-sm" aria-label={t("task.header.more")}>
+                    <EllipsisIcon />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end" className="min-w-52">
+                <DropdownMenuItem
+                  disabled={!task.branch}
+                  onClick={() => navigator.clipboard.writeText(task.branch ?? "").then(() => toast.success(t("task.header.branchCopied")))}
+                >
+                  <CopyIcon /> {t("task.header.copyBranch")}
+                </DropdownMenuItem>
+                <DropdownMenuItem render={<a href={`/api/tasks/${task.id}/export`} download />}>
+                  <DownloadIcon /> {t("task.header.export")}
+                </DropdownMenuItem>
+                {task.status !== "done" && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}>
+                      <Trash2Icon /> {t("task.header.discard")}
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <StageStepper task={task} steps={steps} position={position} runs={runs} selected={selected} onSelect={select} />

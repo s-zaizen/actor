@@ -188,7 +188,8 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
             </ul>
           </InputGroupAddon>
         )}
-        <InputGroupAddon align="block-end" className="gap-2 px-3 pb-3">
+        {/* On a narrow page the row breaks before the button that starts the task rather than pushing it out of the box. */}
+        <InputGroupAddon align="block-end" className="flex-wrap gap-2 px-3 pb-3">
           <input
             ref={picker}
             type="file"
@@ -298,21 +299,23 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
               <HandIcon /> <span className="hidden @xl/page:inline">{t("shell.composer.hold", { stage: localize(first.title) })}</span>
             </InputGroupButton>
           )}
-          <span className="ml-auto hidden items-center gap-1 text-xs text-muted-foreground @xl/page:flex">
-            <Kbd>⌘</Kbd>
-            <Kbd>↵</Kbd>
+          <span className="ml-auto flex items-center gap-2">
+            <span className="hidden items-center gap-1 text-xs text-muted-foreground @xl/page:flex">
+              <Kbd>⌘</Kbd>
+              <Kbd>↵</Kbd>
+            </span>
+            <InputGroupButton
+              type="submit"
+              variant="default"
+              size="sm"
+              // `disabled` would grey the whole input group out (its `has-disabled` style).
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
+              aria-disabled={!prompt.trim() || !selected || sending}
+              aria-label={t("shell.composer.startTask")}
+            >
+              {t("shell.composer.start")} <ArrowUpIcon />
+            </InputGroupButton>
           </span>
-          <InputGroupButton
-            type="submit"
-            variant="default"
-            size="sm"
-            // `disabled` would grey the whole input group out (its `has-disabled` style).
-            className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
-            aria-disabled={!prompt.trim() || !selected || sending}
-            aria-label={t("shell.composer.startTask")}
-          >
-            {t("shell.composer.start")} <ArrowUpIcon />
-          </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
       {/* The way the task will go, under the box: in the row of buttons it broke into three lines. */}

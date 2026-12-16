@@ -116,6 +116,8 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* A long word, a path or an address breaks rather than widening the page. */
+    overflow-wrap: break-word;
   }
   html {
     @apply font-sans;

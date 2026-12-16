@@ -254,7 +254,7 @@ export function Bars({ label, bars, format }: { label: string; bars: Bar[]; form
               />
             )}
             <span
-              className="ml-2 font-mono text-xs text-muted-foreground tabular-nums"
+              className="ml-2 shrink-0 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums"
               style={bar.range ? { position: "absolute", left: `calc(${share(bar.range[1])} + 0px)` } : undefined}
             >
               {format(bar.value)}
