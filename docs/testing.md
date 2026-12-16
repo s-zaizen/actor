@@ -47,7 +47,7 @@ What a factory needs from outside is stood in for by the commands in `server/tes
 | `claude` | Reads the prompt and the flags as Claude Code does, does what the test's script says for that call (write files, say things, call tools, answer the report form, fail, die, wait) and prints the stream Claude Code prints. With nothing scripted it fills in the form it was given and changes no file. |
 | `gh` | Answers from the test's GitHub, and keeps the pull requests it is asked to open. |
 | GitHub | A folder of bare repositories. git itself is the real one, told that every `https://github.com/…` leads to that folder. |
-| The network | The server's processes are started so that nothing leaves the machine. The one thing actor asks of the outside, whether a node reaches GitHub, is answered by the test. |
+| The network | The server's processes are started so that nothing leaves the machine. What actor asks of the outside is answered by the test: whether a node reaches GitHub, and what OpenRouter has (`factory.openrouter({...})`: its key, its models, what a model answers). |
 
 Each stand-in notes every call it gets, and one that is asked something it does not know fails and notes that too. The files of `test/factory/` end by checking that this did not happen (all but `access.test.ts` and `improve.test.ts`), so a new call actor learns shows up as a failing test: teach the stand-in the call as actor uses it.
 
@@ -80,6 +80,7 @@ What `test/factory/` follows:
 | `nodes.test.ts`, `restart.test.ts` | Joining, where a task goes among several nodes, what the operator sets of a node; the server restarting while a node works on |
 | `improve.test.ts` | The scorers and Self Improvement, through the server's own Claude Code call |
 | `local-model.test.ts` | The operator's own model: setting it, and a task that pi runs on it in place of Claude Code (`factory.pi([...])` scripts the stand-in for pi) |
+| `openrouter.test.ts` | OpenRouter: its key and the models offered from it, a task that pi runs on one of them, and what that cost |
 | `api.test.ts`, `access.test.ts` | The rest of what the page asks; the access token, requests from another site, the agents' listener |
 
 `factory.node(name)` starts another machine: an agent of its own with its own Docker, as on another host. `factory.restart()` stops the server and starts it again on what it kept. `factory.standins.break(…)` tells a stand-in to fail at something.
@@ -100,7 +101,7 @@ starts such a factory to keep, gives it tasks in the states a real one has (at w
 
 ## What the tests do not reach
 
-- **The real Docker, devcontainer CLI, Claude Code and GitHub.** The stand-ins hold how actor uses them today. A change in one of those tools is found only by a real task: before a release, run one, and say in a pull request that touches a task's run how you checked it.
+- **The real Docker, devcontainer CLI, Claude Code, pi, GitHub and OpenRouter.** The stand-ins hold how actor uses them today. A change in one of those is found only by a real task: before a release, run one, and say in a pull request that touches a task's run how you checked it.
 - **The page as it is drawn.** No test renders a component or drives a browser.
 - **What takes minutes end to end**: the containers of a task that waited for review being stopped, the state of a pull request being asked of GitHub, a task failed because its node never came back. The parts that decide them are tested with the clock moved; the rounds themselves are not run.
 

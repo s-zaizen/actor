@@ -20,6 +20,9 @@ export interface Secrets {
   /** A model served on the operator's own machines: where its API is, and the name it is asked for by. */
   localUrl?: string
   localModel?: string
+  /** OpenRouter: the key, and the models the pages offer from it, by OpenRouter's names for them with a space between two. */
+  openrouterKey?: string
+  openrouterModels?: string
 }
 
 const SECRETS = join(DATA, 'secrets.json')
@@ -55,12 +58,14 @@ export function useCredentials(secrets: Secrets): void {
 export function credentials(): Secrets {
   const identity = gitIdentity()
   const local = localModel()
+  const key = openrouterKey()
   return {
     claudeToken: claudeToken(),
     githubToken: githubToken(),
     gitName: identity?.name,
     gitEmail: identity?.email,
     ...(local ? { localUrl: local.url, localModel: local.model } : {}),
+    ...(key ? { openrouterKey: key } : {}),
   }
 }
 
@@ -115,6 +120,22 @@ export function ownModel(model: string | undefined): { url: string; model: strin
   return local && model === local.model ? local : undefined
 }
 
+/** The key for OpenRouter, when one is saved: a stage on one of OpenRouter's models is asked with it. */
+export function openrouterKey(): string | undefined {
+  return readSecrets().openrouterKey
+}
+
+/** The models of OpenRouter's that the pages offer, by OpenRouter's names for them. */
+export function openrouterModels(): string[] {
+  return readSecrets().openrouterModels?.split(' ').filter(Boolean) ?? []
+}
+
+/**
+ * The name actor's key for OpenRouter has in a task's environment. Not `OPENROUTER_API_KEY`: a project that asks
+ * OpenRouter itself keeps a key of its own under that name.
+ */
+export const OPENROUTER_KEY = 'ACTOR_OPENROUTER_KEY'
+
 /** A GitHub token for push and `gh`; without one, both use the host's own git and gh login. */
 export function githubToken(): string | undefined {
   return readSecrets().githubToken ?? fromEnv('GH_TOKEN')
@@ -162,11 +183,13 @@ export function containerEnv(): NodeJS.ProcessEnv {
   const gitconfig = join(homedir(), '.gitconfig')
   const host = dockerHost()
   const token = claudeToken()
+  const key = openrouterKey()
   return {
     ...process.env,
     HOME: home,
-    // The devcontainer CLI resolves `${localEnv:CLAUDE_CODE_OAUTH_TOKEN}` from here.
+    // The devcontainer CLI resolves `${localEnv:CLAUDE_CODE_OAUTH_TOKEN}` from here, and the key for OpenRouter the same way.
     ...(token ? { CLAUDE_CODE_OAUTH_TOKEN: token } : {}),
+    ...(key ? { [OPENROUTER_KEY]: key } : {}),
     ...(host ? { DOCKER_HOST: host } : {}),
     ...(existsSync(gitconfig) ? { GIT_CONFIG_GLOBAL: gitconfig } : {}),
   }

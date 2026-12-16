@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import type { Factory } from '../core/factory.ts'
 import { Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
-import { ownModel } from '../core/credentials.ts'
+import { openrouterKey, ownModel } from '../core/credentials.ts'
+import { listed, routed } from '../core/openrouter.ts'
 import { DATA } from '../core/paths.ts'
 import { knownLine } from '../core/recipe.ts'
 import type { Recipe } from '../core/recipe.ts'
@@ -12,12 +13,12 @@ import { devcontainer } from './devcontainer.ts'
 import { TOOLS_PATH, toolsNow } from './equip.ts'
 import { memoryFacts } from './memory.ts'
 import { children, emit, filled, getTask, limits, operatorEnv, pool, set, stopped } from './job.ts'
-import { pi } from './pi.ts'
+import { onOpenRouter, own as ownProvider, pi } from './pi.ts'
 
 /**
  * A Claude Code call in the task's environment, and what it is told about
- * that environment. A call whose model is the operator's own is pi's to make
- * (`pi.ts`), and comes back in the same shape.
+ * that environment. A call whose model is the operator's own, or one of
+ * OpenRouter's, is pi's to make (`pi.ts`), and comes back in the same shape.
  */
 
 interface ClaudeResult {
@@ -48,8 +49,15 @@ export async function claude(
   const own = factory.stages.find(entry => entry.id === stage)
   const model = task.model ?? own?.model ?? factory.agent.model
   const effort = task.effort ?? own?.effort ?? factory.agent.effort
-  // The operator's own model is asked by pi, not by Claude Code: the Claude account has no part in such a call.
+  // The operator's own model and OpenRouter's are asked by pi, not by Claude Code: the Claude account has no part in such a call.
   const local = ownModel(model)
+  const id = local ? undefined : routed(model)
+  if (id && !openrouterKey())
+    throw new Problem({
+      ja: `${model} は OpenRouter のモデルです。工場の設定で OpenRouter の API キーを保存してください。`,
+      en: `${model} is one of OpenRouter's models. Save a key for OpenRouter in the factory settings.`,
+    })
+  const through = local ? ownProvider(local) : id ? onOpenRouter(await listed(id)) : undefined
   const briefing = options.recipe && describe(task, options.recipe)
   let result: ClaudeResult | undefined
   const began = Date.now()
@@ -63,15 +71,16 @@ export async function claude(
         children.get(task.id)?.kill('SIGTERM')
       }, options.minutes * 60_000)
     : undefined
-  const asked = local
+  const asked = through
     ? await pi(task, stage, prompt, {
-        ...local,
+        model: through,
         effort,
         briefing,
         session: options.session,
         schema: options.schema,
         env: remoteEnv(task, options.recipe?.env),
         onCall: text => (lastCall = { at: Date.now(), text }),
+        onSpent: cost => set(task.id, { cost_usd: getTask(task.id)!.cost_usd + cost }),
       }).finally(() => clearTimeout(timer))
     : undefined
   if (asked) result = asked.result
@@ -133,16 +142,16 @@ export async function claude(
     const last = lastCall ? `\n${lastCall.text}` : ''
     throw Object.assign(
       new Problem({
-        ja: `${local ? 'pi' : 'Claude Code'} が ${options.minutes} 分たっても終わらなかったので、止めました。${last && `最後のツール呼び出し:${last}`}`,
-        en: `${local ? 'pi' : 'Claude Code'} was ended: it had not finished after ${options.minutes} minutes.${last && ` Its last tool call:${last}`}`,
+        ja: `${through ? 'pi' : 'Claude Code'} が ${options.minutes} 分たっても終わらなかったので、止めました。${last && `最後のツール呼び出し:${last}`}`,
+        en: `${through ? 'pi' : 'Claude Code'} was ended: it had not finished after ${options.minutes} minutes.${last && ` Its last tool call:${last}`}`,
       }),
       { limit: true },
     )
   }
-  if (!result) throw new Problem(await postMortem(task, exit, began, lastCall, local ? 'pi' : 'Claude Code'))
-  // What a call on the operator's own model cost is not known here, and is not what Claude Code's session adds up.
-  if (!local) set(task.id, { cost_usd: getTask(task.id)!.cost_usd + spent(task, result) })
-  if (result.is_error) throw new Error(result.result || `${local ? 'pi' : 'Claude Code'} reported an error.`)
+  if (!result) throw new Problem(await postMortem(task, exit, began, lastCall, through ? 'pi' : 'Claude Code'))
+  // What pi's answers cost is counted as they come; Claude Code's result says what its session cost so far.
+  if (!through) set(task.id, { cost_usd: getTask(task.id)!.cost_usd + spent(task, result) })
+  if (result.is_error) throw new Error(result.result || `${through ? 'pi' : 'Claude Code'} reported an error.`)
   return result
 }
 

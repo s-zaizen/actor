@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { parse, stringify } from 'yaml'
 import { SANDBOX } from './env.ts'
 import type { Step } from './standins/claude.ts'
+import type { Router } from './standins/openrouter.ts'
 import type { PiStep } from './standins/pi.ts'
 import { GITHUB, STANDINS, stateIn } from './standins/state.ts'
 import type { Call, Docker, Pull, State } from './standins/state.ts'
@@ -189,9 +190,18 @@ export class Machine {
     this.standins.update('claude', [] as Step[], kept => void kept.splice(0, kept.length, ...steps))
   }
 
-  /** What the stand-in for pi does on this machine from now on: the first step that fits a call is taken. */
-  pi(steps: PiStep[]): void {
+  /**
+   * What the stand-in for pi does on this machine from now on: the first step that fits a call is taken.
+   * `catalog` is what pi has in its own catalog of models, each as `provider/id`.
+   */
+  pi(steps: PiStep[], catalog: string[] = []): void {
     this.standins.update('pi', [] as PiStep[], kept => void kept.splice(0, kept.length, ...steps))
+    this.standins.update('pi-catalog', [] as string[], kept => void kept.splice(0, kept.length, ...catalog))
+  }
+
+  /** What OpenRouter has, for this machine, from now on; `null` takes OpenRouter away again. */
+  openrouter(router: Router | null): void {
+    writeFileSync(join(this.standins.dir, 'openrouter.json'), JSON.stringify(router))
   }
 
   /** Let a call of the stand-in for Claude Code end that a step holds. */

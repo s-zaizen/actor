@@ -1,13 +1,16 @@
 import '../support/data.ts'
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { after, before, describe, it } from 'node:test'
 import { addEvent, createTask } from '../../src/control/db.ts'
 import { consult, cut, taskRecord } from '../../src/control/consult.ts'
+import { loadFactory, resetFactory, saveFactory } from '../../src/control/definition.ts'
 import type { TaskFlow } from '../../src/control/flows.ts'
-import { claudeToken } from '../../src/core/credentials.ts'
+import { claudeToken, saveSecrets } from '../../src/core/credentials.ts'
 import { Problem } from '../../src/core/i18n.ts'
 import type { Localized } from '../../src/core/i18n.ts'
 import type { Filled } from '../../src/core/report.ts'
+import { answer } from '../support/standins/openrouter.ts'
+import type { Asked, Router } from '../support/standins/openrouter.ts'
 
 function asked(id: string): void {
   createTask({ id, title: 'Add a dark mode', prompt: 'Add a dark mode to the settings page.', repo: 'app', hold: null, model: null, effort: null })
@@ -162,5 +165,46 @@ describe('consult', () => {
       },
     )
     assert.equal(started, false)
+  })
+
+  describe("with one of OpenRouter's models as the definition's", () => {
+    const schema = { type: 'object', properties: { verdict: { type: 'string' } }, required: ['verdict'] }
+    const router: Router = { key: 'sk-or-v1-standin', models: { 'acme/coder-1': { name: 'Acme: Coder 1' } } }
+    const real = globalThis.fetch
+    let chats: Asked[] = []
+
+    before(() => {
+      saveFactory({ ...loadFactory(), agent: { model: 'openrouter/acme/coder-1' } })
+      // OpenRouter is the stand-in's; nothing else is asked for here.
+      globalThis.fetch = async (input, init) => (await answer(new Request(input, init), router, chat => chats.push(chat))) ?? real(input, init)
+    })
+
+    after(() => {
+      globalThis.fetch = real
+      resetFactory()
+      saveSecrets({ openrouterKey: '' })
+    })
+
+    it('refuses without a key for OpenRouter', async () => {
+      await assert.rejects(consult('Read this.', schema), { message: 'There is no key for OpenRouter. Save one in the factory settings.' })
+      assert.deepEqual(chats, [])
+    })
+
+    it('asks the model through OpenRouter, with the form as the one tool it has to call, and says what that cost', async () => {
+      saveSecrets({ openrouterKey: router.key })
+      router.answer = { form: { verdict: 'fine' }, cost: 0.004 }
+      assert.deepEqual(await consult('Read this.', schema), { output: { verdict: 'fine' }, cost: 0.004 })
+      assert.deepEqual(chats, [{ model: 'acme/coder-1', text: 'Read this.', tool: 'answer', parameters: schema }])
+    })
+
+    it('says what came back when the model did not hand in the form', async () => {
+      router.answer = undefined
+      await assert.rejects(consult('Read this.', schema), /^Error: OpenRouter's model \(acme\/coder-1\) returned no answer: \{.*"No\."/)
+    })
+
+    it('says what OpenRouter said when it does not take the key', async () => {
+      saveSecrets({ openrouterKey: 'sk-or-v1-another' })
+      await assert.rejects(consult('Read this.', schema), { message: "OpenRouter's model (acme/coder-1) returned no answer: User not found." })
+    })
   })
 })

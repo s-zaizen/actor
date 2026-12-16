@@ -1,14 +1,17 @@
+import { OPENROUTER_KEY } from '../core/credentials.ts'
 import { Problem } from '../core/i18n.ts'
+import { prefixed } from '../core/openrouter.ts'
+import type { Listed } from '../core/openrouter.ts'
 import type { Task } from '../core/task.ts'
 import { devcontainer } from './devcontainer.ts'
 import { TOOLS_PATH } from './equip.ts'
 import { emit } from './job.ts'
 
 /**
- * A call of pi (https://pi.dev, MIT) in the task's environment: the coding agent that runs a stage on the
- * operator's own model, where Claude Code runs it on Claude. pi is not part of actor: the environment gets it
- * from npm when it has none. What pi prints is turned into the events Claude Code prints, so the record, the
- * figures and the page read both the same way.
+ * A call of pi (https://pi.dev, MIT) in the task's environment: the coding agent that runs a stage on a model
+ * that is not Claude's, the operator's own or one of OpenRouter's, where Claude Code runs it on Claude. pi is not
+ * part of actor: the environment gets it from npm when it has none. What pi prints is turned into the events
+ * Claude Code prints, so the record, the figures and the page read both the same way.
  */
 
 /** The release of pi an environment without one gets, and the Node.js it runs on where the environment's own is older than pi needs. */
@@ -19,9 +22,90 @@ const NODE = {
   arm64: 'c43161714546e5d65752727747aa2cec49248b03429bc26d406a8c1b097cee85',
 }
 
-/** How much of a conversation pi keeps before it sums it up, and how long an answer may be, in tokens. */
+/**
+ * How much of a conversation pi keeps before it sums it up, and how long an answer may be, in tokens: for the
+ * operator's own model, and for one of OpenRouter's where OpenRouter does not say.
+ */
 const CONTEXT = 262_144
 const MAX_TOKENS = 32_768
+
+/**
+ * A model as a call of pi is told of it: pi's name for it (`provider/id`), the name it is shown by, and the
+ * `models.json` that describes it. `known` is the `models.json` for an environment whose pi has the model in its
+ * own catalog: only what pi lacks, so that nothing pi knows of the model is written over.
+ */
+export interface Model {
+  ref: string
+  name: string
+  models: object
+  known?: object
+}
+
+/** The operator's own model: a provider of its own for pi, at the address the model's API is at. */
+export function own(local: { url: string; model: string }): Model {
+  return {
+    ref: `actor/${local.model}`,
+    name: local.model,
+    models: {
+      providers: {
+        actor: {
+          baseUrl: local.url,
+          api: 'anthropic-messages',
+          apiKey: 'local',
+          models: [
+            {
+              id: local.model,
+              reasoning: true,
+              contextWindow: CONTEXT,
+              maxTokens: MAX_TOKENS,
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+              // The effort goes as the Messages API names it (`output_config.effort`), every level of actor's by its own
+              // name. Left to itself pi sends a model it does not know a budget of tokens, which says none of them.
+              compat: { forceAdaptiveThinking: true },
+              thinkingLevelMap: { xhigh: 'xhigh', max: 'max' },
+            },
+          ],
+        },
+      },
+    },
+  }
+}
+
+/**
+ * One of OpenRouter's models: pi's own provider for OpenRouter, asked with actor's key. A model pi has in its
+ * catalog is run as the catalog says, which knows more than a listing: which of OpenRouter's APIs the model is
+ * best asked through, and how its cache and its thinking are asked for. One that pi does not have, such as a
+ * model newer than the release of pi, is told to it from what OpenRouter lists, so that pi guesses nothing.
+ */
+export function onOpenRouter(model: Listed): Model {
+  const apiKey = `$${OPENROUTER_KEY}`
+  return {
+    ref: `openrouter/${model.id}`,
+    name: prefixed(model.id),
+    known: { providers: { openrouter: { apiKey } } },
+    models: {
+      providers: {
+        openrouter: {
+          apiKey,
+          models: [
+            {
+              id: model.id,
+              name: model.name,
+              reasoning: model.reasoning,
+              input: model.images ? ['text', 'image'] : ['text'],
+              contextWindow: model.context ?? CONTEXT,
+              maxTokens: model.output ?? MAX_TOKENS,
+              // What OpenRouter says a call cost comes before these; they count where it says nothing.
+              cost: model.price,
+              // OpenRouter takes every level of actor's by its own name, and gives a model the nearest one it has.
+              ...(model.reasoning ? { thinkingLevelMap: { xhigh: 'xhigh', max: 'max' } } : {}),
+            },
+          ],
+        },
+      },
+    },
+  }
+}
 
 /**
  * Find pi, or put it in a folder of its own in the environment's home, and run it with the arguments given. The
@@ -56,14 +140,39 @@ if [ ! -f "$CLI" ]; then
 fi
 exec "$NODE" "$CLI" --agent-dir "$P/agent" "$@"`
 
-/** What a call ends with, in the shape Claude Code's last line has. */
+/** Whether the pi of a task's environment has a model in its own catalog, for the models that were asked about. */
+const catalogued = new Map<string, boolean>()
+
+/** Ask the environment's pi whether it has the model in its catalog: it lists the models a search finds, a line each. */
+async function inCatalog(task: Task, model: Model, env: string[]): Promise<boolean> {
+  const key = `${task.id} ${model.ref}`
+  const found = catalogued.get(key)
+  if (found !== undefined) return found
+  const [provider, id] = [model.ref.slice(0, model.ref.indexOf('/')), model.ref.slice(model.ref.indexOf('/') + 1)]
+  let listed = false
+  await devcontainer(
+    task,
+    'exec',
+    [...env, '--remote-env', `ACTOR_PI_MODELS=${JSON.stringify(model.known)}`, 'bash', '-lc', BOOT, 'pi', '--list-models', id],
+    line => {
+      const [first, second] = line.trim().split(/\s+/)
+      if (first === provider && second === id) listed = true
+    },
+  )
+  catalogued.set(key, listed)
+  return listed
+}
+
+/**
+ * What a call ends with, in the shape Claude Code's last line has. The cost is this call's own, and the result
+ * names no session: Claude Code's names one and adds up what the session cost, which is taken apart again.
+ */
 export interface Result {
   type: 'result'
   is_error?: boolean
   result?: string
   structured_output?: Record<string, unknown>
   total_cost_usd?: number
-  session_id?: string
 }
 
 interface Usage {
@@ -71,6 +180,8 @@ interface Usage {
   output?: number
   cacheRead?: number
   cacheWrite?: number
+  /** In USD: what the provider said the answer cost, else what the model's prices come to. */
+  cost?: { total?: number }
 }
 
 type Block =
@@ -80,7 +191,7 @@ type Block =
 interface Event {
   type?: string
   id?: string
-  message?: { role?: string; content?: Block[]; model?: string; responseId?: string; usage?: Usage; stopReason?: string; errorMessage?: string }
+  message?: { role?: string; content?: Block[]; responseId?: string; usage?: Usage; stopReason?: string; errorMessage?: string }
   toolCallId?: string
   toolName?: string
   args?: Record<string, unknown>
@@ -138,9 +249,7 @@ const formRequest = (schema: object) =>
 const ASKED_AGAIN = 2
 
 export interface Call {
-  /** Where the model's API is, and the name the model has there. */
-  url: string
-  model: string
+  model: Model
   effort?: string
   /** What is told about the environment, beside pi's own instructions. */
   briefing?: string
@@ -151,6 +260,8 @@ export interface Call {
   env: string[]
   /** Told of each tool call, for what is said when the run ends without a word. */
   onCall?: (text: string) => void
+  /** Told what each answer of the model cost, in USD, as it comes: a call that is ended on the way has cost that much too. */
+  onSpent?: (cost: number) => void
 }
 
 /**
@@ -159,31 +270,12 @@ export interface Call {
  */
 export async function pi(task: Task, stage: string, prompt: string, call: Call): Promise<{ exit: { code: number | null; stderr: string }; result?: Result }> {
   const session = `actor-${task.id}`
-  const models = {
-    providers: {
-      actor: {
-        baseUrl: call.url,
-        api: 'anthropic-messages',
-        apiKey: 'local',
-        models: [
-          {
-            id: call.model,
-            reasoning: true,
-            contextWindow: CONTEXT,
-            maxTokens: MAX_TOKENS,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-            // The effort goes as the Messages API names it (`output_config.effort`), every level of actor's by its own
-            // name. Left to itself pi sends a model it does not know a budget of tokens, which says none of them.
-            compat: { forceAdaptiveThinking: true },
-            thinkingLevelMap: { xhigh: 'xhigh', max: 'max' },
-          },
-        ],
-      },
-    },
-  }
+  const { model } = call
+  const models = model.known && (await inCatalog(task, model, call.env)) ? model.known : model.models
   const began = Date.now()
   const total = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
   let turns = 0
+  let spent = 0
   let exit: { code: number | null; stderr: string } = { code: null, stderr: '' }
   let ask = call.schema ? prompt.trim() + formRequest(call.schema) : prompt.trim()
   for (let attempt = 0; ; attempt++) {
@@ -208,7 +300,7 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
         // The repository's own extensions for pi are not run: nobody is there to be asked whether to trust them.
         '--no-approve',
         '--model',
-        `actor/${call.model}`,
+        model.ref,
         ...(call.effort ? ['--thinking', call.effort] : []),
         '--tools',
         'read,bash,edit,write,grep,find,ls',
@@ -226,7 +318,7 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
           if (line.trim()) emit(task.id, stage, { type: 'actor', level: 'info', text: line })
           return
         }
-        if (event.type === 'session' && attempt === 0) emit(task.id, stage, { type: 'system', subtype: 'init', session_id: event.id, model: call.model })
+        if (event.type === 'session' && attempt === 0) emit(task.id, stage, { type: 'system', subtype: 'init', session_id: event.id, model: model.name })
         if (event.type === 'tool_execution_start') {
           const what = event.args?.command ?? event.args?.path ?? event.args?.pattern ?? ''
           call.onCall?.(`${event.toolName}: ${String(what).replace(/\s+/g, ' ').slice(0, 300)}`)
@@ -260,12 +352,15 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
           cache_creation_input_tokens: message.usage?.cacheWrite ?? 0,
         }
         for (const key of Object.keys(total) as (keyof typeof total)[]) total[key] += usage[key]
+        const cost = message.usage?.cost?.total ?? 0
+        spent += cost
+        if (cost) call.onSpent?.(cost)
         emit(task.id, stage, {
           type: 'assistant',
           parent_tool_use_id: null,
           message: {
             id: message.responseId ?? `${session}-${began}-${turns}`,
-            model: message.model ?? call.model,
+            model: model.name,
             role: 'assistant',
             usage,
             content: blocks.flatMap((block): Record<string, unknown>[] => {
@@ -284,8 +379,7 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
     const done = (more: Partial<Result>): Result => ({
       type: 'result',
       is_error: false,
-      total_cost_usd: 0,
-      session_id: call.session ? session : undefined,
+      total_cost_usd: spent,
       ...{ duration_ms: Date.now() - began, num_turns: turns, usage: total },
       ...more,
     })
@@ -302,8 +396,8 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
     }
     if (attempt >= ASKED_AGAIN) {
       throw new Problem({
-        ja: `モデル（${call.model}）が、この段階の報告を決まった形（JSON）で出しませんでした。${ASKED_AGAIN} 回やり直しを求めても同じでした。`,
-        en: `The model (${call.model}) did not hand in this stage's report in its form (JSON), also when asked again ${ASKED_AGAIN} times.`,
+        ja: `モデル（${model.name}）が、この段階の報告を決まった形（JSON）で出しませんでした。${ASKED_AGAIN} 回やり直しを求めても同じでした。`,
+        en: `The model (${model.name}) did not hand in this stage's report in its form (JSON), also when asked again ${ASKED_AGAIN} times.`,
       })
     }
     emit(task.id, stage, { type: 'actor', level: 'info', text: 'The last message was not the report form; asking for it again.' })

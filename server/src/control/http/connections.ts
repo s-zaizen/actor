@@ -1,6 +1,8 @@
 import { Hono } from 'hono'
 import { connections } from '../connections.ts'
-import { saveSecrets } from '../../core/credentials.ts'
+import { openrouterKey, saveSecrets } from '../../core/credentials.ts'
+import { said } from '../../core/i18n.ts'
+import { listed, routed } from '../../core/openrouter.ts'
 
 /** The credentials actor works with: what it is signed in to, and saving each. No secret is ever sent back. */
 export const routes = new Hono()
@@ -50,5 +52,41 @@ routes.post('/api/connections/local', async c => {
     return c.json({ error: { ja: 'アドレスは http:// か https:// で始めてください。', en: 'The address starts with http:// or https://.' } }, 400)
   if (/\s/.test(model.trim())) return c.json({ error: { ja: 'モデル名に空白は使えません。', en: 'A model name cannot have spaces.' } }, 400)
   saveSecrets({ localUrl: address, localModel: model })
+  return c.json(await connections(true))
+})
+
+/**
+ * OpenRouter: its key, or the models to offer from it, by OpenRouter's names for them with a space or a comma
+ * between two. An empty key takes both away. A model has to be one OpenRouter has, and one that calls tools.
+ */
+routes.post('/api/connections/openrouter', async c => {
+  const { key, models } = (await c.req.json()) as { key?: string; models?: string }
+  if (key !== undefined) {
+    if (/\s/.test(key.trim())) return c.json({ error: { ja: 'API キーに空白が入っています。', en: 'The key has a space in it.' } }, 400)
+    saveSecrets(key.trim() ? { openrouterKey: key } : { openrouterKey: '', openrouterModels: '' })
+  }
+  if (models !== undefined) {
+    if (!openrouterKey()) return c.json({ error: { ja: '先に OpenRouter の API キーを保存してください。', en: 'Save a key for OpenRouter first.' } }, 400)
+    const ids = [
+      ...new Set(
+        models
+          .split(/[\s,]+/)
+          .filter(Boolean)
+          .map(name => routed(name) ?? name),
+      ),
+    ]
+    try {
+      for (const id of ids) {
+        if (!(await listed(id)).tools)
+          return c.json(
+            { error: { ja: `${id} はツールを呼べないので、段階を任せられません。`, en: `${id} does not call tools, so no stage can be run on it.` } },
+            400,
+          )
+      }
+    } catch (error) {
+      return c.json({ error: said(error) }, 400)
+    }
+    saveSecrets({ openrouterModels: ids.join(' ') })
+  }
   return c.json(await connections(true))
 })

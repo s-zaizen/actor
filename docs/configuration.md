@@ -35,6 +35,19 @@ What differs from a stage on Claude Code:
 - No cost is counted, and pi keeps up to 262,144 tokens of a conversation before it sums it up.
 - The server's own questions (the look at the records, under Self Improvement) go straight to the model's API when the definition's model is yours.
 
+## Models from OpenRouter
+
+The settings page takes, under "OpenRouter", an API key of [OpenRouter](https://openrouter.ai) and the models to offer from it, by OpenRouter's names for them (`author/model`, a space between two). Each is then chosen as `openrouter/author/model`: for the definition, a stage or a task. A model has to be one that calls tools. The list is what the pages offer; any other of OpenRouter's models runs the same way once its name is written into the definition.
+
+A stage on such a model is run by pi too, and what is said above of pi holds, with these differences:
+
+- pi asks OpenRouter from inside the task's environment, so the environment has to reach `openrouter.ai`, and it holds the key, as it holds the Claude token. The key is there as `ACTOR_OPENROUTER_KEY`; an `OPENROUTER_API_KEY` of the project's own is left as it is.
+- What OpenRouter says each call cost is counted as the task's cost, and OpenRouter charges the key for it.
+- A model that pi has in its own catalog is run as the catalog describes it. One that pi does not have, such as a model newer than the release of pi, is described to pi from what OpenRouter lists for it: how much it reads, how long an answer may be, whether it thinks, and its prices. OpenRouter takes every effort by its name and gives a model the nearest one it has.
+- The server's own questions go to OpenRouter when the definition's model is one of its.
+
+The server and the nodes ask OpenRouter what a model is, and whether it takes the key, through OpenRouter's own SDK (`@openrouter/sdk`, Apache-2.0), at the version `server/package.json` names.
+
 ## A node's agent
 
 The join script sets these on the agent's container; an agent started by hand (`node src/agent.ts`) reads them the same way.

@@ -133,6 +133,13 @@ export const shell = {
       model: "モデル名",
       hint: "Anthropic の Messages（/v1/messages）で応答する API で、すべてのノードから届くアドレスを入れます。モデルにこの名前を選んだ段階やタスクは、Claude Code と Claude の代わりに、pi がこのモデルで動かします。",
     },
+    openrouter: {
+      key: "API キー",
+      models: "選べるようにするモデル",
+      list: "一覧",
+      noModels: "API キーは保存済みです。選べるようにするモデルを入れてください。",
+      hint: "OpenRouter での名前（author/model）を、空白で区切って並べます。入れたモデルは openrouter/author/model という名前で、定義・段階・タスクのモデルに選べます。選んだ段階やタスクは、Claude Code と Claude の代わりに pi が動かし、料金は OpenRouter がこの API キーに請求します。",
+    },
   },
   equipment: {
     title: "スキルと道具",

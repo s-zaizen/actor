@@ -135,6 +135,13 @@ export const shell: typeof ja.shell = {
       model: "Model name",
       hint: "An API that speaks Anthropic's Messages (/v1/messages), reachable from every node. A stage or task whose model is this name is run on it by pi, in place of Claude Code on Claude.",
     },
+    openrouter: {
+      key: "API key",
+      models: "Models to offer",
+      list: "List",
+      noModels: "The key is saved. Choose the models to offer.",
+      hint: "OpenRouter's names for the models (author/model), with a space between two. Each can then be chosen as openrouter/author/model for the definition, a stage or a task, and is run by pi in place of Claude Code on Claude. OpenRouter charges the key for it.",
+    },
   },
   equipment: {
     title: "Skills and tools",

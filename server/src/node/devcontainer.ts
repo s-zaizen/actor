@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { claudeToken, containerEnv } from '../core/credentials.ts'
+import { claudeToken, containerEnv, OPENROUTER_KEY, openrouterKey } from '../core/credentials.ts'
 import { must, run } from '../core/exec.ts'
 import { Problem, inLanguage } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
@@ -41,7 +41,7 @@ import { fetchSnapshot, sendSnapshot } from './snapshots.ts'
  * Compose project name of its own (Compose would otherwise name the project
  * after the folder and attach to the operator's own devcontainer of the same
  * repository), no host network and no published ports (tasks would collide
- * with each other and with the host), and the Claude login.
+ * with each other and with the host), and the Claude login, with the key for OpenRouter when there is one.
  */
 function writeOverride(task: Task, environment: Environment, caches: Mount[], snapshot?: string): void {
   const folder = join(workDir(task), '.devcontainer')
@@ -102,6 +102,7 @@ function writeOverride(task: Task, environment: Environment, caches: Mount[], sn
     ...(config.remoteEnv as Record<string, string> | undefined),
     ...Object.fromEntries(Object.keys(operatorEnv.get(task.id) ?? {}).map(name => [name, `\${localEnv:${carried(name)}}`])),
     ...(claudeToken() ? { CLAUDE_CODE_OAUTH_TOKEN: '${localEnv:CLAUDE_CODE_OAUTH_TOKEN}' } : {}),
+    ...(openrouterKey() ? { [OPENROUTER_KEY]: `\${localEnv:${OPENROUTER_KEY}}` } : {}),
   }
   writeFileSync(overrideConfig(task), JSON.stringify(config, null, 2))
   const exclude = join(workDir(task), '.git', 'info', 'exclude')

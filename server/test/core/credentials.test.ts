@@ -14,6 +14,7 @@ import {
   gitIdentity,
   githubSource,
   githubToken,
+  openrouterModels,
   readSecrets,
   repositoryEnv,
   saveRepositoryEnv,
@@ -138,6 +139,18 @@ describe('credentials', () => {
     saveSecrets({ githubToken: 'saved-gh' })
     assert.deepEqual(credentials(), { claudeToken: 'env-claude', githubToken: 'saved-gh', gitName: 'Env Bot', gitEmail: 'env@example.com' })
   })
+
+  it('hands it the key for OpenRouter when one is saved, and not the models the pages offer', () => {
+    saveSecrets({ openrouterKey: 'sk-or-v1-saved', openrouterModels: 'acme/coder-1 acme/plain-1' })
+    assert.deepEqual(openrouterModels(), ['acme/coder-1', 'acme/plain-1'])
+    assert.deepEqual(credentials(), {
+      claudeToken: undefined,
+      githubToken: undefined,
+      gitName: undefined,
+      gitEmail: undefined,
+      openrouterKey: 'sk-or-v1-saved',
+    })
+  })
 })
 
 describe('ghEnv', () => {
@@ -174,6 +187,12 @@ describe('containerEnv', () => {
     assert.equal('CLAUDE_CODE_OAUTH_TOKEN' in containerEnv(), false)
     saveSecrets({ claudeToken: 'saved-claude' })
     assert.equal(containerEnv().CLAUDE_CODE_OAUTH_TOKEN, 'saved-claude')
+  })
+
+  it("gives it the key for OpenRouter under actor's own name for it, when one is saved", () => {
+    assert.equal('ACTOR_OPENROUTER_KEY' in containerEnv(), false)
+    saveSecrets({ openrouterKey: 'sk-or-v1-saved' })
+    assert.deepEqual([containerEnv().ACTOR_OPENROUTER_KEY, containerEnv().OPENROUTER_API_KEY], ['sk-or-v1-saved', process.env.OPENROUTER_API_KEY])
   })
 
   it('passes on the git configuration of the home it moves away from', t => {

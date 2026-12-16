@@ -25,6 +25,8 @@ export interface PiStep {
   prose?: number
   /** For `recipe`: the recipe it writes. */
   recipe?: Record<string, unknown>
+  /** What each of the model's answers cost, in USD, as the provider said it. None when left out. */
+  cost?: number
   /** End the model's answer with an error of these words. */
   error?: string
   /** End without a word, with this exit code. */
@@ -44,6 +46,19 @@ const flag = (name: string): string | undefined => (args.includes(name) ? args[a
 const prompt = args.includes('--') ? (args[args.indexOf('--') + 1] ?? '') : (args.at(-1) ?? '')
 const session = flag('--session-id')
 const model = (flag('--model') ?? 'standin/standin').split('/').pop()!
+
+// Asked what its catalog has of a name, it lists the models the test gave it that the name is part of, and ends.
+if (args.includes('--list-models')) {
+  const search = flag('--list-models') ?? ''
+  state.called('pi', args, { kind: 'catalog', models: JSON.parse(process.env.ACTOR_PI_MODELS ?? 'null') })
+  const found = state.read('pi-catalog', [] as string[]).filter(ref => ref.includes(search))
+  if (found.length === 0) console.log(`No models matching "${search}"`)
+  else {
+    console.log('provider    model    context  max-out  thinking  images')
+    for (const ref of found) console.log(`${ref.slice(0, ref.indexOf('/'))}  ${ref.slice(ref.indexOf('/') + 1)}  200K  32K  yes  no`)
+  }
+  process.exit(0)
+}
 
 const written = prompt.match(/<form>\n([\s\S]*?)\n<\/form>/)?.[1]
 const named = [...(prompt.match(/Fill in ((?:the part `[^`]+`(?: and )?)+), and no other\./)?.[1] ?? '').matchAll(/the part `([^`]+)`/g)].map(match => match[1])
@@ -87,7 +102,14 @@ function fill(form: Form | undefined): unknown {
 const print = (line: Record<string, unknown>) => process.stdout.write(`${JSON.stringify(line)}\n`)
 
 let answers = 0
-const usage = { input: 10, output: 100, cacheRead: 2000, cacheWrite: 0, totalTokens: 2110 }
+const usage = {
+  input: 10,
+  output: 100,
+  cacheRead: 2000,
+  cacheWrite: 0,
+  totalTokens: 2110,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: step.cost ?? 0, totalFromProvider: step.cost !== undefined },
+}
 const assistant = (content: Record<string, unknown>[], stopReason: string, more: Record<string, unknown> = {}) =>
   print({ type: 'message_end', message: { role: 'assistant', content, model, responseId: `msg_${process.pid}_${++answers}`, usage, stopReason, ...more } })
 

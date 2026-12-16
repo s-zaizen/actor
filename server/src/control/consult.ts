@@ -3,10 +3,11 @@ import { join } from 'node:path'
 import { eventsAfter } from './db.ts'
 import { loadFactory } from './definition.ts'
 import type { TaskFlow } from './flows.ts'
-import { claudeToken, ownModel } from '../core/credentials.ts'
+import { claudeToken, openrouterKey, ownModel } from '../core/credentials.ts'
 import { run } from '../core/exec.ts'
 import { inLanguage, Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
+import { openRouter, routed } from '../core/openrouter.ts'
 import { DATA } from '../core/paths.ts'
 import type { Filled } from '../core/report.ts'
 
@@ -98,11 +99,56 @@ async function ask<T>(local: { url: string; model: string }, text: string, schem
   }
 }
 
-/** Claude Code, once, without tools: the records go in, the form `schema` describes comes out. The operator's own model is asked directly. */
+/** One of OpenRouter's models, asked once through OpenRouter's SDK: as with the operator's own, the only tool it has is the form. */
+async function askRouted<T>(id: string, text: string, schema: object, onStart?: (end: () => void) => void): Promise<{ output: T; cost?: number }> {
+  const failed = (why: string) =>
+    new Problem({
+      ja: `OpenRouter のモデル（${id}）が答えを返しませんでした: ${cut(why, 600)}`,
+      en: `OpenRouter's model (${id}) returned no answer: ${cut(why, 600)}`,
+    })
+  if (!openrouterKey())
+    throw new Problem({
+      ja: 'OpenRouter の API キーがありません。工場の設定で保存してください。',
+      en: 'There is no key for OpenRouter. Save one in the factory settings.',
+    })
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), 15 * 60_000)
+  onStart?.(() => stop.abort())
+  try {
+    const answer = await openRouter().chat.send(
+      {
+        chatRequest: {
+          model: id,
+          maxTokens: 16_000,
+          messages: [{ role: 'user', content: text }],
+          tools: [
+            { type: 'function', function: { name: 'answer', description: 'Hand in the answer in this form.', parameters: schema as Record<string, unknown> } },
+          ],
+          toolChoice: { type: 'function', function: { name: 'answer' } },
+        },
+      },
+      { signal: stop.signal },
+    )
+    const handed = answer.choices[0]?.message.toolCalls?.[0]?.function.arguments
+    if (!handed) throw failed(JSON.stringify(answer.choices[0]?.message ?? null))
+    return { output: JSON.parse(handed) as T, cost: answer.usage?.cost ?? undefined }
+  } catch (cause) {
+    throw cause instanceof Problem ? cause : failed((cause as Error).message)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Claude Code, once, without tools: the records go in, the form `schema` describes comes out. The operator's own
+ * model and OpenRouter's are asked directly.
+ */
 export async function consult<T>(text: string, schema: object, onStart?: (end: () => void) => void): Promise<{ output: T; cost?: number }> {
   const { agent } = loadFactory()
   const local = ownModel(agent.model)
   if (local) return ask<T>(local, text, schema, onStart)
+  const id = routed(agent.model)
+  if (id) return askRouted<T>(id, text, schema, onStart)
   const token = claudeToken()
   if (!token)
     throw new Problem({ ja: 'Claude が未接続です。工場の設定で接続してください。', en: 'Claude is not connected. Connect it in the factory settings.' })

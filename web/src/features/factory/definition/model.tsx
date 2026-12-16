@@ -55,8 +55,8 @@ export function ModelPicker({ value, onChange, subagents = false }: { value: str
       cause => setError((cause as Error).message),
     )
   }, [])
-  // Only the families the account has; all of them while the list is not there.
-  const aliases = ALIASES.filter(alias => !models || models.some(model => model.id.includes(`-${alias}-`)))
+  // Only the families the account has; all of them while the list is not there. A name with a slash is OpenRouter's, not the account's.
+  const aliases = ALIASES.filter(alias => !models || models.some(model => !model.id.includes("/") && model.id.includes(`-${alias}-`)))
   const listed = value === null || aliases.includes(value) || models?.some(model => model.id === value)
   const items = [
     { value: "", label: unset },
@@ -78,14 +78,16 @@ export function ModelPicker({ value, onChange, subagents = false }: { value: str
             <SelectItem value="">{unset}</SelectItem>
             {!listed && <SelectItem value={value!}>{t("definition.model.unlisted", { model: value })}</SelectItem>}
           </SelectGroup>
-          <SelectGroup>
-            <SelectLabel>{t("definition.model.aliasesGroup")}</SelectLabel>
-            {aliases.map(alias => (
-              <SelectItem key={alias} value={alias}>
-                <span className="font-mono">{alias}</span>
-              </SelectItem>
-            ))}
-          </SelectGroup>
+          {aliases.length > 0 && (
+            <SelectGroup>
+              <SelectLabel>{t("definition.model.aliasesGroup")}</SelectLabel>
+              {aliases.map(alias => (
+                <SelectItem key={alias} value={alias}>
+                  <span className="font-mono">{alias}</span>
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          )}
           {models && models.length > 0 && (
             <SelectGroup>
               <SelectLabel>{t("definition.model.pinGroup")}</SelectLabel>

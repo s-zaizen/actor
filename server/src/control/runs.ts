@@ -59,10 +59,11 @@ export function stageRuns(events: TaskEvent[]): StageRun[] {
       current.events.push(event)
       const result = event.data as { type?: string; total_cost_usd?: number; session_id?: string; modelUsage?: Record<string, Reported> }
       if (result.type === 'result' && result.total_cost_usd !== undefined) {
-        const before = spent.get(result.session_id ?? '') ?? 0
+        // A result that names no session (pi's) says what its own call cost, and nothing is taken off it.
+        const before = result.session_id ? (spent.get(result.session_id) ?? 0) : 0
         // A session that was not continued starts its count again.
         current.cost = (current.cost ?? 0) + (result.total_cost_usd >= before ? result.total_cost_usd - before : result.total_cost_usd)
-        spent.set(result.session_id ?? '', result.total_cost_usd)
+        if (result.session_id) spent.set(result.session_id, result.total_cost_usd)
       }
       if (result.type === 'result' && result.modelUsage) {
         const before = used.get(result.session_id ?? '') ?? {}

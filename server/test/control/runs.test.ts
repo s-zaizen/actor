@@ -45,6 +45,23 @@ describe('stageRuns', () => {
     )
   })
 
+  it('adds what a result that names no session says, as the cost of one call each', () => {
+    // pi's results: the second call cost more than the first, and the third less.
+    const call = (stage: string, cost: number) => event(stage, { type: 'result', total_cost_usd: cost })
+    const runs = stageRuns([
+      begins('plan'),
+      call('plan', 0.2),
+      begins('implement'),
+      call('implement', 0.5),
+      call('implement', 0.25),
+      result('implement', 's1', 1),
+    ])
+    assert.deepEqual(
+      runs.map(run => run.cost),
+      [0.2, 1.75],
+    )
+  })
+
   it('splits the tokens and cost by model the same way', () => {
     const runs = stageRuns([
       begins('plan'),
