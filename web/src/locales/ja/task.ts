@@ -11,6 +11,7 @@ export const task = {
     more: "そのほかの操作",
     copyBranch: "ブランチ名をコピー",
     branchCopied: "ブランチ名をコピーしました",
+    export: "記録を書き出す（JSONL）",
     discard: "タスクを破棄",
     toCurrent: "いまの段階へ",
     node: "このタスクのクローンとコンテナがあるノード",

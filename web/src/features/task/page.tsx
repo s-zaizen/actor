@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ChevronLeftIcon, CornerDownRightIcon, CopyIcon, EllipsisIcon, PanelRightIcon, Trash2Icon } from "lucide-react"
+import { ChevronLeftIcon, CornerDownRightIcon, CopyIcon, DownloadIcon, EllipsisIcon, PanelRightIcon, Trash2Icon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
 
@@ -209,6 +209,9 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
                 onClick={() => navigator.clipboard.writeText(task.branch ?? "").then(() => toast.success(t("task.header.branchCopied")))}
               >
                 <CopyIcon /> {t("task.header.copyBranch")}
+              </DropdownMenuItem>
+              <DropdownMenuItem render={<a href={`/api/tasks/${task.id}/export`} download />}>
+                <DownloadIcon /> {t("task.header.export")}
               </DropdownMenuItem>
               {task.status !== "done" && (
                 <>

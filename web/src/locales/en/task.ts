@@ -12,6 +12,7 @@ export const task: typeof ja.task = {
     more: "More actions",
     copyBranch: "Copy branch name",
     branchCopied: "Branch name copied",
+    export: "Export the record (JSONL)",
     discard: "Discard task",
     toCurrent: "To the current stage",
     node: "The node that holds this task's clone and container",

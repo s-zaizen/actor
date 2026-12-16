@@ -99,7 +99,7 @@ describe("the page's API", () => {
     })
 
     it('is not there under an ID that is not one', async () => {
-      for (const path of ['', '/diff', '/comparison', '/events', '/events/1'])
+      for (const path of ['', '/diff', '/comparison', '/events', '/events/1', '/export'])
         assert.equal((await get(`/api/tasks/tnothing${path}`)).status, 404, path || '(the task)')
       for (const action of ['approve', 'message', 'retry', 'stop', 'discard', 'repeat'])
         assert.equal((await post(`/api/tasks/tnothing/${action}`)).status, 404, action)
@@ -116,6 +116,18 @@ describe("the page's API", () => {
       assert.equal((await factory.act(task, 'stop')).status, 409)
       assert.equal((await factory.act(task, 'retry')).status, 200)
       assert.equal((await factory.task(task.id)).status, 'queued')
+    })
+
+    it('is written out as one file: itself on the first line, then each of its events whole', async () => {
+      const response = await fetch(`${factory.url}/api/tasks/${task.id}/export`, { headers: factory.signedIn })
+      assert.equal(response.headers.get('content-disposition'), `attachment; filename="actor-${task.id}.jsonl"`)
+      const lines = (await response.text())
+        .trimEnd()
+        .split('\n')
+        .map(line => JSON.parse(line))
+      assert.equal(lines[0].task.id, task.id)
+      assert.ok(lines.length > 1)
+      assert.ok(lines.slice(1).every(line => line.task_id === task.id && line.seq > 0 && line.data))
     })
 
     it('has no changes to show before it has a clone', async () => {

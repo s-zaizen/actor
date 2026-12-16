@@ -178,6 +178,18 @@ routes.get('/api/tasks/:id/events/:seq', c => {
   return event ? c.json(event) : c.json({ error: 'No such event.' }, 404)
 })
 
+/** The whole record as one file to keep or hand on: the task on the first line, then every event as it was stored, one per line. */
+routes.get('/api/tasks/:id/export', c => {
+  const task = getTask(c.req.param('id'))
+  if (!task) return c.json({ error: 'No such task.' }, 404)
+  const lines = [{ task }, ...eventsAfter(task.id, 0)].map(line => JSON.stringify(line))
+  return c.body(`${lines.join('\n')}\n`, 200, {
+    'content-type': 'application/x-ndjson; charset=utf-8',
+    'content-disposition': `attachment; filename="actor-${task.id}.jsonl"`,
+    'cache-control': 'no-store',
+  })
+})
+
 /** The task's events from `after` on as the page draws them (`record.ts`), then live ones, and the task itself whenever it changes. */
 routes.get('/api/tasks/:id/events', c => {
   const id = c.req.param('id')
