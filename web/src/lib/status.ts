@@ -58,17 +58,20 @@ export const toneOf = (status: Status): Tone =>
           ? "active"
           : "idle"
 
-/** Text, marker and filled label per tone: blue works, lime waits on the operator, an outline has shipped. */
+/**
+ * Text, marker and filled label per tone: blue works, lime waits on the operator, an outline has shipped.
+ * A marker that is a fill alone keeps one where the browser paints its own colours (forced colors).
+ */
 export const TONE: Record<Tone, { text: string; dot: string; soft: string }> = {
   idle: { text: "text-muted-foreground", dot: "hatch border border-foreground/25", soft: "bg-muted text-muted-foreground" },
-  active: { text: "text-brand", dot: "bg-brand", soft: "bg-brand-soft text-brand dark:text-foreground" },
+  active: { text: "text-brand", dot: "bg-brand forced-colors:bg-[CanvasText]", soft: "bg-brand-soft text-brand dark:text-foreground" },
   attention: {
     text: "text-foreground",
     dot: "bg-highlight border border-foreground/60",
     soft: "bg-highlight text-highlight-foreground",
   },
   success: { text: "text-foreground", dot: "border border-foreground", soft: "border border-foreground/40 text-foreground" },
-  danger: { text: "text-destructive", dot: "bg-destructive", soft: "bg-destructive/10 text-destructive" },
+  danger: { text: "text-destructive", dot: "bg-destructive forced-colors:bg-[CanvasText]", soft: "bg-destructive/10 text-destructive" },
 }
 
 export const isActive = (status: Status) => status === "queued" || status === "preparing" || status === "running" || status === "publishing"

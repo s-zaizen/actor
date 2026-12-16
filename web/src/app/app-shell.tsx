@@ -31,7 +31,7 @@ function NavLink({
     <a
       href={href(to)}
       aria-current={current ? "page" : undefined}
-      className="flex h-8 items-center gap-2.5 px-2.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=page]:bg-brand aria-[current=page]:text-brand-foreground"
+      className="flex h-8 items-center gap-2.5 px-2.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=page]:bg-brand aria-[current=page]:text-brand-foreground forced-colors:aria-[current=page]:bg-[Highlight] forced-colors:aria-[current=page]:text-[HighlightText]"
     >
       <Icon className="size-4" />
       <span className="flex-1">{children}</span>

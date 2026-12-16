@@ -67,7 +67,9 @@ export function JournalPage() {
               onClick={() => setRange(option)}
               className={cn(
                 "border px-3 py-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                range === option ? "border-foreground bg-foreground text-background" : "hover:bg-muted",
+                range === option
+                  ? "border-foreground bg-foreground text-background forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]"
+                  : "hover:bg-muted",
               )}
             >
               {t(`journal.range.${option}`)}

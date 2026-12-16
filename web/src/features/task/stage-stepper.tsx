@@ -87,8 +87,8 @@ export function StageStepper({
               className={cn(
                 "label flex h-7 shrink-0 cursor-pointer items-center gap-1.5 border px-2 whitespace-nowrap outline-none",
                 "transition-[box-shadow,background-color,color] focus-visible:ring-2 focus-visible:ring-ring",
-                // The selected station stands on a rule, as a tab does.
-                "aria-selected:shadow-[0_2px_0_0_var(--foreground)]",
+                // The selected station stands on a rule, as a tab does; where the browser paints its own colours and drops the shadow, it is underlined.
+                "aria-selected:shadow-[0_2px_0_0_var(--foreground)] forced-colors:aria-selected:underline",
                 state === "done" && "bg-background text-foreground hover:bg-muted",
                 state === "current" && "border-brand bg-brand text-brand-foreground",
                 state === "waiting" && "border-foreground/60 bg-highlight text-highlight-foreground",
