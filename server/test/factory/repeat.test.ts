@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
@@ -13,6 +14,7 @@ describe('a request run again, to compare the runs', () => {
   let factory: Factory
   let original: Task
   let repeat: Task
+  let other: string
 
   const asked = (id: string) => factory.stages(id)
   const post = (path: string, body?: unknown) => factory.api(path, { method: 'POST', body })
@@ -37,6 +39,8 @@ describe('a request run again, to compare the runs', () => {
         },
       },
     ])
+    // Another task's work, on a branch of its own as actor pushes them.
+    other = factory.remote('acme/app').commit({ 'greet.js': 'export const greet = name => `Hi, ${name}!`\n' }, 'Another attempt', 'actor/tearlier')
     original = await factory.until((await factory.request('app', 'Add an exclamation mark.', { hold: 'plan' })).id, 'review')
     await post(`/api/tasks/${original.id}/approve`)
     original = await factory.until(original.id, task => task.status === 'review' && task.stage === null)
@@ -61,6 +65,21 @@ describe('a request run again, to compare the runs', () => {
     assert.equal(repeat.base_sha, original.base_sha)
     assert.ok(!existsSync(join(factory.data, 'work', repeat.id, 'app', 'NEWS.md')))
     assert.ok(factory.notes(repeat.id).includes(`info prepare: Fetching acme/app (${original.base_sha!.slice(0, 7)})`))
+  })
+
+  it('gets the base branch alone to work on: no branch of another task, and none of its commits', () => {
+    for (const task of [original, repeat]) {
+      const dir = join(factory.data, 'work', task.id, 'app')
+      const git = (...words: string[]) => spawnSync('git', ['-C', dir, ...words], { encoding: 'utf8' })
+      assert.deepEqual(
+        git('for-each-ref', '--format=%(refname)', 'refs/remotes')
+          .stdout.trim()
+          .split('\n')
+          .filter(ref => !ref.endsWith('/HEAD')),
+        ['refs/remotes/origin/main'],
+      )
+      assert.notEqual(git('cat-file', '-e', `${other}^{commit}`).status, 0)
+    }
   })
 
   it('runs under the model and the effort chosen for it', () => {

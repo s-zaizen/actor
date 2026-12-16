@@ -101,13 +101,17 @@ export async function checkout(repo: Repository, dir: string, large: boolean, at
   const source = await mirror(repo)
   try {
     // Without a base branch the copy's HEAD decides: the repository's default branch.
-    await must('git', ['clone', '-q', ...(repo.base ? ['--branch', repo.base] : []), source, dir], {
+    // That branch alone, and only the commits it holds: actor's copy has every branch, the ones other tasks pushed among
+    // them, and a task that finds an earlier attempt at its own request copies it instead of doing the work.
+    await must('git', ['clone', '-q', '--single-branch', '--no-local', ...(repo.base ? ['--branch', repo.base] : []), source, dir], {
       env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1' },
     })
     await must('git', ['-C', dir, 'remote', 'set-url', 'origin', `https://github.com/${repo.github}.git`])
     if (at) {
       const there = async () => (await run('git', ['-C', dir, 'cat-file', '-e', `${at}^{commit}`])).code === 0
-      // actor's copy has what every branch holds. A commit that is on no branch any more GitHub may still hand out by its name.
+      // The base branch may have left the commit behind: actor's copy has what every branch holds, and a commit that
+      // is on no branch any more GitHub may still hand out by its name.
+      if (!(await there())) await run('git', ['-C', dir, 'fetch', '-q', source, at])
       if (!(await there())) await run('git', [...gitAuth(), '-C', dir, 'fetch', '-q', 'origin', at])
       if (!(await there())) {
         throw new Problem({
