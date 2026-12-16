@@ -114,6 +114,14 @@ describe('a task, from the request to the pull request', () => {
       assert.deepEqual(verify.parts, ['verify', 'pull_request'])
     })
 
+    it('tells each stage to start its subagents in the foreground, to wait for what it put in the background, and to report once', () => {
+      for (const call of asked(task.id).filter(call => call.kind !== 'recipe')) {
+        assert.match(call.prompt as string, /start every subagent in the foreground, where its answer comes back as the result of the call that started it/)
+        assert.match(call.prompt as string, /wait in the foreground for every command you put in the background/)
+        assert.match(call.prompt as string, /report once, when each has ended\./)
+      }
+    })
+
     it('runs Claude Code with the model of the definition, signed in, and told what the environment holds', () => {
       for (const call of asked(task.id)) {
         assert.equal(call.model, MODEL)

@@ -28,6 +28,11 @@ export interface Step {
   tools?: { name: string; input?: Record<string, unknown>; result?: string; error?: boolean; subagent?: boolean }[]
   /** Parts of the report form, laid over what the stand-in fills in by itself; `null` to hand in no form at all. For `consult`, the answer itself. */
   answer?: Record<string, unknown> | null
+  /**
+   * Forms it hands in before the last one, a turn each, laid over its own filling as `answer` is: what a call does
+   * that ended a turn while a subagent it had put in the background was at work, and was woken when that ended.
+   */
+  early?: Record<string, unknown>[]
   /** For `recipe`: the recipe it writes, in place of an empty one. `null` writes none. */
   recipe?: Record<string, unknown> | null
   /** Its last words. */
@@ -119,11 +124,11 @@ function fill(form: Form | undefined): unknown {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** The form as the stand-in hands it in: its own filling of the parts asked for, with the step's values over it. */
-function answered(): Record<string, unknown> | undefined {
-  if (!schema || step.answer === null) return undefined
-  if (kind === 'consult') return { ...(fill(schema) as Record<string, unknown>), ...step.answer }
+function answered(given = step.answer): Record<string, unknown> | undefined {
+  if (!schema || given === null) return undefined
+  if (kind === 'consult') return { ...(fill(schema) as Record<string, unknown>), ...given }
   const answer = Object.fromEntries(parts.map(part => [part, fill(schema.properties?.[part])]))
-  for (const [part, value] of Object.entries(step.answer ?? {})) {
+  for (const [part, value] of Object.entries(given ?? {})) {
     answer[part] = isRecord(value) && isRecord(answer[part]) ? { ...(answer[part] as Record<string, unknown>), ...value } : value
   }
   return answer
@@ -198,15 +203,17 @@ async function main(): Promise<void> {
     )
     return
   }
-  print({
-    type: 'system',
-    subtype: 'init',
-    cwd: process.cwd(),
-    session_id: session,
-    model,
-    tools: ['Bash', 'Read', 'Edit', 'Write'],
-    claude_code_version: 'standin',
-  })
+  const begin = () =>
+    print({
+      type: 'system',
+      subtype: 'init',
+      cwd: process.cwd(),
+      session_id: session,
+      model,
+      tools: ['Bash', 'Read', 'Edit', 'Write'],
+      claude_code_version: 'standin',
+    })
+  begin()
   for (const text of step.say ?? []) assistant([{ type: 'text', text }])
   let last: string | null = null
   for (const [index, tool] of (step.tools ?? []).entries()) {
@@ -230,9 +237,18 @@ async function main(): Promise<void> {
     process.exit(1)
   }
   const structured = answered()
-  if (structured) assistant([{ type: 'tool_use', id: `toolu_${spent.calls}_form`, name: 'StructuredOutput', input: structured }])
-  else assistant([{ type: 'text', text: step.result ?? 'Done.' }])
-  print(result({ result: step.result ?? 'Done.', ...(structured ? { structured_output: structured } : {}) }))
+  if (!structured) {
+    assistant([{ type: 'text', text: step.result ?? 'Done.' }])
+    print(result({ result: step.result ?? 'Done.' }))
+    return
+  }
+  // A call that is woken begins a turn as it began its first, and the results of all its turns come at its end, each with that turn's form.
+  const forms = [...(step.early ?? []).map(early => answered(early)!), structured]
+  forms.forEach((form, turn) => {
+    if (turn > 0) begin()
+    assistant([{ type: 'tool_use', id: `toolu_${spent.calls}_form${turn || ''}`, name: 'StructuredOutput', input: form }])
+  })
+  for (const form of forms) print(result({ result: step.result ?? 'Done.', structured_output: form }))
 }
 
 await main()

@@ -66,7 +66,7 @@ In the instructions, `{{task}}` stands for the request and `{{feedback}}` for wh
 
 A stage ends in a report of fixed sections instead of free text. Claude Code is held to the form with `--json-schema`; the task page, the review and the pull request show the sections in their order. Every stage gets the same schema, with a part per stage, so that a stage does not pay for reading the session anew.
 
-The report ends the stage, and a turn that ends without it is asked for it at once. A stage that ended a turn to wait for a command it had put in the background would so report twice, the first time half done. Every stage with a form is therefore told to wait in the foreground until such commands have ended, and to report once.
+The report ends the stage, and a turn that ends without it is asked for it at once. A stage that ended a turn to wait for a subagent or a command it had put in the background would so report then, half done, and again each time one of them ended; Claude Code starts a subagent in the background unless it is told not to. Every stage with a form is therefore told to start its subagents in the foreground, to wait in the foreground until the commands it put in the background have ended, and to report once. Of a stage that reports more than once all the same, the last report is the one that counts.
 
 ```yaml
 report:

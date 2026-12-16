@@ -63,6 +63,38 @@ describe('a task that does not go well', () => {
     })
   })
 
+  describe('when a stage reports more than once', () => {
+    let task: Task
+
+    before(async () => {
+      // A call that put a subagent in the background ends its turn with a report, and is woken to report again when the subagent has ended.
+      factory.claude([
+        {
+          stage: 'plan',
+          cost: 0.2,
+          times: 1,
+          early: [{ plan: { approach: 'The subagent has not answered yet.' } }],
+          answer: { plan: { approach: 'Add the mark where the subagent found the greeting.' } },
+        },
+      ])
+      task = await factory.until((await factory.request('app', 'Add an exclamation mark.')).id, 'review')
+    })
+
+    it('keeps the last report, made when everything had ended', () => {
+      const reports = factory.record(task.id).filter(event => event.stage === 'plan' && (event.data as { level?: string }).level === 'report')
+      assert.equal(reports.length, 1)
+      const [approach] = (reports[0].data as { sections: { value: unknown }[] }).sections
+      assert.equal(approach.value, 'Add the mark where the subagent found the greeting.')
+    })
+
+    it('counts what the call cost once, though each of its turns says what the session has cost', () => {
+      const results = factory.record(task.id).filter(event => event.stage === 'plan' && (event.data as { type?: string }).type === 'result')
+      assert.equal(results.length, 2)
+      // The plan, and the two stages after it at a cent each.
+      assert.equal(Math.round(task.cost_usd * 100), 22)
+    })
+  })
+
   describe('when Claude Code ends without a result', () => {
     it('says how it ended and what memory its containers held', async () => {
       factory.claude([{ stage: 'plan', exit: 137, times: 1 }])

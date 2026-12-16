@@ -113,9 +113,10 @@ export async function runStage(task: Task, factory: Factory, stage: Stage, feedb
     prompt += own.length
       ? `\n\nThe report form has one part per stage. Fill in ${own.map(part => `the part \`${part}\``).join(' and ')}, and no other.`
       : '\n\nThis stage has no part in the report form. Report in your last message and leave the form empty.'
-    // A turn that ends to wait for a background command is asked for the form at once, and the stage reports twice.
+    // A turn that ends to wait for a subagent or a command in the background is asked for the form at once, and the
+    // stage reports again each time one of them ends. Claude Code starts a subagent in the background unless told not to.
     prompt +=
-      '\n\nThe report ends this stage, and a turn cannot end to wait for something: one that ends without the report is asked for it at once. So before you report, wait in the foreground for every command you put in the background (a loop that sleeps until the command has ended will do), and report once, when each has ended.'
+      '\n\nThe report ends this stage, and a turn cannot end to wait for something: one that ends without the report is asked for it at once. So start every subagent in the foreground, where its answer comes back as the result of the call that started it (several started in one message still run at the same time), wait in the foreground for every command you put in the background (a loop that sleeps until the command has ended will do), and report once, when each has ended.'
   }
   if (template) {
     prompt += `\n\nThe part \`${PULL_REQUEST}\` is the pull request the operator opens from this work. There is a template for it, and the pull request's body will be that template with your values in its blanks and nothing else: every heading, checklist item and other line stays as the template has it. Read the template first, so that each value fits its place.\n\n<template>\n${template}\n</template>`
