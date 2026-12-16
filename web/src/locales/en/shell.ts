@@ -14,6 +14,8 @@ export const shell: typeof ja.shell = {
     factory: "Factory settings",
     skip: "Skip to the page",
     pages: "Pages",
+    markStill: "Stop the mark moving",
+    markMove: "Let the mark move",
     openMenu: "Open the menu",
     closeMenu: "Close the menu",
     waiting: "To review: {{count}}",

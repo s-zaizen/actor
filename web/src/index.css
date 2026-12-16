@@ -476,6 +476,33 @@ main {
   }
 }
 
+/*
+ * The factory's mark at the head of the home page (`Brand` in components/page.tsx): four pictures of it, one shown
+ * at a time, a quarter of the round each. Where nothing is to move, the last one stands, which is the icon as it is.
+ */
+.factory-mark .picture {
+  visibility: hidden;
+  &:last-of-type {
+    visibility: visible;
+  }
+}
+@keyframes mark-picture {
+  0% {
+    visibility: visible;
+  }
+  25%,
+  100% {
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .factory-mark:not([data-still]) .picture {
+    animation: mark-picture 1.2s steps(1) infinite;
+    /* Each a quarter of the round after the one before, counted back from the start so that the round is already under way. */
+    animation-delay: calc((var(--at) - 4) * 0.3s);
+  }
+}
+
 /* No control is smaller than a pointer hits with ease: 24px to a side, and 44px on a touch screen, where a finger is less precise. */
 :root {
   --target: 24px;

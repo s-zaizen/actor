@@ -44,9 +44,7 @@ function Login() {
           )
         }}
       >
-        <h1 className="self-center">
-          <Brand className="text-3xl" />
-        </h1>
+        <Brand heading className="self-center text-3xl" />
         <label htmlFor={id} className="text-sm">
           {t("shell.login.token")}
         </label>

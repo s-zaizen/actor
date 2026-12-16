@@ -1,6 +1,8 @@
+import { useState } from "react"
 import { cn } from "cn"
 
 import { TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { t } from "@/i18n"
 
 /**
  * The frame the pages share: one scrolling column, centred. It is the container its parts measure
@@ -88,12 +90,114 @@ export function Wordmark({ className }: { className?: string }) {
   )
 }
 
-/** The factory's mark beside its name, as on the banner: at the head of the home page and of the sign-in. */
-export function Brand({ className }: { className?: string }) {
+/**
+ * The factory's mark as the icon draws it, on the icon's grid: paper and its shade, two greys of smoke, the fire's
+ * two reds, and ink for the windows. Four pictures shown in turn make it breathe and smoke: the body stands a
+ * square taller in the middle two, and a puff leaves the chimney, grows, pales and drifts off over eight of them,
+ * two puffs in the air at a time. The last picture is the icon itself, and the one that stands when nothing moves.
+ */
+const INK: Record<string, string> = { e: "#fafafa", s: "#8a9092", d: "#33383d", f: "#08090a", r: "#c2363c", R: "#ff6166" }
+const BODY = [
+  "..............ees",
+  "..............ees",
+  "..............ees",
+  "..e...e...e...ees",
+  "..es..es..es..ees",
+  "..ess.ess.ess.ees",
+  "..esssesssesssees",
+  "..eeeeeeeeeeeeees",
+  "..eeeefeeefeeeees",
+  "..eeeefeeefeeeees",
+  "..eeeeeefeeeeeees",
+  ".sssssssssssssssss",
+]
+/** A square taller: the chimney and the roof go up, and one more row of wall stands under them. */
+const TALL = [...BODY.slice(0, 7), BODY[7], ...BODY.slice(7)]
+/** What is over the body in each picture: the smoke and the fire, which sits a row higher on the taller body. */
+const SKIES = [
+  [".......ssss", ".......sdds", "........ss....r", "............drRr", "..............RR"],
+  ["......ss.s", "......sss....rr", "........s..ddrRR", "..........dd..RR"],
+  [".....ss", ".....s.s..ss..r", ".........sdd.rRr", "..........dd..RR"],
+  ["......s..ss", "........sssd", "........sddd.rr", ".........dd.drRR", "..............RR"],
+]
+const PICTURES = SKIES.map(sky => [...sky, ...(sky.length === 5 ? BODY : TALL)])
+// The icon's own measures: squares of 3.25 on a field of 64, the first row and column left empty.
+const SQUARE = 3.25
+const EDGE = 1.125
+
+/** A row as its runs of one ink: where each starts, how long it is, and the ink. */
+function runs(row: string) {
+  const found: [number, number, string][] = []
+  for (let x = 0; x < row.length; x++) {
+    if (row[x] === ".") continue
+    const last = found.at(-1)
+    if (last && last[2] === row[x] && last[0] + last[1] === x) last[1]++
+    else found.push([x, 1, row[x]])
+  }
+  return found
+}
+
+function Mark({ still }: { still: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 64 64" shapeRendering="crispEdges" data-still={still || undefined} className="factory-mark size-full">
+      <rect width="64" height="64" fill={INK.f} />
+      {PICTURES.map((rows, at) => (
+        <g key={at} className="picture" style={{ "--at": at } as React.CSSProperties}>
+          {rows.flatMap((row, y) =>
+            runs(row).map(([x, length, ink]) => (
+              <rect key={`${x}-${y}`} x={EDGE + x * SQUARE} y={EDGE + (y + 1) * SQUARE} width={length * SQUARE} height={SQUARE} fill={INK[ink]} />
+            )),
+          )}
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+const STILL = "actor.mark.still"
+
+/**
+ * The factory's mark beside its name, as on the banner: at the head of the home page and of the sign-in, where
+ * the name is the heading. The mark moves for as long as the page is open, so a click on it stops it, and it stays
+ * stopped on this browser until it is clicked again.
+ */
+export function Brand({ heading, className }: { heading?: boolean; className?: string }) {
+  const [still, setStill] = useState(() => {
+    try {
+      return localStorage.getItem(STILL) === "1"
+    } catch {
+      return false
+    }
+  })
+  const turn = () => {
+    setStill(!still)
+    try {
+      if (still) localStorage.removeItem(STILL)
+      else localStorage.setItem(STILL, "1")
+    } catch {
+      // Without storage the choice lasts as long as the page.
+    }
+  }
+  const label = still ? t("shell.frame.markMove") : t("shell.frame.markStill")
   return (
     <span className={cn("flex items-center gap-[0.4em]", className)}>
-      <img src="/favicon.svg" alt="" className="size-[1.25em]" />
-      <Wordmark />
+      {/* Where the reader's own setting already keeps things still, there is nothing to stop. */}
+      {window.matchMedia("(prefers-reduced-motion: reduce)").matches ? (
+        <span className="size-[1.25em]">
+          <Mark still />
+        </span>
+      ) : (
+        <button type="button" aria-label={label} title={label} onClick={turn} className="size-[1.25em] cursor-pointer">
+          <Mark still={still} />
+        </button>
+      )}
+      {heading ? (
+        <h1>
+          <Wordmark />
+        </h1>
+      ) : (
+        <Wordmark />
+      )}
     </span>
   )
 }
