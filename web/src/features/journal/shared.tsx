@@ -1,20 +1,20 @@
-import { t } from "@/i18n"
+import { language, t } from "@/i18n"
 
-/** What the parts of the journal page share: the span it looks at, and how its figures are written. */
+/** What the parts of the journal page share: the span it looks at, and how its figures are written. Days and times are written as the page's language writes them, not the browser's. */
 
 export type Range = "24h" | "7d" | "14d"
 
 /** A time of day, to the second. */
-export const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+export const clock = (iso: string) => new Date(iso).toLocaleTimeString(language(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
 
 /** A day as the page names it: month, day and weekday. */
-export const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "numeric", day: "numeric", weekday: "short" })
+export const day = (iso: string) => new Date(iso).toLocaleDateString(language(), { month: "numeric", day: "numeric", weekday: "short" })
 
 /** The name of a moment on a chart's axis: the time of day over a span of a day, else the date. */
 export const slotLabel = (range: Range, time: number | string) =>
   range === "24h"
-    ? new Date(time).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false })
-    : new Date(time).toLocaleDateString(undefined, { month: "numeric", day: "numeric" })
+    ? new Date(time).toLocaleTimeString(language(), { hour: "2-digit", minute: "2-digit", hour12: false })
+    : new Date(time).toLocaleDateString(language(), { month: "numeric", day: "numeric" })
 
 /** A length of time as m:ss, or h:mm:ss from an hour up. */
 export const took = (seconds: number) => {
