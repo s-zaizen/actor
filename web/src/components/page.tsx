@@ -109,8 +109,8 @@ const BODY = [
   "..eeeeeefeeeeeees",
   ".sssssssssssssssss",
 ]
-/** A square taller: the chimney and the roof go up, and one more row of wall stands under them. */
-const TALL = [...BODY.slice(0, 7), BODY[7], ...BODY.slice(7)]
+/** A square taller: all of it goes up from the ground, the eyes and the mouth with it, and one more row of wall stands under them. */
+const TALL = [...BODY.slice(0, 11), BODY[7], BODY[11]]
 /** What is over the body in each picture: the smoke and the fire, which sits a row higher on the taller body. */
 const SKIES = [
   [".......ssss", ".......sdds", "........ss....r", "............drRr", "..............RR"],
