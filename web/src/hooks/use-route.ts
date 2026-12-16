@@ -24,7 +24,8 @@ export function useRoute(): Route {
     const onChange = () => {
       // The browser cross-fades between the two states; without the API the route just changes.
       if (!document.startViewTransition) return setRoute(read())
-      document.startViewTransition(() => flushSync(() => setRoute(read())))
+      // A route changed again before its cross-fade began has that one skipped, which is nothing to report.
+      document.startViewTransition(() => flushSync(() => setRoute(read()))).ready.catch(() => undefined)
     }
     window.addEventListener("hashchange", onChange)
     return () => window.removeEventListener("hashchange", onChange)
