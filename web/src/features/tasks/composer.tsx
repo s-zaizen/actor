@@ -1,16 +1,8 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowUpIcon, CheckIcon, ChevronDownIcon, CpuIcon, GitBranchIcon, HandIcon, PaperclipIcon, XIcon } from "lucide-react"
+import { ArrowUpIcon, CheckIcon, ChevronDownIcon, CpuIcon, GaugeIcon, GitBranchIcon, HandIcon, PaperclipIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
 import { useFactory } from "@/hooks/use-factory"
@@ -22,6 +14,9 @@ import { size } from "@/lib/format"
 
 const REPO_KEY = "actor.repo"
 const HOLD_KEY = "actor.hold"
+
+/** A button whose choice is not the definition's: on the highlight, also in the dark, where the outline's own dark ground would stay under the dark words. */
+const CHOSEN = "data-chosen:border-foreground/60 data-chosen:bg-highlight data-chosen:text-highlight-foreground dark:data-chosen:bg-highlight"
 
 /** A file to hand over with the request, and the path it keeps there: a dropped folder keeps its layout. */
 interface Attached {
@@ -238,19 +233,11 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <InputGroupButton
-                  variant="outline"
-                  size="sm"
-                  title={t("shell.composer.modelHint")}
-                  data-chosen={model || effort ? "" : undefined}
-                  className="data-chosen:border-foreground/60 data-chosen:bg-highlight data-chosen:text-highlight-foreground"
-                >
+                <InputGroupButton variant="outline" size="sm" title={t("shell.composer.modelHint")} data-chosen={model ? "" : undefined} className={CHOSEN}>
                   {/* The words go out of sight on a narrow page, and are still the button's name there. */}
                   <CpuIcon />{" "}
                   <span className="sr-only @xl/page:not-sr-only">
-                    {model || effort
-                      ? [model ? (models.find(entry => entry.id === model)?.name ?? model) : undefined, effort].filter(Boolean).join(" · ")
-                      : t("shell.composer.model")}
+                    {model ? (models.find(entry => entry.id === model)?.name ?? model) : t("shell.composer.model")}
                   </span>{" "}
                   <ChevronDownIcon className="opacity-60" />
                 </InputGroupButton>
@@ -259,27 +246,52 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
             <DropdownMenuContent className="max-h-96 min-w-64">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{t("shell.composer.modelLabel")}</DropdownMenuLabel>
-                <DropdownMenuItem closeOnClick={false} onClick={() => setModel(undefined)}>
+                <DropdownMenuItem onClick={() => setModel(undefined)}>
                   <span className="flex-1">{t("shell.composer.asDefined", { value: config?.model ?? t("shell.composer.claudeDefault") })}</span>
                   {!model && <CheckIcon />}
                 </DropdownMenuItem>
                 {models.map(entry => (
-                  <DropdownMenuItem key={entry.id} closeOnClick={false} onClick={() => setModel(entry.id)}>
+                  <DropdownMenuItem key={entry.id} onClick={() => setModel(entry.id)}>
                     <span className="flex-1">{entry.name}</span>
                     {entry.id === model && <CheckIcon />}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuGroup>
-              <DropdownMenuSeparator />
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {/* A button of its own: under the models, a long list, the efforts were out of sight. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <InputGroupButton variant="outline" size="sm" title={t("shell.composer.effortHint")} data-chosen={effort ? "" : undefined} className={CHOSEN}>
+                  <GaugeIcon />{" "}
+                  <span className="sr-only @xl/page:not-sr-only">
+                    {effort ? (
+                      <>
+                        <span className="sr-only">{t("shell.composer.effort")} </span>
+                        <span className="font-mono">{effort}</span>
+                      </>
+                    ) : (
+                      t("shell.composer.effort")
+                    )}
+                  </span>{" "}
+                  <ChevronDownIcon className="opacity-60" />
+                </InputGroupButton>
+              }
+            />
+            <DropdownMenuContent className="min-w-72">
               <DropdownMenuGroup>
-                <DropdownMenuLabel>effort</DropdownMenuLabel>
-                <DropdownMenuItem closeOnClick={false} onClick={() => setEffort(undefined)}>
+                <DropdownMenuLabel>{t("definition.effort.label")}</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => setEffort(undefined)}>
                   <span className="flex-1">{t("shell.composer.asDefined", { value: config?.effort ?? t("shell.composer.claudeDefault") })}</span>
                   {!effort && <CheckIcon />}
                 </DropdownMenuItem>
                 {EFFORTS.map(level => (
-                  <DropdownMenuItem key={level} closeOnClick={false} onClick={() => setEffort(level)}>
-                    <span className="flex-1 font-mono">{level}</span>
+                  <DropdownMenuItem key={level} onClick={() => setEffort(level)}>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="font-mono">{level}</span>
+                      <span className="text-xs text-pretty text-muted-foreground">{t(`definition.effort.notes.${level}`)}</span>
+                    </span>
                     {level === effort && <CheckIcon />}
                   </DropdownMenuItem>
                 ))}
@@ -292,7 +304,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
               size="sm"
               aria-pressed={hold}
               title={t("shell.composer.holdHint", { stage: localize(first.title) })}
-              className="aria-pressed:border-foreground/60 aria-pressed:bg-highlight aria-pressed:text-highlight-foreground"
+              className="aria-pressed:border-foreground/60 aria-pressed:bg-highlight aria-pressed:text-highlight-foreground dark:aria-pressed:bg-highlight"
               onClick={() => {
                 localStorage.setItem(HOLD_KEY, hold ? "0" : "1")
                 setHold(!hold)
