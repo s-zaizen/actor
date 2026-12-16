@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Composer } from "@/features/tasks/composer"
 import { Compute, useNodes } from "@/features/tasks/compute"
 import { Heading } from "@/features/tasks/heading"
-import { loadOf } from "@/features/tasks/load"
+import { heatOf, loadOf } from "@/features/tasks/load"
 import { Marks } from "@/features/tasks/marks"
 import { TaskRow } from "@/features/tasks/task-row"
 import { useFactory } from "@/hooks/use-factory"
@@ -37,7 +37,7 @@ export function HomePage() {
 
   return (
     <Page>
-      <Brand heat={loadOf(nodes ?? [])} className="self-center text-4xl @xl/page:text-5xl" />
+      <Brand heat={heatOf(loadOf(nodes ?? []))} className="self-center text-4xl @xl/page:text-5xl" />
       <div className="flex flex-col gap-5">
         <div className="flex items-end justify-between gap-6">
           <h1 tabIndex={-1} className="text-3xl">

@@ -13,3 +13,13 @@ export function loadOf(nodes: Pick<Node, "status" | "capacity" | "used">[]): num
   }
   return Math.min(1, Math.max(share("cpus"), share("memory")))
 }
+
+/**
+ * What the mark shows of that load, from 0 to 1: the load counted in tenths, any load at all as one of them, and
+ * each tenth twice over, so that a single task among the several a factory has room for already shows. From half
+ * of what the factory has on, the mark shows all it can.
+ */
+export function heatOf(load: number): number {
+  const tenths = load > 0 ? Math.max(1, Math.round(load * 10)) : 0
+  return Math.min(1, tenths / 5)
+}

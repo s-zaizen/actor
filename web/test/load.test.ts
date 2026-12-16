@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import { loadOf } from "../src/features/tasks/load.ts"
+import { heatOf, loadOf } from "../src/features/tasks/load.ts"
 import type { Node } from "../src/lib/types.ts"
 
 /** A machine that answers, with what it has for tasks and what the tasks at work were given. */
@@ -29,5 +29,20 @@ describe("loadOf", () => {
 
   it("never says more than everything", () => {
     assert.equal(loadOf([node({ cpus: 4, memory: 8 }, { cpus: 6, memory: 8 })]), 1)
+  })
+})
+
+describe("heatOf", () => {
+  it("is nothing while nothing works, and one step as soon as anything does", () => {
+    assert.equal(heatOf(0), 0)
+    assert.equal(heatOf(0.02), 0.2)
+  })
+
+  it("goes up a step with every tenth of the load, two tenths of its own each", () => {
+    assert.deepEqual([0.1, 0.13, 0.2, 0.3, 0.4].map(heatOf), [0.2, 0.2, 0.4, 0.6, 0.8])
+  })
+
+  it("is all there is from half the load on", () => {
+    assert.deepEqual([0.5, 0.75, 1].map(heatOf), [1, 1, 1])
   })
 })
