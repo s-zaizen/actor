@@ -62,24 +62,22 @@ export const TOOLS: Tool[] = [
     id: 'agent-browser',
     title: 'agent-browser',
     description: {
-      ja: 'エージェントがシェルから操作するブラウザ。画面を開き、操作できる要素を番号で受け取り、スクリーンショットを撮れます。',
-      en: 'A browser the agent drives from the shell: it opens a page, gets the elements it can act on by number, and takes screenshots.',
+      ja: 'エージェントがシェルからブラウザを操作するための道具。画面を開き、操作できる要素を番号で受け取り、スクリーンショットを撮れます。動かすのは、環境に入っている Chromium です。',
+      en: "Drives a browser from the shell for the agent: it opens a page, gets the elements it can act on by number, and takes screenshots. The browser it drives is the environment's own Chromium.",
     },
     homepage: 'https://github.com/vercel-labs/agent-browser',
     licence: 'Apache-2.0',
     version: '0.45.0',
     install: [
       ARCH,
-      'd="$T/agent-browser/0.45.0"; mkdir -p "$d/browsers" "$T/bin" "$HOME/.agent-browser"',
+      'd="$T/agent-browser/0.45.0"; mkdir -p "$d" "$T/bin"',
       '[ -x "$d/agent-browser" ] || { curl -fsSL -o "$d/agent-browser.part" "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-linux-$a" && chmod +x "$d/agent-browser.part" && mv "$d/agent-browser.part" "$d/agent-browser"; }',
+      // The driver alone. The browser it could fetch for itself is Google's build of Chrome, at whatever release is
+      // current and under Google's terms; the one it drives here is the environment's own Chromium: see the briefing.
       'ln -sf "$d/agent-browser" "$T/bin/agent-browser"',
-      // The browser it downloads goes where the next task finds it.
-      '[ -e "$HOME/.agent-browser/browsers" ] || ln -s "$d/browsers" "$HOME/.agent-browser/browsers"',
-      // Where it has a browser to download, it downloads one. Where it has none (Linux on arm64), the stages get one: see the briefing.
-      '[ -n "$(ls -A "$d/browsers")" ] || "$T/bin/agent-browser" install >/dev/null 2>&1 || true',
     ].join('\n'),
     briefing:
-      "`agent-browser` is installed: a browser you drive from the shell, headless. Use it to look at a user interface running and to take screenshots. Before its first use in a task, run `agent-browser skills get core` and follow what it says. Every call you make is another round with the model over the whole conversation, so put the steps of one check into a single command (open the page, act on it, read back what shows that it worked), not one step to a call. It needs a Chrome or Chromium to drive: when `agent-browser doctor` finds none (it downloads none on Linux arm64), get one the way the environment allows (the system's package, or the build Playwright downloads) with the libraries and fonts it needs, point `AGENT_BROWSER_EXECUTABLE_PATH` at it, and write the commands that worked into the recipe's `install`, and the variable into its `env`, so that later tasks start with it.",
+      "`agent-browser` is installed: with it you drive a browser from the shell, headless. Use it to look at a user interface running and to take screenshots. Before its first use in a task, run `agent-browser skills get core` and follow what it says. Every call you make is another round with the model over the whole conversation, so put the steps of one check into a single command (open the page, act on it, read back what shows that it worked), not one step to a call. It brings no browser: it drives the Chromium of the environment. When `agent-browser doctor` finds none, install Chromium, the open-source browser, the way the environment allows (the system's package, or the build Playwright downloads), with the libraries and fonts it needs. Do not install Google Chrome, and do not run `agent-browser install`, which fetches Google's build of it: both come under Google's own terms. See that the Chromium is found, as `chromium` on the `PATH` or by pointing `AGENT_BROWSER_EXECUTABLE_PATH` at it, and write the commands that worked into the recipe's `install`, and the variable into its `env`, so that later tasks start with it.",
   },
   {
     id: 'rtk',

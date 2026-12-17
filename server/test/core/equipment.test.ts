@@ -22,6 +22,15 @@ describe('TOOLS', () => {
     }
   })
 
+  it("fetches no browser with the tool that drives one: the environment's own Chromium is driven, and the stages are told so", () => {
+    const tool = TOOLS.find(candidate => candidate.id === 'agent-browser')!
+    assert.doesNotMatch(tool.install, /agent-browser"? install\b/)
+    assert.doesNotMatch(tool.install, /browsers/)
+    assert.match(tool.briefing, /It brings no browser: it drives the Chromium of the environment\./)
+    assert.match(tool.briefing, /Do not install Google Chrome, and do not run `agent-browser install`/)
+    assert.match(tool.briefing, /into the recipe's `install`/)
+  })
+
   it('installs with a script bash reads', () => {
     // `-n` reads the script without running any of it.
     for (const tool of TOOLS) {
