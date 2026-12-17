@@ -90,6 +90,20 @@ sequenceDiagram
 
 A task waiting for review keeps its clone and its stopped containers on its node; that is why a task stays on the node it started on.
 
+## Models and the agents that run them
+
+A model is named by one string, in the definition, on a stage or on a task, and is asked in one of three places. The name alone says which (`sourceOf` in `server/src/core/source.ts`), and everything that differs between them follows from that, at two seams:
+
+| | Claude's | The operator's own | OpenRouter's |
+| --- | --- | --- | --- |
+| Named | by Anthropic's name | by the name saved with its address | `openrouter/<name>`, with `@<provider>` to choose one |
+| On the server: a `Connection` (`control/models.ts`) | the Claude account | its API | the key and the chosen models |
+| On a node: an `Agent` (`node/call.ts`) | Claude Code | pi | pi |
+
+A `Connection` is what the server does with the models of one place: say which there are to choose, say why the place does not answer, and ask a model one question without tools (Self Improvement and the scorers). An `Agent` is a coding agent that runs a stage in a task's environment. `call` chooses it and does once what is the same for every agent: what the stage is told of its environment, its time limit, the commands underway, what it cost, and what is said of a run that ends without a word. The agent itself knows only how it is started, how its conversation goes on, how it is asked for the report form and how its cost is counted, and it turns what it prints into the events the record is read by (`core/stream.ts`, the lines Claude Code prints).
+
+Another place to ask models is a third kind in `sourceOf`, a `Connection`, and an agent to run it: pi, where pi can be told of it.
+
 ## What is kept where
 
 ```mermaid
@@ -172,8 +186,9 @@ server/src/
     definition.ts    the definition in use: the shipped one, or the one saved from the settings page
     recipes.ts       each repository's recipe, and the correction proposed to it
     equipment.ts     the skills and tools of this installation, and which are on
-    connections.ts   whether Claude and GitHub can be reached, and as whom
-    models.ts        the models to choose from
+    connections.ts   whether Claude, GitHub and the other models can be reached, and as whom
+    models.ts        the models by where each is asked: which there are to choose, whether the place
+                     answers, and a question without tools
     scheduler.ts     the line of waiting tasks and their lifecycle
     placement.ts     which node a task goes to
     events.ts        a task's record and row as the server changes them
@@ -187,7 +202,7 @@ server/src/
     metrics.ts       what Claude Code spent, from the records
     flows.ts         what came of the requests, from the records and the journal
     traces.ts        the runs as OpenTelemetry traces
-    consult.ts       the server's own Claude Code calls, and the tasks' records as it reads them
+    consult.ts       the server's own question to a model, and the tasks' records as it reads them
     improve.ts       Self Improvement
     scorers.ts       the scorers
     comparison.ts    a task and its repeats side by side

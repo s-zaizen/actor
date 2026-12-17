@@ -1,10 +1,9 @@
 import { lastAgentSuccess } from './db.ts'
 import { loadFactory } from './definition.ts'
-import { ResponseValidationError, UnauthorizedResponseError } from '@openrouter/sdk/models/errors'
+import { openrouter, own } from './models.ts'
 import { claudeSource, ghEnv, gitIdentity, githubSource, localModel, openrouterKey, openrouterModels } from '../core/credentials.ts'
 import { run } from '../core/exec.ts'
 import type { Localized } from '../core/i18n.ts'
-import { openRouter } from '../core/openrouter.ts'
 
 export interface Connections {
   claude: { connected: boolean; source: 'saved' | 'env' | null; lastSuccess: string | null }
@@ -44,34 +43,6 @@ async function gitConfig(key: string): Promise<string | null> {
   }
 }
 
-/** Ask the operator's own model's API for its models: the one that is set has to be among them. */
-async function answers(local: { url: string; model: string }): Promise<Localized | null> {
-  try {
-    const response = await fetch(`${local.url}/v1/models`, { signal: AbortSignal.timeout(3000) })
-    if (!response.ok) return `HTTP ${response.status}`
-    const { data = [] } = (await response.json()) as { data?: { id?: string }[] }
-    if (data.some(model => model.id === local.model)) return null
-    const served = data.map(model => model.id).join(', ')
-    return { ja: `この API にあるモデルは ${served} です`, en: `The models this API has are: ${served}` }
-  } catch {
-    return { ja: '応答がありません', en: 'No answer' }
-  }
-}
-
-/** Ask OpenRouter whose key the saved one is: an answer means it takes the key. */
-async function takesKey(): Promise<Localized | null> {
-  try {
-    // Asked once: the page waits for this, and has its own way of asking again.
-    await openRouter().apiKeys.getCurrentKeyMetadata(undefined, { timeoutMs: 5000, retries: { strategy: 'none' } })
-    return null
-  } catch (cause) {
-    // An answer in a shape this release of the SDK does not know is still an answer to the key.
-    if (cause instanceof ResponseValidationError) return null
-    if (cause instanceof UnauthorizedResponseError) return { ja: 'OpenRouter がこの API キーを受け付けません', en: 'OpenRouter does not take this key' }
-    return { ja: `OpenRouter に確かめられませんでした: ${(cause as Error).message}`, en: `OpenRouter could not be asked: ${(cause as Error).message}` }
-  }
-}
-
 async function check(): Promise<Connections> {
   const factory = loadFactory()
   const local = localModel()
@@ -91,8 +62,8 @@ async function check(): Promise<Connections> {
     ),
     gitConfig('user.name'),
     gitConfig('user.email'),
-    local ? answers(local) : null,
-    routed ? takesKey() : null,
+    own.status(),
+    openrouter.status(),
   ])
   const identity = gitIdentity()
   const source = claudeSource()
