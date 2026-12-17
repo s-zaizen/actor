@@ -3,11 +3,12 @@ import { join } from 'node:path'
 import type { Factory } from '../core/factory.ts'
 import { Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
-import { openrouterKey, ownModel } from '../core/credentials.ts'
-import { listed, routed } from '../core/openrouter.ts'
+import { openrouterKey } from '../core/credentials.ts'
+import { listed } from '../core/openrouter.ts'
 import { DATA } from '../core/paths.ts'
 import { knownLine } from '../core/recipe.ts'
 import type { Recipe } from '../core/recipe.ts'
+import { sourceOf } from '../core/source.ts'
 import type { Task } from '../core/task.ts'
 import { devcontainer } from './devcontainer.ts'
 import { TOOLS_PATH, toolsNow } from './equip.ts'
@@ -50,14 +51,13 @@ export async function claude(
   const model = task.model ?? own?.model ?? factory.agent.model
   const effort = task.effort ?? own?.effort ?? factory.agent.effort
   // The operator's own model and OpenRouter's are asked by pi, not by Claude Code: the Claude account has no part in such a call.
-  const local = ownModel(model)
-  const id = local ? undefined : routed(model)
-  if (id && !openrouterKey())
+  const source = sourceOf(model)
+  if (source.kind === 'openrouter' && !openrouterKey())
     throw new Problem({
       ja: `${model} は OpenRouter のモデルです。工場の設定で OpenRouter の API キーを保存してください。`,
       en: `${model} is one of OpenRouter's models. Save a key for OpenRouter in the factory settings.`,
     })
-  const through = local ? ownProvider(local) : id ? onOpenRouter(await listed(id)) : undefined
+  const through = source.kind === 'own' ? ownProvider(source) : source.kind === 'openrouter' ? onOpenRouter(await listed(source.name)) : undefined
   const briefing = options.recipe && describe(task, options.recipe)
   let result: ClaudeResult | undefined
   const began = Date.now()

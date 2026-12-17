@@ -3,13 +3,14 @@ import { join } from 'node:path'
 import { eventsAfter } from './db.ts'
 import { loadFactory } from './definition.ts'
 import type { TaskFlow } from './flows.ts'
-import { claudeToken, openrouterKey, ownModel } from '../core/credentials.ts'
+import { claudeToken, openrouterKey } from '../core/credentials.ts'
 import { run } from '../core/exec.ts'
 import { inLanguage, Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
-import { AGAIN, openRouter, parts, routed } from '../core/openrouter.ts'
+import { AGAIN, openRouter, parts } from '../core/openrouter.ts'
 import { DATA } from '../core/paths.ts'
 import type { Filled } from '../core/report.ts'
+import { sourceOf } from '../core/source.ts'
 
 /**
  * The server's own Claude Code: one call, without tools, over what the tasks left behind. Self Improvement asks it
@@ -148,10 +149,9 @@ async function askRouted<T>(name: string, text: string, schema: object, onStart?
  */
 export async function consult<T>(text: string, schema: object, onStart?: (end: () => void) => void): Promise<{ output: T; cost?: number }> {
   const { agent } = loadFactory()
-  const local = ownModel(agent.model)
-  if (local) return ask<T>(local, text, schema, onStart)
-  const name = routed(agent.model)
-  if (name) return askRouted<T>(name, text, schema, onStart)
+  const source = sourceOf(agent.model)
+  if (source.kind === 'own') return ask<T>(source, text, schema, onStart)
+  if (source.kind === 'openrouter') return askRouted<T>(source.name, text, schema, onStart)
   const token = claudeToken()
   if (!token)
     throw new Problem({ ja: 'Claude が未接続です。工場の設定で接続してください。', en: 'Claude is not connected. Connect it in the factory settings.' })
