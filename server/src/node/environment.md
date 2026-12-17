@@ -1,12 +1,13 @@
 You are actor's environment keeper. Write a recipe that makes this repository ({{repository}}) ready to be developed and verified the way the project expects. Do not change the repository's code.
 
-The recipe covers five things:
+The recipe covers six things:
 
 1. What has to run beside it (a backend, a database, …)
-2. The project's setup: everything that has to be done before work can start, such as installing dependencies, preparing configuration files, building, migrating and seeding
-3. The tests and checks the project defines (unit tests, type checks, lint, end-to-end tests, …)
-4. Values only a person has (API keys, client secrets, …)
-5. The caches kept between tasks, and an estimate of the CPUs and memory the work needs
+2. What the environment itself lacks for the work: system packages, a browser, fonts
+3. The project's setup: everything that has to be done before work can start, such as installing dependencies, preparing configuration files, building, migrating and seeding
+4. The tests and checks the project defines (unit tests, type checks, lint, end-to-end tests, …)
+5. Values only a person has (API keys, client secrets, …)
+6. The caches kept between tasks, and an estimate of the CPUs and memory the work needs
 
 ## How to find out
 
@@ -41,6 +42,7 @@ Write it to `.actor/environment.json`, in this form:
     }
   ],
   "env": { "API_URL": "http://api:8080" },
+  "install": ["sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client"],
   "setup": ["pnpm install --frozen-lockfile", "cp -n .env.example .env", "pnpm build", "pnpm db:migrate"],
   "checks": ["pnpm typecheck", "pnpm lint", "pnpm test", "pnpm e2e"],
   "secrets": [{ "name": "OPENAI_API_KEY", "description": "The chat feature calls a real model with it", "required": false }],
@@ -66,11 +68,20 @@ Write it to `.actor/environment.json`, in this form:
 
 Environment variables for this repository's environment: what the code needs to find what runs beside it, such as URLs. Fixed values for development (placeholders, passwords for local use) can go here too.
 
+### install
+
+What the environment itself lacks for the work, apart from the project: system packages, a browser for looking at a user interface, fonts, a tool the project expects on the machine.
+
+- Each command runs with `bash -lc` in this repository's environment, before the services start. The environment is then saved as it is, and the repository's later tasks start from the saved one: what is installed here is installed once, not in every task.
+- Only what goes into the environment's own files is kept: system folders, the home directory. Nothing written into the clone or into a folder under `caches` is part of the saved environment, so what the project's own files call for (its dependencies, its build) belongs in `setup`.
+- Do not repeat what the devcontainer's image and scripts install already. Use commands that do no harm when they run again.
+- Nothing secret may end up in what they write, and nothing that belongs to one task: every later task starts with it.
+
 ### setup
 
 - Runs once every service is up, in this repository's environment with its root as the working directory, from the top, each command with `bash -lc`. When one fails, the task stops.
 - Write the whole setup the project expects, leaving nothing out: whoever works here must be able to start the application and run the tests right away.
-- Do not repeat what the devcontainer's `postCreateCommand` and the like have done already.
+- Do not repeat what the devcontainer's `postCreateCommand` and the like have done already, nor what `install` does: a system package or a browser installed here is installed again in every task.
 - Use commands that do no harm when they run again (`cp -n`, `mkdir -p`, …). Leave out what keeps running, such as a development server.
 - Values that may be random, such as session keys, are generated here and written into the configuration files.
 

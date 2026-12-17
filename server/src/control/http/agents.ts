@@ -88,11 +88,15 @@ agents.put('/agent/shots/:task/:name', async c => {
   return c.json({ ok: true })
 })
 
-/** The environments nodes saved, one per repository, for the nodes that lack them. */
+/**
+ * The environments nodes saved, for the nodes that lack them: one per repository as it was created, and one
+ * more with what the repository's recipe has installed in it, whose name has a second part.
+ */
 const SNAPSHOTS = join(DATA, 'snapshots')
 
 /** A saved environment's image name as a file here; undefined for anything that is not such a name. */
-const snapshotFile = (image: string) => (/^actor-env-[a-z0-9-]+:[a-f0-9]{12}$/.test(image) ? join(SNAPSHOTS, `${image.replace(':', '@')}.tar`) : undefined)
+const snapshotFile = (image: string) =>
+  /^actor-env-[a-z0-9-]+:[a-f0-9]{12}(-[a-f0-9]{12})?$/.test(image) ? join(SNAPSHOTS, `${image.replace(':', '@')}.tar`) : undefined
 
 agents.get('/agent/snapshots/:image', c => {
   if (!nodeOfKey(bearer(c))) return c.json({ error: 'This node is not known.' }, 401)
@@ -116,10 +120,13 @@ agents.put('/agent/snapshots/:image', async c => {
     rmSync(draft, { force: true })
     throw error
   }
-  // One per repository, as on the nodes: the older ones were made from definitions that are gone.
-  const repository = `${c.req.param('image').split(':')[0]}@`
+  // As on the nodes: the older ones were made from definitions, or with installs, that are gone. The one as created
+  // stays beside the one with the installs, and the other way round.
+  const [repository, tag] = c.req.param('image').split(':')
+  const created = `${repository}@${tag.split('-')[0]}`
+  const kept = (other: string) => other === `${created}.tar` || (tag.length === 12 && other.startsWith(`${created}-`))
   for (const other of readdirSync(SNAPSHOTS))
-    if (other.startsWith(repository) && join(SNAPSHOTS, other) !== file) rmSync(join(SNAPSHOTS, other), { force: true })
+    if (other.startsWith(`${repository}@`) && join(SNAPSHOTS, other) !== file && !kept(other)) rmSync(join(SNAPSHOTS, other), { force: true })
   return c.json({ ok: true })
 })
 

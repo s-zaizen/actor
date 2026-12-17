@@ -70,6 +70,7 @@ export const definition: typeof ja.definition = {
     invalidJson: "Not valid JSON: {{message}}",
     setupAndTests: "Setup and tests",
     setupAndTestsCount: "Setup steps: {{setup}} · Tests and checks: {{checks}}",
+    installCount: "Installed once: {{install}}",
     resources: "Resources and caches",
     perTask: "Per task: {{cpus}} CPU · {{memory}} GiB memory",
     fromMeasured: " (from measurements)",
@@ -126,8 +127,11 @@ export const definition: typeof ja.definition = {
     },
     commands: {
       title: "Setup and tests",
+      install: "Installed once",
+      installHelp:
+        "What the environment itself lacks: system packages, a browser, fonts. Run once and kept with the saved environment, so later tasks start with it. One command to a line (e.g. sudo apt-get install -y fonts-noto).",
       setup: "Setup",
-      setupHelp: "Run in the environment in order from the top. One command to a line (e.g. pnpm install).",
+      setupHelp: "Run in the environment in every task, in order from the top. One command to a line (e.g. pnpm install).",
       checks: "Tests and checks",
       checksHelp: "Used for verification. One command to a line (e.g. pnpm test).",
     },

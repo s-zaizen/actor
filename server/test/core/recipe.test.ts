@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import { parseFactory } from '../../src/core/factory.ts'
 import { inLanguage, Problem } from '../../src/core/i18n.ts'
 import { faded, knownLine, knownList, parseRecipe, requested, written } from '../../src/core/recipe.ts'
+import type { Recipe } from '../../src/core/recipe.ts'
 
 const factory = parseFactory(
   'repositories:\n  app:\n    github: owner/app\n  api:\n    github: owner/api\nstages:\n  - id: a\n    title: A\n    instructions: Do it.\n',
@@ -24,7 +25,7 @@ const refusal = (input: unknown) => {
 describe('parseRecipe', () => {
   it('fills in what was left out', () => {
     const recipe = read({})
-    assert.deepEqual(written(recipe), { services: [], env: {}, setup: [], checks: [], secrets: [], caches: [], missing: [], known: [], notes: '' })
+    assert.deepEqual(written(recipe), { services: [], env: {}, install: [], setup: [], checks: [], secrets: [], caches: [], missing: [], known: [], notes: '' })
     assert.equal(recipe.source, 'agent')
   })
 
@@ -34,6 +35,7 @@ describe('parseRecipe', () => {
         { name: 'db', image: 'postgres:16', port: 5432, env: { POSTGRES_PASSWORD: 'postgres', PORT: 5432 } },
         { name: 'api', repository: 'owner/api', command: 'npm start', port: '8080', timeout: 99_999, caches: ['node_modules/'] },
       ],
+      install: ['sudo apt-get install -y fonts-noto', ''],
       setup: ['npm ci', '  ', 3],
       checks: ['npm test'],
       caches: ['/home/node/.npm', 'target'],
@@ -54,6 +56,7 @@ describe('parseRecipe', () => {
       },
       { name: 'api', repository: 'owner/api', image: undefined, command: 'npm start', port: 8080, env: {}, timeout: 3600, caches: ['node_modules'] },
     ])
+    assert.deepEqual(recipe.install, ['sudo apt-get install -y fonts-noto'])
     assert.deepEqual(recipe.setup, ['npm ci', '3'])
     assert.deepEqual(recipe.caches, ['/home/node/.npm', 'target'])
     assert.deepEqual(recipe.secrets, [
@@ -173,6 +176,23 @@ describe('knownLine', () => {
 describe('written', () => {
   it('leaves out what was found by running the recipe, and keeps the resources where it asks for some', () => {
     const recipe = { ...read({ resources: { memory: 6 } }), measured: { memory: 3, at: '2026-01-01' }, lastStart: { ok: true, at: '2026-01-01' } }
-    assert.deepEqual(Object.keys(written(recipe)), ['services', 'env', 'setup', 'checks', 'secrets', 'caches', 'resources', 'missing', 'known', 'notes'])
+    assert.deepEqual(Object.keys(written(recipe)), [
+      'services',
+      'env',
+      'install',
+      'setup',
+      'checks',
+      'secrets',
+      'caches',
+      'resources',
+      'missing',
+      'known',
+      'notes',
+    ])
+  })
+
+  it('has nothing to install for a recipe that was written before it could say so', () => {
+    const { install: _install, ...old } = read({ setup: ['npm ci'] })
+    assert.deepEqual(written(old as Recipe).install, [])
   })
 })

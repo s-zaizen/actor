@@ -17,6 +17,7 @@ export function readRecipe(github: string): Recipe | undefined {
     // Written before these parts existed.
     return {
       ...recipe,
+      install: recipe.install ?? [],
       setup: recipe.setup ?? [],
       checks: recipe.checks ?? [],
       secrets: recipe.secrets ?? [],
@@ -58,7 +59,7 @@ const proposalPath = (github: string) => join(DATA, 'proposals', `${github}.json
 export function readProposal(github: string): Proposal | undefined {
   try {
     const proposal = JSON.parse(readFileSync(proposalPath(github), 'utf8')) as Proposal
-    return { ...proposal, recipe: { ...proposal.recipe, known: knownList(proposal.recipe.known) } }
+    return { ...proposal, recipe: { ...proposal.recipe, install: proposal.recipe.install ?? [], known: knownList(proposal.recipe.known) } }
   } catch {
     return undefined
   }

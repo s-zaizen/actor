@@ -94,6 +94,8 @@ export interface Service {
 export interface Recipe {
   services: Service[]
   env: Record<string, string>
+  /** What the environment itself has installed: done once, and kept with the saved environment. */
+  install?: string[]
   /** The project's own setup, run once the services are up. */
   setup: string[]
   /** The project's own tests and checks. */

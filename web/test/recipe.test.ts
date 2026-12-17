@@ -9,6 +9,7 @@ const RECIPE = {
     { name: "api", repository: "octocat/api", command: "npm start", caches: ["node_modules"] },
   ],
   env: { NODE_ENV: "test", DATABASE_URL: "postgres://db:5432/app?sslmode=disable" },
+  install: ["sudo apt-get install -y fonts-noto"],
   setup: ["npm ci", "npm run migrate"],
   checks: ["npm test"],
   secrets: [{ name: "OPENAI_API_KEY", description: "for the summaries", required: true }],
@@ -30,7 +31,7 @@ describe("a recipe in the form", () => {
     const draft = recipeDraft(null)
     assert.ok(draft)
     assert.deepEqual(draftRecipe(draft), {
-      recipe: { services: [], env: {}, setup: [], checks: [], secrets: [], caches: [], missing: [], known: [], notes: "" },
+      recipe: { services: [], env: {}, install: [], setup: [], checks: [], secrets: [], caches: [], missing: [], known: [], notes: "" },
     })
     const made = draftRecipe({ ...draft, setup: "npm ci\n\n  npm run build  \n", secrets: [{ name: " ", description: "", required: true }] })
     assert.deepEqual("recipe" in made && [made.recipe.setup, made.recipe.secrets], [["npm ci", "npm run build"], []])

@@ -63,6 +63,7 @@ export const definition = {
     invalidJson: "JSON として読めません: {{message}}",
     setupAndTests: "セットアップとテスト",
     setupAndTestsCount: "セットアップ {{setup}} 手順 · テストと検査 {{checks}} 本",
+    installCount: "1 回だけのインストール: {{install}} 件",
     resources: "資源とキャッシュ",
     perTask: "1 タスクに {{cpus}} CPU · メモリ {{memory}} GiB",
     fromMeasured: "（実測から）",
@@ -119,8 +120,11 @@ export const definition = {
     },
     commands: {
       title: "セットアップとテスト",
+      install: "1 回だけのインストール",
+      installHelp:
+        "環境そのものに足りないもの（システムのパッケージ、ブラウザ、フォントなど）。1 回だけ実行し、保存する環境に残すので、以降のタスクは入った状態で始まります。1 行に 1 コマンドです（例: sudo apt-get install -y fonts-noto）。",
       setup: "セットアップ",
-      setupHelp: "環境で上から順に実行します。1 行に 1 コマンドです（例: pnpm install）。",
+      setupHelp: "タスクごとに、環境で上から順に実行します。1 行に 1 コマンドです（例: pnpm install）。",
       checks: "テストと検査",
       checksHelp: "検証で使います。1 行に 1 コマンドです（例: pnpm test）。",
     },

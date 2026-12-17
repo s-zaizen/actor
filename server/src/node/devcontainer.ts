@@ -14,6 +14,7 @@ import type { Environment } from './environment.ts'
 import {
   carried,
   chosenEnvironment,
+  installMarker,
   limits,
   note,
   operatorEnv,
@@ -130,6 +131,13 @@ async function snapshotName(task: Task, environment: Environment, github: string
 }
 
 /**
+ * The name of the image that holds that environment with what the repository's recipe has installed in it
+ * (`install`): the same, with a second part that follows from those commands. A change to them makes a new one,
+ * started from the environment as it was created.
+ */
+const installedName = (created: string, install: string[]) => `${created}-${createHash('sha1').update(JSON.stringify(install)).digest('hex').slice(0, 12)}`
+
+/**
  * Save a task's freshly created environment as an image, so that the
  * repository's next task starts from it instead of building the image and
  * running the creation scripts again. Only the container's own files are in
@@ -148,11 +156,14 @@ async function saveSnapshot(task: Task, image: string, github: string): Promise<
     await must('docker', ['commit', '--change', `LABEL devcontainer.metadata=${quoted}`, '--change', `LABEL actor.snapshot="${github}"`, id, image], { env })
     const kept = (await must('docker', ['inspect', '-f', '{{index .Config.Labels "devcontainer.metadata"}}', image], { env })).trim()
     if (JSON.stringify(JSON.parse(kept)) !== metadata) throw new Error("The environment's description did not survive the save.")
-    // One saved environment per repository: the older ones were made from definitions that are gone.
-    const [name] = image.split(':')
+    // One saved environment per repository, and one more with what its recipe has installed: the older ones were
+    // made from definitions, or with installs, that are gone. The one as created stays beside the one with the
+    // installs: the repository as a service of another starts from it, and so does a recipe whose installs change.
+    const [name, tag] = image.split(':')
+    const created = `${name}:${tag.split('-')[0]}`
     const others = (await run('docker', ['images', '--format', '{{.Repository}}:{{.Tag}}', name], { env })).stdout
       .split('\n')
-      .filter(other => other && other !== image)
+      .filter(other => other && other !== image && other !== created && !(image === created && other.startsWith(`${created}-`)))
     if (others.length) await run('docker', ['rmi', ...others], { env })
     sendSnapshot(image)
   } catch (error) {
@@ -163,6 +174,16 @@ async function saveSnapshot(task: Task, image: string, github: string): Promise<
       en: `The environment could not be saved (the next task creates it from the start too): ${why}`,
     })
   }
+}
+
+/**
+ * Save the task's environment with what its recipe had installed in it, for the repository's next task. For an
+ * environment in which nothing else has happened since it was created.
+ */
+export async function saveInstalled(task: Task, github: string, install: string[]): Promise<void> {
+  const kind = readFileSync(chosenEnvironment(task), 'utf8').trim()
+  const environment = environments(workDir(task)).find(candidate => candidate.kind === kind)
+  if (environment) await saveSnapshot(task, installedName(await snapshotName(task, environment, github), install), github)
 }
 
 export function devcontainer(task: Task, command: 'up' | 'exec', args: string[], onLine?: (line: string) => void, onErrorLine?: (line: string) => void) {
@@ -179,7 +200,9 @@ export function devcontainer(task: Task, command: 'up' | 'exec', args: string[],
 
 /**
  * Start one environment and make sure Claude Code runs in it. Returns what went wrong, if anything did.
- * `scratch` creates it from the repository's own definition, whatever is saved here or on the server.
+ * `install` is what the recipe wants installed in it: an environment saved with that is started from first, then
+ * the one saved as it was created. `scratch` creates it from the repository's own definition, whatever is saved
+ * here or on the server.
  */
 async function provision(
   task: Task,
@@ -187,19 +210,28 @@ async function provision(
   agent: boolean,
   caches: Mount[],
   github: string,
+  install: string[],
   scratch = false,
 ): Promise<Localized | undefined> {
-  const image = await snapshotName(task, environment, github)
-  const here = !scratch && (await run('docker', ['image', 'inspect', image], { env: containerEnv() })).code === 0
-  // Saved on another node: taken from the server. Saved here: the server gets it if it has none.
-  const saved =
-    here ||
-    (!scratch &&
-      (await fetchSnapshot(image, () =>
+  const created = await snapshotName(task, environment, github)
+  const installed = install.length ? installedName(created, install) : undefined
+  let image: string | undefined
+  for (const candidate of scratch ? [] : [...(installed ? [installed] : []), created]) {
+    const here = (await run('docker', ['image', 'inspect', candidate], { env: containerEnv() })).code === 0
+    // Saved on another node: taken from the server. Saved here: the server gets it if it has none.
+    const saved =
+      here ||
+      (await fetchSnapshot(candidate, () =>
         note(task.id, 'prepare', { ja: 'ほかのノードが保存した環境を受け取っています', en: 'Taking the environment another node saved' }),
-      )))
-  if (here) sendSnapshot(image, true)
-  writeOverride(task, environment, caches, saved ? image : undefined)
+      ))
+    if (here) sendSnapshot(candidate, true)
+    if (saved) {
+      image = candidate
+      break
+    }
+  }
+  const saved = Boolean(image)
+  writeOverride(task, environment, caches, image)
   const service = serviceOf(task)
   const name = service ? { ja: `${service} の環境`, en: `the environment of ${service}` } : { ja: '環境', en: 'the environment' }
   note(task.id, 'prepare', {
@@ -259,8 +291,8 @@ async function provision(
       en: `It could not be started from the saved environment, so it is created from the start\n${log.slice(-5).join('\n')}`,
     })
     await removeContainers(task)
-    await run('docker', ['rmi', '-f', image], { env: containerEnv() })
-    return provision(task, environment, agent, caches, github, true)
+    await run('docker', ['rmi', '-f', image!], { env: containerEnv() })
+    return provision(task, environment, agent, caches, github, install, true)
   }
   if (result.code !== 0) {
     const tail = log.slice(-20).map(line => line.slice(0, 300))
@@ -287,7 +319,9 @@ async function provision(
     if (install.code !== 0) return `Claude Code could not be installed.\n${install.stderr.trim()}`
   }
   // Saved before anything of this task is in it; again when Claude Code was added to a saved one.
-  if (!saved || (claude && claude.code !== 0)) await saveSnapshot(task, image, github)
+  if (!image || (claude && claude.code !== 0)) await saveSnapshot(task, image ?? created, github)
+  // Started from the environment that was saved with what the recipe has installed: there is nothing left to install.
+  if (image && image === installed) writeFileSync(installMarker(task), JSON.stringify(install))
   return undefined
 }
 
@@ -295,9 +329,10 @@ async function provision(
  * Start the task's environment, or find it running. Safe to repeat. The first
  * time, the repository's files decide what it is; a Compose file or Dockerfile
  * that Claude Code cannot run in gives way to the next candidate. Returns the
- * one that runs.
+ * one that runs. `install` is what the repository's recipe wants installed in it: where an environment was
+ * saved with that, the task starts from it.
  */
-export async function up(task: Task, github: string, agent = true, caches: Mount[] = []): Promise<Environment> {
+export async function up(task: Task, github: string, agent = true, caches: Mount[] = [], install: string[] = []): Promise<Environment> {
   mkdirSync(join(DATA, 'home', '.claude'), { recursive: true })
   const all = environments(workDir(task))
   const kind = existsSync(chosenEnvironment(task)) ? readFileSync(chosenEnvironment(task), 'utf8').trim() : undefined
@@ -305,7 +340,7 @@ export async function up(task: Task, github: string, agent = true, caches: Mount
   // What the repository's authors set up is used as it is; if it fails, they should hear about it.
   const candidates = kept.length ? kept : all[0].kind === 'devcontainer' ? [all[0]] : all
   for (const [index, environment] of candidates.entries()) {
-    const problem = await provision(task, environment, agent, caches, github)
+    const problem = await provision(task, environment, agent, caches, github, install)
     if (!problem) {
       writeFileSync(chosenEnvironment(task), environment.kind)
       return environment

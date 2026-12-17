@@ -140,6 +140,9 @@ export function saveRecipe(recipe: Recipe): Recipe {
   return recipe
 }
 
+/** What the recipe had installed in the task's environment, kept beside its checkout: the commands, as the recipe lists them. */
+export const installMarker = (task: Task) => join(DATA, 'work', task.id, '.install')
+
 /** Left in the task's folder when its containers were stopped to wait for the operator. */
 export const restMarker = (task: Task) => join(DATA, 'work', task.id, '.rested')
 

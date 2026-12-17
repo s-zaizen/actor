@@ -42,6 +42,8 @@ describe("a task's environment", () => {
           Dockerfile: 'FROM node:22\n',
         },
         'acme/built': { Dockerfile: 'FROM rust:1\n', 'Cargo.toml': '[package]\nname = "built"\n' },
+        'acme/tooled': { 'README.md': '# tooled\n' },
+        'acme/fresh': { 'README.md': '# fresh\n' },
       },
     })
   })
@@ -109,9 +111,118 @@ describe("a task's environment", () => {
     })
   })
 
-  it('left nothing in the folder of saved environments but one for each repository that ran', () => {
-    const saved = readdirSync(join(factory.data, 'snapshots')).map(file => file.split('@')[0])
-    assert.deepEqual([...new Set(saved)].length, saved.length)
+  describe("with what the repository's recipe wants installed in it", () => {
+    const post = (path: string, body: unknown) => factory.api(path, { method: 'POST', body })
+    /** The saved environments of the repository on the node, as created and with installs. */
+    const saved = () =>
+      factory
+        .docker()
+        .images.map(image => image.name)
+        .filter(name => name.startsWith('actor-env-acme-tooled:'))
+    const installing = (task: Task) => factory.notes(task.id).filter(note => note.startsWith('info prepare: Install: '))
+    let first: Task
+    let second: Task
+
+    before(async () => {
+      const recipe = { install: ['echo browser >> "$HOME/installed"'], setup: ['echo dependencies >> "$HOME/setup"'], notes: 'It needs a browser.' }
+      assert.equal((await post('/api/recipes/tooled', recipe)).status, 200)
+      first = await reviewed('tooled', 'Add a page.')
+      second = await reviewed('tooled', 'Add another page.')
+    })
+
+    it('installs it in the environment as it was created, before the setup, and saves the environment with it beside the one as created', () => {
+      const notes = factory.notes(first.id)
+      const [install, save, setup] = [
+        'Install: echo browser >> "$HOME/installed"',
+        'Saving the finished environment for the next task',
+        'Setup: echo dependencies >> "$HOME/setup"',
+      ].map(text => notes.lastIndexOf(`info prepare: ${text}`))
+      assert.ok(install >= 0 && install < save && save < setup, notes.join('\n'))
+      assert.equal(readFileSync(join(home(first), 'installed'), 'utf8'), 'browser\n')
+      // Nothing was saved for the repository yet: its environment was created from the start.
+      assert.equal(started(first)[0].image, 'mcr.microsoft.com/devcontainers/base:ubuntu')
+    })
+
+    it('starts the next task from the environment saved with it, and installs nothing again', () => {
+      assert.match(started(second)[0].image, /^actor-env-acme-tooled:[0-9a-f]{12}-[0-9a-f]{12}$/)
+      assert.ok(factory.notes(second.id).includes('info prepare: Starting the environment: the standard image (from the saved environment)'))
+      assert.deepEqual(installing(second), [])
+      // The stand-in for Docker keeps no files in an image; the real one has what was installed in it.
+      assert.ok(!existsSync(join(home(second), 'installed')))
+      assert.equal(readFileSync(join(home(second), 'setup'), 'utf8'), 'dependencies\n')
+      assert.deepEqual(
+        saved().map(name => name.split(':')[1].length),
+        [12, 25],
+      )
+    })
+
+    it('tells the stages what was installed', () => {
+      const briefing = factory.stages(second.id)[0].system as string
+      assert.match(briefing, /These were installed in the environment, and are there from its start:\n- echo browser >> "\$HOME\/installed"\n/)
+    })
+
+    it('installs anew, from the environment as it was created, when the recipe wants something else, and keeps one of each', async () => {
+      const before = saved()
+      await post('/api/recipes/tooled', { install: ['echo fonts >> "$HOME/installed"'], setup: ['echo dependencies >> "$HOME/setup"'] })
+      const third = await reviewed('tooled', 'Add a third page.')
+      assert.equal(started(third)[0].image, before[0])
+      assert.equal(readFileSync(join(home(third), 'installed'), 'utf8'), 'fonts\n')
+      const now = saved()
+      assert.deepEqual([now.length, now[0]], [2, before[0]])
+      assert.notEqual(now[1], before[1])
+      assert.match(now[1], /^actor-env-acme-tooled:[0-9a-f]{12}-[0-9a-f]{12}$/)
+    })
+
+    it('does not install again when the task is sent back', async () => {
+      await factory.act(second, 'message', { text: 'And a footer.' })
+      second = await factory.until(second.id, 'review')
+      assert.deepEqual(installing(second), [])
+    })
+
+    it('is not saved from the environment in which the agent wrote the recipe: the task after it installs and saves', async () => {
+      const images = () =>
+        factory
+          .docker()
+          .images.map(image => image.name)
+          .filter(name => name.startsWith('actor-env-acme-fresh:'))
+      factory.claude([{ stage: 'recipe', recipe: { install: ['echo browser >> "$HOME/installed"'] } }])
+      const writer = await reviewed('fresh', 'Add a page.')
+      assert.equal(readFileSync(join(home(writer), 'installed'), 'utf8'), 'browser\n')
+      assert.deepEqual(
+        images().map(name => name.split(':')[1].length),
+        [12],
+      )
+      const next = await reviewed('fresh', 'Add another page.')
+      assert.equal(started(next)[0].image, images()[0])
+      assert.deepEqual(installing(next), ['info prepare: Install: echo browser >> "$HOME/installed"'])
+      assert.deepEqual(
+        images().map(name => name.split(':')[1].length),
+        [12, 25],
+      )
+      factory.claude([])
+    })
+
+    it('fails the task with what the command said when an install fails', async () => {
+      await post('/api/recipes/tooled', { install: ['echo no such package >&2; exit 3'] })
+      const task = await factory.until((await factory.request('tooled', 'Add a fourth page.')).id, 'failed')
+      assert.match(
+        factory.notes(task.id).at(-1)!,
+        /^error prepare: The environment could not be prepared\.\nThe install command "echo no such package >&2; exit 3" failed \(exit code 3\)\.\nno such package$/,
+      )
+      // Nothing was saved of an environment whose install did not come through.
+      assert.equal(saved().length, 2)
+    })
+  })
+
+  it('left nothing in the folder of saved environments but one for each repository that ran, and one more with what a recipe had installed', async () => {
+    await factory.eventually(
+      () => readdirSync(join(factory.data, 'snapshots')).some(file => /^actor-env-acme-tooled@[0-9a-f]{12}-[0-9a-f]{12}\.tar$/.test(file)),
+      'the environment saved with installs',
+    )
+    const kinds = readdirSync(join(factory.data, 'snapshots')).map(
+      file => `${file.split('@')[0]} ${file.split('@')[1].includes('-') ? 'with installs' : 'as created'}`,
+    )
+    assert.deepEqual([...new Set(kinds)].length, kinds.length)
   })
 
   it('asked nothing of the stand-ins that they do not know', () => {

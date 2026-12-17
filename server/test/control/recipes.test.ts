@@ -11,6 +11,7 @@ import type { Known, Recipe } from '../../src/core/recipe.ts'
 const recipe = (more: Partial<Recipe> = {}): Recipe => ({
   services: [{ name: 'db', image: 'postgres:16', port: 5432, env: { POSTGRES_PASSWORD: 'postgres' } }],
   env: { DATABASE_URL: 'postgres://postgres:postgres@db:5432/app' },
+  install: [],
   setup: ['npm ci', 'npm run migrate'],
   checks: ['npm test'],
   caches: ['node_modules'],
@@ -66,6 +67,7 @@ describe('readRecipe and saveRecipe', () => {
     assert.deepEqual(readRecipe('owner/old'), {
       services: [],
       env: { PORT: '3000' },
+      install: [],
       setup: [],
       checks: [],
       secrets: [],

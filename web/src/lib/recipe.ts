@@ -6,6 +6,7 @@ export const recipeText = (recipe: Recipe | null) =>
     {
       services: recipe?.services ?? [],
       env: recipe?.env ?? {},
+      install: recipe?.install ?? [],
       setup: recipe?.setup ?? [],
       checks: recipe?.checks ?? [],
       secrets: recipe?.secrets ?? [],
@@ -37,6 +38,7 @@ export interface ServiceDraft {
 export interface RecipeDraft {
   services: ServiceDraft[]
   env: string
+  install: string
   setup: string
   checks: string
   caches: string
@@ -97,10 +99,11 @@ export const newService = (): ServiceDraft => ({
  * the form writes one entry to a line and would split it, so such a recipe is edited as JSON.
  */
 export function recipeDraft(
-  recipe: Pick<Recipe, "services" | "env" | "setup" | "checks" | "caches" | "resources" | "secrets" | "known" | "missing" | "notes"> | null,
+  recipe: Pick<Recipe, "services" | "env" | "install" | "setup" | "checks" | "caches" | "resources" | "secrets" | "known" | "missing" | "notes"> | null,
 ): RecipeDraft | undefined {
   const services = recipe?.services ?? []
   const single = [
+    ...(recipe?.install ?? []),
     ...(recipe?.setup ?? []),
     ...(recipe?.checks ?? []),
     ...(recipe?.caches ?? []),
@@ -122,6 +125,7 @@ export function recipeDraft(
       caches: (service.caches ?? []).join("\n"),
     })),
     env: envText(recipe?.env),
+    install: (recipe?.install ?? []).join("\n"),
     setup: (recipe?.setup ?? []).join("\n"),
     checks: (recipe?.checks ?? []).join("\n"),
     caches: (recipe?.caches ?? []).join("\n"),
@@ -161,6 +165,7 @@ export function draftRecipe(draft: RecipeDraft): { recipe: Record<string, unknow
     recipe: {
       services,
       env: own.env,
+      install: lines(draft.install),
       setup: lines(draft.setup),
       checks: lines(draft.checks),
       secrets: draft.secrets.filter(secret => secret.name.trim()).map(secret => ({ ...secret, name: secret.name.trim() })),

@@ -43,6 +43,7 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
       repo.github,
       true,
       await cacheVolumes(repo.github, [...(recipeNow?.caches ?? []), ...(job.equipment?.tools.length ? [TOOLS_DIR] : [])]),
+      recipeNow?.install,
     )
     const recipe = await companions(task, factory, repo)
     killsBefore = await memoryKills(task)

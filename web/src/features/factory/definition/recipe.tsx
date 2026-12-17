@@ -61,10 +61,11 @@ export function Companions({
           {t("definition.recipe.lastStartFailed", { error: localize(recipe.lastStart.error).split("\n")[0] })}
         </p>
       )}
-      {recipe && (recipe.setup.length > 0 || recipe.checks.length > 0) && (
+      {recipe && ((recipe.install?.length ?? 0) > 0 || recipe.setup.length > 0 || recipe.checks.length > 0) && (
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="label">{t("definition.recipe.setupAndTests")}</span>
           <span className="text-xs text-muted-foreground">
+            {recipe.install?.length ? `${t("definition.recipe.installCount", { install: recipe.install.length })} · ` : ""}
             {t("definition.recipe.setupAndTestsCount", { setup: recipe.setup.length, checks: recipe.checks.length })}
           </span>
         </div>

@@ -37,6 +37,11 @@ export interface Recipe {
   services: Service[]
   /** Given to the repository's own environment, so its code finds the services. */
   env: Record<string, string>
+  /**
+   * What the environment itself needs installed, apart from the project: system packages, a browser, fonts. Run
+   * once, in an environment as it was created, which is then saved with it: the tasks after it start with it.
+   */
+  install: string[]
   /** The project's own setup, run in the repository's environment once the services are up: install, build, migrate. */
   setup: string[]
   /** The project's own tests and checks; the stages are told to run the ones a change touches. */
@@ -94,8 +99,9 @@ export const knownLine = ({ command, failure, cause, commit }: Known) =>
 
 /** The part of a recipe that is written, by Claude Code or the operator, as opposed to found out by running it. */
 export function written(recipe: Recipe) {
-  const { services, env, setup, checks, secrets, caches, resources, missing, known, notes } = recipe
-  return { services, env, setup, checks, secrets, caches, ...(resources ? { resources } : {}), missing, known, notes }
+  const { services, env, install, setup, checks, secrets, caches, resources, missing, known, notes } = recipe
+  // A recipe written before it had the part has nothing to install.
+  return { services, env, install: install ?? [], setup, checks, secrets, caches, ...(resources ? { resources } : {}), missing, known, notes }
 }
 
 /** What an environment variable can be called. */
@@ -211,6 +217,7 @@ export function parseRecipe(input: unknown, github: string, factory: Factory, so
   return {
     services,
     env: stringMap(input.env, fieldOf('env')),
+    install: commands(input.install),
     setup: commands(input.setup),
     checks: commands(input.checks),
     secrets,

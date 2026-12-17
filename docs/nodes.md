@@ -38,7 +38,7 @@ A repository whose tests start containers asks for a privileged container, and i
 
 ## Saved environments across nodes
 
-A repository's saved environment ([environments](environments.md#caches-and-saved-environments)) crosses nodes through the server. The node that saves one hands it over (`data/snapshots`, one per repository), and a node that lacks it loads it from there instead of creating the environment from the start. Caches are not shared between nodes; a node that lacks one starts it empty.
+A repository's saved environment ([environments](environments.md#caches-and-saved-environments)) crosses nodes through the server. The node that saves one hands it over (`data/snapshots`: one per repository as it was created, and one more with what the repository's recipe has installed in it), and a node that lacks it loads it from there instead of creating the environment from the start. Caches are not shared between nodes; a node that lacks one starts it empty.
 
 ## Tasks that wait
 

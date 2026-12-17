@@ -314,6 +314,16 @@ function Form({
       </Part>
 
       <Part title={t("definition.editor.commands.title")}>
+        <Field label={t("definition.editor.commands.install")} help={t("definition.editor.commands.installHelp")}>
+          {(props, labelledBy) => (
+            <Lines
+              aria-labelledby={labelledBy}
+              aria-describedby={props["aria-describedby"]}
+              value={draft.install}
+              onChange={install => onChange({ install })}
+            />
+          )}
+        </Field>
         <Field label={t("definition.editor.commands.setup")} help={t("definition.editor.commands.setupHelp")}>
           {(props, labelledBy) => (
             <Lines aria-labelledby={labelledBy} aria-describedby={props["aria-describedby"]} value={draft.setup} onChange={setup => onChange({ setup })} />

@@ -63,6 +63,7 @@ const task = (id: string, repo = 'app'): Task => ({
 const recipe = (setup: string[]): Recipe => ({
   services: [],
   env: {},
+  install: [],
   setup,
   checks: ['npm test'],
   caches: [],

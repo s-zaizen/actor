@@ -33,6 +33,8 @@ export function briefing(task: Task, recipe: Recipe): string {
   )
   const env = Object.keys(recipe.env)
   if (env.length) lines.push(`The environment variables that say where things are, and the like, are set: ${env.join(' ')}`)
+  if (recipe.install.length)
+    lines.push('These were installed in the environment, and are there from its start:', ...recipe.install.map(command => `- ${command}`))
   if (recipe.setup.length) lines.push("The project's setup has been run:", ...recipe.setup.map(command => `- ${command}`))
   if (recipe.caches.length)
     lines.push(`These folders are caches shared with the other tasks of this repository. Do not delete them: ${recipe.caches.join(' ')}`)

@@ -12,9 +12,24 @@ import type { Task } from '../core/task.ts'
 import { RECIPE_FILE } from './briefing.ts'
 import { agentName, call, remoteEnv } from './call.ts'
 import { attach, cacheVolumes, confine, containerId } from './containers.ts'
-import { devcontainer, up } from './devcontainer.ts'
+import { devcontainer, saveInstalled, up } from './devcontainer.ts'
 import { checkout } from './git.ts'
-import { filled, network, note, operatorEnv, progress, recipeNow, report, restMarker, saveRecipe, serviceUnit, sleep, stopped, workDir } from './job.ts'
+import {
+  filled,
+  installMarker,
+  network,
+  note,
+  operatorEnv,
+  progress,
+  recipeNow,
+  report,
+  restMarker,
+  saveRecipe,
+  serviceUnit,
+  sleep,
+  stopped,
+  workDir,
+} from './job.ts'
 import { diskFull, memoryFailure, memoryKills } from './memory.ts'
 import { confinement } from './containers.ts'
 
@@ -185,6 +200,38 @@ async function startService(task: Task, factory: Factory, service: Service, main
 }
 
 /**
+ * Install what the recipe says the environment itself needs, unless it is in it: an environment started from the
+ * one that was saved with it has it, and so has this task's own once it was installed there. `untouched` says
+ * that nothing has happened in the environment since it was created: it is then saved with what was installed,
+ * and the repository's next task starts from that. An environment the agent has worked in is not saved.
+ */
+async function install(task: Task, repo: Repository, recipe: Recipe, untouched: boolean): Promise<void> {
+  const marker = installMarker(task)
+  const wanted = JSON.stringify(recipe.install)
+  const first = !existsSync(marker)
+  if (!first && readFileSync(marker, 'utf8') === wanted) return
+  for (const command of recipe.install) {
+    note(task.id, 'prepare', { ja: `インストール: ${command}`, en: `Install: ${command}` })
+    const result = await devcontainer(task, 'exec', ['bash', '-lc', command], progress, progress)
+    progress('')
+    if (stopped.has(task.id)) throw new Error('Stopped.')
+    if (result.code !== 0) {
+      const tail = `${result.stdout}\n${result.stderr}`
+        .split(/\r?\n/)
+        .filter(line => line.trim())
+        .slice(-20)
+        .join('\n')
+      throw new Problem({
+        ja: `インストールの「${command}」が失敗しました（終了コード ${result.code}）。\n${tail}`,
+        en: `The install command "${command}" failed (exit code ${result.code}).\n${tail}`,
+      })
+    }
+  }
+  writeFileSync(marker, wanted)
+  if (recipe.install.length && first && untouched) await saveInstalled(task, repo.github, recipe.install)
+}
+
+/**
  * Run the project's own setup in the task's environment, once per task and
  * again when the recipe's setup changes.
  */
@@ -284,17 +331,22 @@ export async function companions(task: Task, factory: Factory, repo: Repository)
   rmSync(restMarker(task), { force: true })
   let recipe = recipeNow
   let failure: Localized | undefined
+  // As it was created, until the agent works in it to write the recipe or to correct it.
+  let untouched = true
   const killsBefore = await memoryKills(task)
   for (let attempt = 0; ; attempt++) {
     try {
-      if (!recipe || failure)
+      if (!recipe || failure) {
+        untouched = false
         recipe = await investigate(
           task,
           factory,
           repo,
           failure &&
-            `${recipe ? `${JSON.stringify({ services: recipe.services, env: recipe.env, setup: recipe.setup }, null, 2)}\n\n` : ''}${inLanguage(failure, 'en')}`,
+            `${recipe ? `${JSON.stringify({ services: recipe.services, env: recipe.env, install: recipe.install, setup: recipe.setup }, null, 2)}\n\n` : ''}${inLanguage(failure, 'en')}`,
         )
+      }
+      await install(task, repo, recipe, untouched)
       if (recipe.services.length) {
         await run('docker', ['network', 'create', network(task)], { env: containerEnv() })
         const main = await containerId(task)
@@ -303,7 +355,7 @@ export async function companions(task: Task, factory: Factory, repo: Repository)
         for (const service of recipe.services) await startService(task, factory, service, main, rested && attempt === 0)
       }
       await setup(task, recipe)
-      if (recipe.services.length || recipe.setup.length || recipe.lastStart)
+      if (recipe.services.length || recipe.install.length || recipe.setup.length || recipe.lastStart)
         recipe = saveRecipe({ ...recipe, lastStart: { ok: true, at: new Date().toISOString() } })
       const given = operatorEnv.get(task.id) ?? {}
       const unset = recipe.secrets.filter(secret => !(secret.name in given)).map(secret => secret.name)

@@ -32,7 +32,8 @@ What a project expects before work can start is the same for every task, and nob
 | --- | --- |
 | `services` | What has to run beside it, in order: an image as it is (a database), or another repository of the definition started in its own environment with a command. Each has a name, which is its host name on the task's own network, and a port actor waits for. |
 | `env` | The environment variables that point the repository at the services. |
-| `setup` | The project's own setup commands: install, build, migrate, seed. |
+| `install` | What the environment itself lacks for the work: system packages, a browser, fonts. Installed once and kept with the saved environment (below). |
+| `setup` | The project's own setup commands: install, build, migrate, seed. Run in every task. |
 | `checks` | The project's tests and checks; the stages are told to run the ones a change touches. |
 | `secrets` | The names of the values only the operator has, with what each is for. |
 | `caches` | Folders kept between tasks (below). |
@@ -41,7 +42,7 @@ What a project expects before work can start is the same for every task, and nob
 | `known` | Checks seen to fail on the unchanged base, so that later tasks do not take them for their own doing. |
 | `notes` | What whoever works there should know. |
 
-The instructions Claude Code gets for this are `server/src/node/environment.md`. The recipe is kept in `data/recipes/` and later tasks start from it. actor starts the services on the task's network, waits for each port, then runs the setup. When a start or the setup fails, Claude Code gets the failure and corrects the recipe, twice at most. A recipe the operator wrote or edited is not rewritten by Claude Code.
+The instructions Claude Code gets for this are `server/src/node/environment.md`. The recipe is kept in `data/recipes/` and later tasks start from it. actor installs what the recipe lists under `install`, starts the services on the task's network, waits for each port, then runs the setup. When a start or the setup fails, Claude Code gets the failure and corrects the recipe, twice at most. A recipe the operator wrote or edited is not rewritten by Claude Code.
 
 Every stage is told what runs, which variables are set, what the setup did, which checks the project defines, which values are missing, which checks are known to fail, and what it may use of the node: its memory, which is a limit, and its CPUs, which are a share that grows to every core while the node is not busy. It is told to give each command a time limit that fits it. A failure that is not among the known ones is the change's doing until the stage has seen the same check fail without the change. The stages also get the recipe as a file (`.actor/environment.json`) and correct it when they find it differs from what is there: something listed as missing that works, a check that cannot run as written, a check that fails on the unchanged base. Such a correction is a proposal: the Self Improvement page shows it with the task's reasons, and it becomes the recipe only when the operator approves it.
 
@@ -56,6 +57,8 @@ A repository's variables and secrets (API keys, client secrets, anything its `.e
 A task's clone, branch, containers, database and network are its own. What is shared is only what a recipe lists under `caches`: folders of an environment that hold downloaded dependencies or build output, such as a pnpm store or cargo's `target` and registry. Each is a Docker volume per repository and folder, mounted into every task of that repository and kept when a task ends, so that a later task downloads and builds only what changed.
 
 The environment itself is kept too. Once a repository's environment has been created on a node (its image built, its features installed, its creation scripts run), actor saves the container as an image, before anything of the task is in it. The repository's next task on that node starts from the saved image and skips the build and the scripts `onCreateCommand`, `updateContentCommand` and `postCreateCommand`. The image is named after what defines the environment, so a change to the repository's `.devcontainer`, Compose file or `Dockerfile` makes a new one, and an environment that does not start from its saved image is created from the start again. A node that saves an environment hands it to the server, and a node that lacks it loads it from there ([nodes](nodes.md)).
+
+What a recipe lists under `install` is kept the same way. In an environment as it was created, actor runs those commands and saves the result as a second image beside the first, named after the commands as well. A task starts from that one where there is one, and installs nothing; where the commands have changed, it starts from the environment as it was created, installs, and saves anew. Only an environment in which nothing else has happened is saved: the task in which the agent writes a repository's first recipe installs for itself, and the next task saves. What `setup` does is not kept: it runs in every task, on that task's clone.
 
 The settings page lists each node's caches and saved environments with their sizes, and removes one on request.
 
