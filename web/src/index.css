@@ -402,21 +402,10 @@ main {
     block-size: auto;
   }
 }
-/* The proposal being read on the self improvement page: the next one comes in when one is answered. */
-.proposal-pane {
-  transition:
-    opacity 200ms ease-out,
-    translate 200ms cubic-bezier(0.2, 0, 0, 1);
-  @starting-style {
-    opacity: 0;
-    translate: 0 0.5rem;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .sidebar,
   .sidebar::backdrop,
-  .disclosure::details-content,
-  .proposal-pane {
+  .disclosure::details-content {
     transition: none;
   }
 }

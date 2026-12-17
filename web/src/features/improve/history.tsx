@@ -32,7 +32,10 @@ function Decided({ proposal, onDone }: { proposal: Improvement; onDone: () => vo
             className="size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
           />
           <span className={cn("label w-12 shrink-0 normal-case", STATE[proposal.status])}>{t(`improve.status.${proposal.status}`)}</span>
-          <span className="min-w-0 flex-1">{localize(proposal.title)}</span>
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
+            {localize(proposal.title)}
+            <Kind kind="definition" />
+          </span>
           <span className="text-xs text-muted-foreground">{timeAgo(proposal.decided_at ?? proposal.created_at)}</span>
         </summary>
         <div className="flex flex-col gap-5 px-4 pt-2 pb-5 @xl/page:pl-[2.625rem]">
@@ -93,7 +96,10 @@ function AnsweredRecipe({ recipe }: { recipe: Answered }) {
 
 const FILTERS = ["all", "approved", "rejected", "reverted"] as const
 
-/** What was decided, narrowed to one answer when the operator asks: approved ones are what the definition runs on now. */
+/**
+ * What was decided, folded away under its heading so that the page stays with the one proposal being decided;
+ * opened, it is narrowed to one answer when the operator asks. Approved ones are what the factory runs on now.
+ */
 export function History({ proposals, recipes, onDone }: { proposals: Improvement[]; recipes: Answered[]; onDone: () => void }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all")
   // Both kinds in one list, by when each was answered, the newest first.
@@ -104,35 +110,41 @@ export function History({ proposals, recipes, onDone }: { proposals: Improvement
   const count = (status: (typeof FILTERS)[number]) => (status === "all" ? rows.length : rows.filter(row => row.status === status).length)
   const shown = filter === "all" ? rows : rows.filter(row => row.status === filter)
   return (
-    <section aria-labelledby="decided-heading" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 id="decided-heading" className="text-lg">
-          {t("improve.decided")}
-        </h2>
-        {/* Buttons that narrow one list, not tabs: there is one panel. */}
-        <div role="group" aria-label={t("improve.filter.label")} className="flex flex-wrap gap-1">
-          {FILTERS.filter(status => status === "all" || count(status) > 0).map(status => (
-            <button
-              key={status}
-              type="button"
-              aria-pressed={filter === status}
-              onClick={() => setFilter(status)}
-              className="cursor-pointer border px-2 py-1 text-xs text-muted-foreground hover:text-foreground aria-pressed:border-foreground aria-pressed:text-foreground aria-pressed:underline aria-pressed:underline-offset-4"
-            >
-              {t(`improve.filter.${status}`)} <span className="code-text">{count(status)}</span>
-            </button>
-          ))}
+    <section aria-labelledby="decided-heading" className="flex flex-col gap-1.5">
+      <h2 id="decided-heading" className="label">
+        {t("improve.decided")}
+      </h2>
+      {/* The heading stays outside the summary, where a screen reader still finds it as one. */}
+      <details>
+        <summary className="w-fit cursor-pointer py-1 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+          {t("improve.decidedShow", { count: rows.length })}
+        </summary>
+        <div className="flex flex-col gap-3 pt-3">
+          {/* Buttons that narrow one list, not tabs: there is one panel. */}
+          <div role="group" aria-label={t("improve.filter.label")} className="flex flex-wrap gap-1">
+            {FILTERS.filter(status => status === "all" || count(status) > 0).map(status => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={filter === status}
+                onClick={() => setFilter(status)}
+                className="cursor-pointer border px-2 py-1 text-xs text-muted-foreground hover:text-foreground aria-pressed:border-foreground aria-pressed:text-foreground aria-pressed:underline aria-pressed:underline-offset-4"
+              >
+                {t(`improve.filter.${status}`)} <span className="code-text">{count(status)}</span>
+              </button>
+            ))}
+          </div>
+          <ul role="list" className="flex flex-col divide-y border">
+            {shown.map(row =>
+              "proposal" in row ? (
+                <Decided key={row.proposal.id} proposal={row.proposal} onDone={onDone} />
+              ) : (
+                <AnsweredRecipe key={`recipe:${row.recipe.decided_at}`} recipe={row.recipe} />
+              ),
+            )}
+          </ul>
         </div>
-      </div>
-      <ul role="list" className="flex flex-col divide-y border">
-        {shown.map(row =>
-          "proposal" in row ? (
-            <Decided key={row.proposal.id} proposal={row.proposal} onDone={onDone} />
-          ) : (
-            <AnsweredRecipe key={`recipe:${row.recipe.decided_at}`} recipe={row.recipe} />
-          ),
-        )}
-      </ul>
+      </details>
     </section>
   )
 }

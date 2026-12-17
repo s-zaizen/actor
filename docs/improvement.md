@@ -39,7 +39,7 @@ The Self Improvement page has Claude Code read what the tasks of the last 14 day
 
 Nothing changes until the operator approves a proposal. An approved one is written into the definition for the next task, and can be taken out again; one whose text no longer stands in the definition cannot be approved. A rejection, with the reason given, is told to the next look. The look is one `claude -p` call on the server, without tools, on the model and the effort of the definition; it starts when the operator asks for it.
 
-The same page lists the corrections that tasks proposed to repositories' recipes ([environments](environments.md#the-recipe)), to approve or reject in the same queue.
+The same page brings up the corrections that tasks proposed to repositories' recipes ([environments](environments.md#the-recipe)), to approve or reject like a proposal to the definition. Whatever waits is decided one at a time: the page shows one proposal whole, with what is there now beside what would be there once it is approved (for a recipe, each part the correction changes), and answering it brings up the next; the others wait in a short list under it, and one can be left for later. What was decided, of either kind, stays at the foot of the page, folded away, with the change it was decided on.
 
 ## Comparing runs
 

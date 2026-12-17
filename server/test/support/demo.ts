@@ -105,12 +105,13 @@ await factory.until(published.id, 'done')
 
 // One that waits for review after being sent back once, with a correction to the recipe.
 const recipe = {
-  changes: ['The tests need Node.js 22.'],
+  changes: ['The tests need Node.js 22, which the environment does not have.'],
   services: [],
   env: {},
+  install: ['nvm install 22'],
   setup: [],
   checks: ['node --test'],
-  secrets: [],
+  secrets: [{ name: 'GREETING_API_KEY', description: 'Greets through the greeting service', required: false }],
   caches: [],
   missing: [],
   known: [],
