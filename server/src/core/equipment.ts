@@ -79,7 +79,7 @@ export const TOOLS: Tool[] = [
       '[ -n "$(ls -A "$d/browsers")" ] || "$T/bin/agent-browser" install >/dev/null 2>&1 || true',
     ].join('\n'),
     briefing:
-      "`agent-browser` is installed: a browser you drive from the shell, headless. Use it to look at a user interface running and to take screenshots. Before its first use in a task, run `agent-browser skills get core` and follow what it says. It needs a Chrome or Chromium to drive: when `agent-browser doctor` finds none (it downloads none on Linux arm64), get one the way the environment allows (the system's package, or the build Playwright downloads) with the libraries and fonts it needs, point `AGENT_BROWSER_EXECUTABLE_PATH` at it, and write the commands that worked into the recipe's setup so that later tasks start with it.",
+      "`agent-browser` is installed: a browser you drive from the shell, headless. Use it to look at a user interface running and to take screenshots. Before its first use in a task, run `agent-browser skills get core` and follow what it says. Every call you make is another round with the model over the whole conversation, so put the steps of one check into a single command (open the page, act on it, read back what shows that it worked), not one step to a call. It needs a Chrome or Chromium to drive: when `agent-browser doctor` finds none (it downloads none on Linux arm64), get one the way the environment allows (the system's package, or the build Playwright downloads) with the libraries and fonts it needs, point `AGENT_BROWSER_EXECUTABLE_PATH` at it, and write the commands that worked into the recipe's `install`, and the variable into its `env`, so that later tasks start with it.",
   },
   {
     id: 'rtk',
