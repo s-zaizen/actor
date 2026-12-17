@@ -272,7 +272,9 @@ switch (command) {
   }
 
   case 'stats':
-    out(state.docker(docker => docker.containers.filter(container => container.running).map(container => `${container.name}\t512MiB / 8GiB\t1.50%`)).join('\n'))
+    // A container holds what a task of the default size is given for: once a node has sampled it, which it does as
+    // time passes, the repository's tasks are still asked the default, so nothing here depends on how fast a test runs.
+    out(state.docker(docker => docker.containers.filter(container => container.running).map(container => `${container.name}\t5GiB / 8GiB\t1.50%`)).join('\n'))
     break
 
   case 'system':
