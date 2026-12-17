@@ -79,6 +79,8 @@ export interface Answered extends Proposal {
   github: string
   answer: 'approved' | 'rejected'
   decided_at: string
+  /** The recipe as it stood when the answer was given, so that what was decided on can still be shown; null when there was none. */
+  current?: Recipe | null
 }
 
 const ANSWERED = join(DATA, 'proposals-answered')
@@ -86,8 +88,8 @@ const ANSWERED = join(DATA, 'proposals-answered')
 /** How many answered proposals are kept; the oldest go first. */
 const KEPT = 100
 
-export function keepAnswer(github: string, proposal: Proposal, answer: Answered['answer']): void {
-  const kept: Answered = { ...proposal, github, answer, decided_at: new Date().toISOString() }
+export function keepAnswer(github: string, proposal: Proposal, answer: Answered['answer'], current: Recipe | undefined): void {
+  const kept: Answered = { ...proposal, github, answer, decided_at: new Date().toISOString(), current: current ?? null }
   save(join(ANSWERED, `${Date.now().toString(36).padStart(9, '0')}.json`), JSON.stringify(kept, null, 2))
   for (const old of answeredFiles().slice(KEPT)) rmSync(join(ANSWERED, old), { force: true })
 }

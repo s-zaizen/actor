@@ -462,10 +462,10 @@ export interface Scores {
 
 export interface Improvements {
   proposals: Improvement[]
-  /** Corrections to repositories' recipes that tasks proposed and the operator has not answered; `name` is the repository's. */
-  recipes: (Proposal & { name: string })[]
-  /** The corrections to recipes the operator has answered, the newest first. */
-  answered: (Proposal & { name: string; answer: "approved" | "rejected"; decided_at: string })[]
+  /** Corrections to repositories' recipes that tasks proposed and the operator has not answered; `name` is the repository's, `current` its recipe as it stands. */
+  recipes: (Proposal & { name: string; current?: Recipe | null })[]
+  /** The corrections to recipes the operator has answered, the newest first; `current` is the recipe as it stood then, where that was kept. */
+  answered: (Proposal & { name: string; answer: "approved" | "rejected"; decided_at: string; current?: Recipe | null })[]
   /** How the last look at the records went; null when there has been none since the server started. */
   look: { at: string; running: boolean; found?: number; dropped?: number; note?: Localized; cost?: number; error?: Localized } | null
   signedIn: boolean

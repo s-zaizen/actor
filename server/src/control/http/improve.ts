@@ -1,17 +1,21 @@
 import { Hono } from 'hono'
 import { loadFactory } from '../definition.ts'
 import { apply, improvements, lastLook, reject, startLook, stopLook } from '../improve.ts'
-import { answered, readProposal } from '../recipes.ts'
+import { answered, readProposal, readRecipe } from '../recipes.ts'
 import { claudeToken } from '../../core/credentials.ts'
 
 /** Self improvement: the changes Claude Code proposed, to the definition and to the repositories' recipes, and the operator's answer to each. */
 export const routes = new Hono()
 
-/** The corrections to a repository's recipe that a task proposed and the operator has not answered (`/api/recipes/:name/proposal` answers one). */
+/**
+ * The corrections to a repository's recipe that a task proposed and the operator has not answered
+ * (`/api/recipes/:name/proposal` answers one), each with the recipe as it stands (`current`), so that the page can
+ * show what the correction changes.
+ */
 const recipeProposals = () =>
   Object.entries(loadFactory().repositories).flatMap(([name, repo]) => {
     const proposal = readProposal(repo.github)
-    return proposal ? [{ name, ...proposal }] : []
+    return proposal ? [{ name, ...proposal, current: readRecipe(repo.github) ?? null }] : []
   })
 
 /** The ones the operator has answered, under the name each repository has now, or its GitHub name when it is no longer in the definition. */

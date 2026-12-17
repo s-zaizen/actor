@@ -223,8 +223,8 @@ routes.post('/api/recipes/:name/proposal', async c => {
   const proposal = readProposal(repo.github)
   if (!proposal) return c.json({ error: { ja: '修正案はもうありません。', en: 'The proposal is no longer there.' } }, 404)
   const { accept } = (await c.req.json()) as { accept?: boolean }
+  const recipe = readRecipe(repo.github)
   if (accept) {
-    const recipe = readRecipe(repo.github)
     // The operator's recipe stays the operator's; what was measured and how the last start went are not the proposal's to say.
     saveRecipe(repo.github, {
       ...proposal.recipe,
@@ -234,7 +234,7 @@ routes.post('/api/recipes/:name/proposal', async c => {
       lastStart: recipe?.lastStart,
     })
   }
-  keepAnswer(repo.github, proposal, accept ? 'approved' : 'rejected')
+  keepAnswer(repo.github, proposal, accept ? 'approved' : 'rejected', recipe)
   removeProposal(repo.github)
   return c.json({ ok: true })
 })

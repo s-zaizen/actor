@@ -264,6 +264,8 @@ describe("a repository's recipe", () => {
       const [proposal] = (await factory.api('/api/improvements')).body.recipes
       assert.deepEqual([proposal.name, proposal.task, proposal.title, proposal.reasons], ['plain', task.id, task.title, ['The tests need a build first.']])
       assert.deepEqual(proposal.recipe.setup, ['echo built'])
+      // The recipe as it stands comes with it: the page shows what the proposal changes in it.
+      assert.deepEqual(proposal.current.setup, [])
       assert.deepEqual((await recipeOf('plain')).setup, [])
       await post('/api/recipes/plain/proposal', { accept: true })
       assert.deepEqual((await recipeOf('plain')).setup, ['echo built'])

@@ -383,6 +383,8 @@ describe("the page's API", () => {
         after.answered.map((entry: Record<string, unknown>) => [entry.name, entry.answer, entry.task, entry.reasons]),
         [['app', 'approved', 'tsome', ['The build was missing.']]],
       )
+      // With the recipe it was read against, so that what was decided on can still be shown.
+      assert.deepEqual([after.answered[0].current.setup, after.answered[0].recipe.setup], [recipe.setup, ['npm ci', 'npm run build']])
     })
 
     it('drops a correction the operator does not want', async () => {
