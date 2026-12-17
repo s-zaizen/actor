@@ -112,6 +112,30 @@ describe("the operator's own model", () => {
       assert.ok(results.some(block => block.type === 'tool_result' && block.content === 'Successfully replaced 1 block(s).'))
     })
 
+    it('gives pi, in its own folder of the environment, a time limit for the commands the model gave none, and tells every call so', async () => {
+      const extension = join(factory.standins.dir, 'homes', `actor-${id}-app`, '.actor-pi', 'agent', 'extensions', 'actor-limits.js')
+      const handlers: Record<string, (event: { toolName: string; input: Record<string, unknown> }) => void> = {}
+      const loaded = (await import(extension)) as { default: (pi: { on: (name: string, handler: (typeof handlers)[string]) => void }) => void }
+      loaded.default({ on: (name, handler) => void (handlers[name] = handler) })
+      /** What a call's arguments are once pi has let the extension see them. */
+      const seen = (toolName: string, input: Record<string, unknown>) => (handlers.tool_call({ toolName, input }), input)
+      assert.deepEqual(seen('bash', { command: 'npm test' }), { command: 'npm test', timeout: 600 })
+      assert.deepEqual(seen('bash', { command: 'npm run build', timeout: 1800 }), { command: 'npm run build', timeout: 1800 })
+      assert.deepEqual(seen('read', { path: 'README.md' }), { path: 'README.md' })
+      const calls = asked('pi', id)
+      for (const call of calls)
+        assert.match(
+          call.system as string,
+          /(^|\n\n)A command you give no time limit is ended after 10 minutes\. Give one that needs longer a time limit of its own\.$/,
+        )
+      // The writing of the recipe is told nothing of an environment that is not there yet, and this all the same.
+      assert.deepEqual(
+        [calls[0].kind, calls[0].system],
+        ['recipe', 'A command you give no time limit is ended after 10 minutes. Give one that needs longer a time limit of its own.'],
+      )
+      assert.match(calls[1].system as string, /^About this environment \(from actor\)\n/)
+    })
+
     it('comes to the review with its report, its change, and no cost', async () => {
       const task = (await get(`/api/tasks/${id}`)).body
       assert.deepEqual([task.status, task.cost_usd], ['review', 0])

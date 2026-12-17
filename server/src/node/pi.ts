@@ -29,6 +29,26 @@ const NODE = {
 const CONTEXT = 262_144
 const MAX_TOKENS = 32_768
 
+/**
+ * How long a command may run that the model gave no time limit, in seconds. pi's own tool gives such a command none,
+ * and one that waits for something that never comes then holds its stage for ever.
+ */
+export const COMMAND_SECONDS = 600
+
+/**
+ * What actor adds to pi in an environment: an extension, in the folder pi loads its own from, that gives a command
+ * without a time limit that one. It uses nothing but what pi hands an extension, so it needs no module of pi's.
+ */
+export const LIMITS = `export default function (pi) {
+  pi.on('tool_call', event => {
+    if (event.toolName === 'bash' && event.input && event.input.timeout === undefined) event.input.timeout = ${COMMAND_SECONDS}
+  })
+}
+`
+
+/** Told to every call of pi beside what is told about the environment: Claude Code's own tool says as much of its commands. */
+const COMMANDS = `A command you give no time limit is ended after ${COMMAND_SECONDS / 60} minutes. Give one that needs longer a time limit of its own.`
+
 /** Where OpenRouter's chat API is. */
 const ROUTER_CHAT = 'https://openrouter.ai/api/v1'
 
@@ -122,8 +142,10 @@ export function onOpenRouter(model: Listed): Model {
 const BOOT = `set -e
 export PATH="$HOME/.local/bin:${TOOLS_PATH}:$PATH"
 P="$HOME/.actor-pi"
-mkdir -p "$P/agent"
+mkdir -p "$P/agent/extensions"
 printf '%s' "$ACTOR_PI_MODELS" > "$P/agent/models.json"
+cat > "$P/agent/extensions/actor-limits.js" <<'ACTOR'
+${LIMITS}ACTOR
 [ -d "$HOME/.claude/skills" ] && set -- --skill "$HOME/.claude/skills" "$@"
 export PI_OFFLINE=1
 if command -v pi >/dev/null 2>&1; then exec pi --agent-dir "$P/agent" "$@"; fi
@@ -314,7 +336,8 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
         'read,bash,edit,write,grep,find,ls',
         // A task that was on Claude Code before keeps that session's name; pi's conversation is its own.
         ...(call.session ? ['--session-id', session] : ['--no-session']),
-        ...(call.briefing ? ['--append-system-prompt', call.briefing] : []),
+        '--append-system-prompt',
+        [call.briefing, COMMANDS].filter(Boolean).join('\n\n'),
         '--',
         ask,
       ],
@@ -333,7 +356,7 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
             .slice(0, 300)
           call.onCall?.(`${event.toolName}: ${what}`)
           if (event.toolName === 'bash' && event.toolCallId) {
-            const limit = typeof event.args?.timeout === 'number' ? event.args.timeout : undefined
+            const limit = typeof event.args?.timeout === 'number' ? event.args.timeout : COMMAND_SECONDS
             underway.set(event.toolCallId, { text: what, since: Date.now(), limit })
           }
         }
