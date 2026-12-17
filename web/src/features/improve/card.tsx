@@ -4,8 +4,9 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Body, Kind, createdOf, untouched } from "@/features/improve/proposal"
+import { Body, Kind, ProposedBy, createdOf, untouched } from "@/features/improve/proposal"
 import type { Item } from "@/features/improve/proposal"
+import { changeHeading } from "@/features/improve/recipe-changes"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
 import { timeAgo } from "@/lib/format"
@@ -61,23 +62,24 @@ function Answer({ item, about, next, onDone, onLater }: { item: Item; about: str
       </form>
     )
   }
+  // The two answers stand together at the end, where the eye ends the card; passing it over stands apart.
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-3">
+      {onLater && (
+        <Button variant="ghost" disabled={busy} onClick={onLater}>
+          {t("improve.later")}
+        </Button>
+      )}
+      <div className="ms-auto flex flex-wrap items-center gap-2">
         <Button variant="outline" disabled={busy} aria-describedby={about} onClick={() => (item.kind === "definition" ? setRejecting(true) : reject())}>
           <XIcon />
           {t("improve.reject")}
         </Button>
-        {onLater && (
-          <Button variant="ghost" disabled={busy} onClick={onLater}>
-            {t("improve.later")}
-          </Button>
-        )}
+        <Button disabled={busy} aria-describedby={about} onClick={approve}>
+          <CheckIcon />
+          {t(next ? "improve.approveNext" : "improve.approve")}
+        </Button>
       </div>
-      <Button disabled={busy} aria-describedby={about} onClick={approve}>
-        <CheckIcon />
-        {t(next ? "improve.approveNext" : "improve.approve")}
-      </Button>
     </div>
   )
 }
@@ -118,12 +120,13 @@ export function ReviewCard({
         </div>
         <span className="text-xs text-muted-foreground">{timeAgo(createdOf(item))}</span>
       </div>
-      {/* A sentence, so in the face of running text; and a place the focus is put, not a control. */}
-      <h2 ref={heading} id={title} tabIndex={-1} aria-describedby={position} className="font-sans text-xl leading-snug tracking-normal outline-none">
-        {item.kind === "definition"
-          ? localize(item.proposal.title)
-          : t("improve.recipe.asks", { title: item.proposal.title || item.proposal.task, name: item.proposal.name })}
-      </h2>
+      <div className="flex flex-col gap-2">
+        {/* A sentence, so in the face of running text; and a place the focus is put, not a control. */}
+        <h2 ref={heading} id={title} tabIndex={-1} aria-describedby={position} className="font-sans text-xl leading-snug tracking-normal outline-none">
+          {item.kind === "definition" ? localize(item.proposal.title) : changeHeading(item.proposal.name, item.proposal.current, item.proposal.recipe)}
+        </h2>
+        {item.kind === "recipe" && <ProposedBy task={item.proposal.task} title={item.proposal.title} />}
+      </div>
       <Body item={item} />
       <p className="max-w-prose text-sm text-muted-foreground">
         {item.kind === "definition"

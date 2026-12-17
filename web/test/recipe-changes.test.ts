@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import { partLabel, recipeChanges, untouchedParts } from "../src/features/improve/recipe-changes.ts"
+import { changeHeading, partLabel, recipeChanges, untouchedParts } from "../src/features/improve/recipe-changes.ts"
 import { setLanguage } from "../src/i18n.ts"
 import type { Recipe } from "../src/lib/types.ts"
 
@@ -117,6 +117,20 @@ describe("recipeChanges", () => {
     assert.deepEqual(changes(RECIPE, { ...RECIPE, setup: ["npm run migrate", "npm ci"] }), {
       setup: { removed: ["npm ci", "npm run migrate"], added: ["npm run migrate", "npm ci"] },
     })
+  })
+
+  it("says in a sentence what a correction does: the entries it takes out or adds, else the parts it corrects", () => {
+    setLanguage("ja")
+    const known = { command: "npm audit", failure: "exits with 1", cause: "an old unzipper", commit: "abc1234def5678" }
+    const failing = { ...RECIPE, known: [known, { ...known, command: "npm run e2e" }] }
+    assert.equal(changeHeading("acme/app", failing, { ...failing, known: [failing.known[1]] }), "「変更していなくても失敗する検査」から 1 件を外す")
+    setLanguage("en")
+    assert.equal(changeHeading("acme/app", RECIPE, { ...RECIPE, checks: ["npm test", "npm run lint", "npm run e2e"] }), "Add 2 to “Tests and checks”")
+    assert.equal(changeHeading("acme/app", RECIPE, { ...RECIPE, setup: ["npm ci", "npm run build"] }), "Correct “Setup”")
+    assert.equal(changeHeading("acme/app", RECIPE, { ...RECIPE, setup: [], notes: "" }), "Correct “Setup”, “Notes”")
+    assert.equal(changeHeading("acme/app", RECIPE, RECIPE), "Correct the recipe of acme/app")
+    assert.equal(changeHeading("acme/app", undefined, RECIPE), "Correct the recipe of acme/app")
+    assert.equal(changeHeading("acme/app", null, RECIPE), "Write a recipe for acme/app")
   })
 
   it("has everything come when there was no recipe before, and takes a recipe written before a part existed", () => {

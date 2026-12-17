@@ -1,6 +1,8 @@
 import { t } from "@/i18n"
 import type { Recipe, Service } from "@/lib/types"
 
+export type Known = Recipe["known"][number]
+
 /**
  * What a correction changes in a recipe, part by part: the part as it is beside the part as it would be, with the
  * entries that go and the entries that come. A recipe is lists of entries (commands, variables, services), so the
@@ -46,6 +48,10 @@ const service = (entry: Service) =>
     ...(entry.caches ?? []),
   ].join("\n  ")
 
+/** A known failure as one entry: its command, how it fails, then why and the commit it was seen on. */
+export const knownText = (known: Known) =>
+  [known.command, known.failure, [known.cause, known.commit && `(${known.commit.slice(0, 9)})`].filter(Boolean).join(" ")].filter(Boolean).join("\n  ")
+
 /** A part of a recipe as its entries, each a text. */
 function entries(recipe: Recipe, part: Part): string[] {
   switch (part) {
@@ -69,9 +75,7 @@ function entries(recipe: Recipe, part: Part): string[] {
         ...(recipe.caches ?? []),
       ]
     case "known":
-      return (recipe.known ?? []).map(known =>
-        [known.command, known.failure, [known.cause, known.commit && `(${known.commit.slice(0, 9)})`].filter(Boolean).join(" ")].filter(Boolean).join("\n  "),
-      )
+      return (recipe.known ?? []).map(knownText)
     case "notes":
       return recipe.notes?.trim() ? [recipe.notes.trim()] : []
   }
@@ -93,6 +97,22 @@ export function recipeChanges(before: Recipe | null, after: Recipe): PartChange[
     const moved = removed.length + added.length === 0
     return [{ part, before: was, after: is, removed: moved ? was : removed, added: moved ? is : added }]
   })
+}
+
+/**
+ * What a correction does to the recipe of `name`, in a sentence: the entries it takes out of a part or adds to
+ * it, or the parts it corrects. Without a recipe before, it writes one; where the recipe it was read against is
+ * not known, it corrects the recipe.
+ */
+export function changeHeading(name: string, before: Recipe | null | undefined, after: Recipe): string {
+  if (before === null) return t("improve.recipe.create", { name })
+  const changes = before ? recipeChanges(before, after) : []
+  const quoted = ({ part }: PartChange) => t("improve.quoted", { text: partLabel(part) })
+  if (changes.length === 0) return t("improve.recipe.fix", { name })
+  const [change] = changes
+  if (changes.length === 1 && change.added.length === 0) return t("improve.recipe.drops", { part: quoted(change), count: change.removed.length })
+  if (changes.length === 1 && change.removed.length === 0) return t("improve.recipe.adds", { part: quoted(change), count: change.added.length })
+  return t("improve.recipe.fixParts", { parts: changes.map(quoted).join(t("improve.comma")) })
 }
 
 /** The parts that hold something and stay as they are: what a correction leaves alone. */

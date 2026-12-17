@@ -4,7 +4,7 @@ import { ChevronRightIcon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { Body, Kind } from "@/features/improve/proposal"
+import { Body, Kind, ProposedBy } from "@/features/improve/proposal"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
 import { timeAgo } from "@/lib/format"
@@ -87,6 +87,7 @@ function AnsweredRecipe({ recipe }: { recipe: Answered }) {
           <span className="text-xs text-muted-foreground">{timeAgo(recipe.decided_at)}</span>
         </summary>
         <div className="flex flex-col gap-5 px-4 pt-2 pb-5 @xl/page:pl-[2.625rem]">
+          <ProposedBy task={recipe.task} title={recipe.title} />
           <Body item={{ key: `recipe:${recipe.decided_at}`, kind: "recipe", proposal: recipe }} />
         </div>
       </details>

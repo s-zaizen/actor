@@ -53,6 +53,7 @@ console.log('Starting a factory to look at…')
 await post('/api/recipes/app', {
   checks: ['node --test'],
   secrets: [{ name: 'GREETING_API_KEY', description: 'Greets through the greeting service', required: false }],
+  known: [{ command: 'node --test', failure: '1 of 3 tests fails.', cause: 'Node.js 20 has no test.mock.timers.', commit: '0f3c2a9e1b7d' }],
   notes: 'A plain Node.js module.',
 })
 await post('/api/repositories/app/env', { name: 'REGION', value: 'tokyo' })

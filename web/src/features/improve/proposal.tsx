@@ -1,7 +1,8 @@
-import type { ReactNode } from "react"
+import { Fragment, type ReactNode } from "react"
 import { cn } from "cn"
 
-import { partLabel, recipeChanges, untouchedParts } from "@/features/improve/recipe-changes"
+import { knownText, partLabel, recipeChanges, untouchedParts } from "@/features/improve/recipe-changes"
+import type { Known } from "@/features/improve/recipe-changes"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
 import { recipeText } from "@/lib/recipe"
@@ -37,10 +38,11 @@ export function Kind({ kind }: { kind: Item["kind"] }) {
   return <span className="label shrink-0 border px-1.5 py-0.5 normal-case">{t(`improve.kind.${kind}`)}</span>
 }
 
-/** A line of one side: as it stays, or as it goes or comes. */
+/** A line of one side: as it stays, or as it goes or comes. A known failure is told by what it says, a line each. */
 interface Line {
   text: string
   changed: boolean
+  known?: Known
 }
 
 /** What is on both sides of a change, under a name where it has one: a part of a recipe, or an edit of the definition. */
@@ -73,12 +75,55 @@ function editRow(edit: Improvement["edits"][number]): Row {
 }
 
 /** A correction to a recipe as the parts it changes: each whole on both sides, with the entries that go and come marked. */
-const recipeRows = (proposal: RecipeProposal): Row[] =>
-  recipeChanges(proposal.current ?? null, proposal.recipe).map(change => ({
-    name: partLabel(change.part),
-    before: change.before.map(text => ({ text, changed: change.removed.includes(text) })),
-    after: change.after.map(text => ({ text, changed: change.added.includes(text) })),
-  }))
+function recipeRows(proposal: RecipeProposal): Row[] {
+  // A known failure is compared as one text; the text finds what it says again.
+  const known = new Map([...(proposal.current?.known ?? []), ...(proposal.recipe.known ?? [])].map(entry => [knownText(entry), entry]))
+  return recipeChanges(proposal.current ?? null, proposal.recipe).map(change => {
+    const line = (text: string, changed: boolean): Line => ({ text, changed, known: change.part === "known" ? known.get(text) : undefined })
+    return {
+      name: partLabel(change.part),
+      before: change.before.map(text => line(text, change.removed.includes(text))),
+      after: change.after.map(text => line(text, change.added.includes(text))),
+    }
+  })
+}
+
+const KNOWN = ["command", "failure", "cause", "commit"] as const
+
+/**
+ * A known failure under the names the recipe's form gives what it says: the command, how it fails, why, and the
+ * commit it was seen on. One that goes or comes says so in a word as well as by its colour.
+ */
+function KnownEntry({ known, changed, side }: { known: Known; changed: boolean; side: "before" | "after" }) {
+  const Entry = !changed ? "div" : side === "before" ? "del" : "ins"
+  return (
+    <Entry
+      className={cn(
+        "flex flex-col gap-1.5 border-l-2 px-2.5 py-2 no-underline",
+        !changed ? "text-muted-foreground" : side === "before" ? "border-destructive bg-destructive/10" : "border-added bg-added/10",
+      )}
+    >
+      {changed && (
+        <span className={cn("w-fit border px-1.5 font-sans", side === "before" ? "border-destructive text-destructive" : "border-added text-added")}>
+          {t(side === "before" ? "improve.recipe.goes" : "improve.recipe.comes")}
+        </span>
+      )}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+        {KNOWN.map(name => {
+          const value = name === "commit" ? known.commit.slice(0, 9) : known[name]
+          return value ? (
+            <Fragment key={name}>
+              <dt className="font-sans text-muted-foreground">{t(`definition.editor.findings.${name}`)}</dt>
+              <dd className={cn("wrap-anywhere whitespace-pre-wrap", (name === "failure" || name === "cause") && "font-sans")}>
+                {name === "commit" ? <span className="bg-muted px-1.5 py-0.5">{value}</span> : value}
+              </dd>
+            </Fragment>
+          ) : null
+        })}
+      </dl>
+    </Entry>
+  )
+}
 
 /**
  * One side of a change: what is there now, or what would be there. Its rows are the rows of the other side
@@ -93,10 +138,12 @@ function Side({ title, rows, side }: { title: string; rows: Row[]; side: "before
       {rows.map((row, at) => (
         <div key={at} className="flex min-w-0 flex-col gap-1.5">
           {row.name && <div className="text-sm">{row.name}</div>}
-          <div className="code-text flex flex-col gap-0.5 text-xs leading-relaxed">
+          <div className={cn("code-text flex flex-col text-xs leading-relaxed", row[side].some(line => line.known) ? "gap-2" : "gap-0.5")}>
             {row[side].length === 0 && <div className="px-2 py-0.5 font-sans text-muted-foreground">{t("improve.nothing")}</div>}
             {row[side].map((line, index) =>
-              line.changed ? (
+              line.known ? (
+                <KnownEntry key={index} known={line.known} changed={line.changed} side={side} />
+              ) : line.changed ? (
                 <Changed
                   key={index}
                   className={cn(
@@ -157,10 +204,23 @@ function TaskLinks({ tasks }: { tasks: { id: string; title: string | null }[] })
   )
 }
 
+/** The task a correction comes from, in a line under the correction's heading: its name, then what it was asked, cut at the line's end. */
+export function ProposedBy({ task, title }: { task: string; title: string | null }) {
+  return (
+    <p className="flex min-w-0 items-baseline gap-2 text-sm text-muted-foreground">
+      <span className="shrink-0">{t("improve.recipe.task")}</span>
+      <a href={href({ page: "task", id: task })} className="code-text shrink-0 text-xs underline underline-offset-4 hover:text-foreground">
+        {task}
+      </a>
+      {title && <span className="min-w-0 truncate">{title}</span>}
+    </p>
+  )
+}
+
 /**
  * What the operator needs to decide, in the order they ask it: why, what is there now and what would be, and
- * where it comes from. A correction answered before the recipe it was read against was kept shows the corrected
- * recipe alone.
+ * where it comes from (for a correction to a recipe, `ProposedBy` says that above). A correction answered before
+ * the recipe it was read against was kept shows the corrected recipe alone.
  */
 export function Body({ item }: { item: Item }) {
   if (item.kind === "recipe") {
@@ -196,9 +256,6 @@ export function Body({ item }: { item: Item }) {
             <code>{recipeText(proposal.recipe)}</code>
           </pre>
         </details>
-        <Part title={t("improve.recipe.task")}>
-          <TaskLinks tasks={[{ id: proposal.task, title: proposal.title }]} />
-        </Part>
       </div>
     )
   }
