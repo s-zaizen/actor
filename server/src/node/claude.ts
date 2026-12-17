@@ -234,10 +234,15 @@ function describe(task: Task, recipe: Recipe): string | undefined {
   }
   if (limits) {
     const memory = pool ? `at most ${pool.ceiling} GiB per container (estimated at ${limits.memory} GiB)` : `${limits.memory} GiB per container`
+    // The CPUs are a weight (`containers.ts`). Told as a limit, a stage alone on its node holds itself to a part of it.
     lines.push(
-      `This environment may use about ${limits.cpus} CPU cores, and ${memory} of memory. \`nproc\` and \`free\` show the whole node, so set how many jobs builds and tests run at once to these figures instead of leaving it to the tools. A process that goes past the memory is ended.`,
+      `This environment has ${memory} of memory, and a process that goes past it is ended. Its CPU is a share and no limit: about ${limits.cpus} cores while other tasks keep the node busy, and every core of the node while they do not. \`nproc\` and \`free\` show the whole node, so set yourself how many jobs builds and tests run at once, by the memory. Commands that do not depend on each other may run at the same time.`,
     )
   }
+  // The agent waits for a command as long as the command's limit lets it, and the model is the one who sets that.
+  lines.push(
+    'Give a command a time limit that fits it, a few times what it should take: one that waits for something that never comes holds the stage until its limit. When a command is ended at its limit, find out what it waited for before you run it again.',
+  )
   const env = Object.keys(recipe.env)
   if (env.length) lines.push(`The environment variables that say where things are, and the like, are set: ${env.join(' ')}`)
   if (recipe.setup.length) lines.push("The project's setup has been run:", ...recipe.setup.map(command => `- ${command}`))

@@ -115,7 +115,12 @@ describe("a repository's recipe", () => {
       const [plan] = factory.stages(task.id)
       const briefing = plan.system as string
       assert.match(briefing, /Connect to each with its name as the host name, not with localhost\.\n- db:5432 \(postgres:16\)\n/)
-      assert.match(briefing, /This environment may use about 4 CPU cores, and 8 GiB per container of memory\./)
+      assert.match(briefing, /This environment has 8 GiB per container of memory, and a process that goes past it is ended\./)
+      assert.match(
+        briefing,
+        /Its CPU is a share and no limit: about 4 cores while other tasks keep the node busy, and every core of the node while they do not\./,
+      )
+      assert.match(briefing, /\nGive a command a time limit that fits it, a few times what it should take: /)
       assert.match(briefing, /The project's setup has been run:\n- echo installed >> "\$HOME\/setup"\n/)
       assert.match(briefing, /run the ones the change touches and report how they went:\n- npm test\n/)
       assert.match(briefing, /These values are not set, so what depends on them cannot be checked:\n- MAIL_KEY: Sending mail\n/)
