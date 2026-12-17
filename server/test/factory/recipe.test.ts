@@ -55,6 +55,7 @@ describe("a repository's recipe", () => {
           { name: 'MAIL_KEY', description: 'Sending mail', required: false },
         ],
         caches: ['node_modules'],
+        known: [{ command: 'npm run audit', failure: '2 findings', cause: '', commit: 'abc1234' }],
         notes: 'The shop needs its database.',
       }
       assert.equal((await post('/api/recipes/shop', recipe)).status, 200)
@@ -121,6 +122,14 @@ describe("a repository's recipe", () => {
       assert.match(briefing, /These folders are caches shared with the other tasks of this repository\. Do not delete them: node_modules\n/)
       assert.match(briefing, /\nThe shop needs its database\.\n/)
       assert.ok(!briefing.includes('the-payment-secret'))
+    })
+
+    it('tells Claude Code which checks failed before, and to take any other failure for its own until it has seen it without the change', () => {
+      const briefing = factory.stages(task.id)[0].system as string
+      assert.match(
+        briefing,
+        /report it as a failure from before\.\n- `npm run audit`: 2 findings \(seen on commit abc1234\)\nAny other failure counts as the change's doing until you have seen the same check fail the same way without the change: /,
+      )
     })
 
     it('reports the environment as it stands, and says which values are not set', () => {
@@ -241,6 +250,7 @@ describe("a repository's recipe", () => {
     it('is told to the stages, with where it lies and how to correct it', () => {
       const briefing = factory.stages(task.id)[0].system as string
       assert.match(briefing, /What is said above comes from the recipe in `\.actor\/environment\.json` \(git ignores it\)\./)
+      assert.match(briefing, /\nNo check is known to fail on the unchanged code\. A failure counts as the change's doing until you have seen /)
       assert.deepEqual(JSON.parse(readFileSync(join(clone(task), '.actor', 'environment.json'), 'utf8')).setup, ['echo built'])
     })
 

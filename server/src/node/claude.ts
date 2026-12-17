@@ -260,6 +260,10 @@ function describe(task: Task, recipe: Recipe): string | undefined {
       ...recipe.known.map(entry => `- ${knownLine(entry)}`),
     )
   }
+  // A failure taken for an old one on a guess is found late: by a later stage, which runs the checks again, or by the operator.
+  lines.push(
+    `${recipe.known.length ? 'Any other failure' : 'No check is known to fail on the unchanged code. A failure'} counts as the change's doing until you have seen the same check fail the same way without the change: set the change aside (a stash will do), run the check, and bring the change back. A second checkout lacks what the setup installed, so a run there shows nothing. That the failing file is one the change did not touch shows nothing either: it may need what the change took away.`,
+  )
   if (recipe.notes) lines.push(recipe.notes)
   for (const tool of toolsNow) lines.push(tool.briefing)
   lines.push(
