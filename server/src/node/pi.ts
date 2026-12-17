@@ -1,17 +1,20 @@
-import { OPENROUTER_KEY } from '../core/credentials.ts'
+import { OPENROUTER_KEY, openrouterKey } from '../core/credentials.ts'
 import { Problem } from '../core/i18n.ts'
-import { prefixed } from '../core/openrouter.ts'
+import { listed, prefixed } from '../core/openrouter.ts'
 import type { Listed } from '../core/openrouter.ts'
+import type { ModelSource } from '../core/source.ts'
+import type { Answer, Began, Result, Returned } from '../core/stream.ts'
 import type { Task } from '../core/task.ts'
+import type { Agent, Call, Ran, Told } from './call.ts'
 import { devcontainer } from './devcontainer.ts'
 import { TOOLS_PATH } from './equip.ts'
-import { emit, underway } from './job.ts'
+import { emit } from './job.ts'
 
 /**
- * A call of pi (https://pi.dev, MIT) in the task's environment: the coding agent that runs a stage on a model
- * that is not Claude's, the operator's own or one of OpenRouter's, where Claude Code runs it on Claude. pi is not
- * part of actor: the environment gets it from npm when it has none. What pi prints is turned into the events
- * Claude Code prints, so the record, the figures and the page read both the same way.
+ * pi (https://pi.dev, MIT) as the agent of a call (`call.ts`): the coding agent that runs a stage on a model that
+ * is not Claude's, the operator's own or one of OpenRouter's, where Claude Code runs it on Claude. pi is not part
+ * of actor: the environment gets it from npm when it has none. What pi prints is turned into the events Claude
+ * Code prints (`core/stream.ts`), so the record, the figures and the page read both the same way.
  */
 
 /** The release of pi an environment without one gets, and the Node.js it runs on where the environment's own is older than pi needs. */
@@ -135,6 +138,26 @@ export function onOpenRouter(model: Listed): Model {
   }
 }
 
+/** The model of a call as pi is told of it. One of OpenRouter's is asked with actor's key, and is looked up there first. */
+async function described(source: ModelSource): Promise<Model> {
+  switch (source.kind) {
+    case 'own':
+      return own(source)
+    case 'openrouter': {
+      if (!openrouterKey()) {
+        const model = prefixed(source.name)
+        throw new Problem({
+          ja: `${model} は OpenRouter のモデルです。工場の設定で OpenRouter の API キーを保存してください。`,
+          en: `${model} is one of OpenRouter's models. Save a key for OpenRouter in the factory settings.`,
+        })
+      }
+      return onOpenRouter(await listed(source.name))
+    }
+    case 'claude':
+      throw new Error("pi is not given Claude's models: Claude Code runs those.")
+  }
+}
+
 /**
  * Find pi, or put it in a folder of its own in the environment's home, and run it with the arguments given. The
  * Node.js it may need is not put on the `PATH`: the project's own stays the one its commands find.
@@ -193,18 +216,6 @@ async function inCatalog(task: Task, model: Model, env: string[]): Promise<boole
   return listed
 }
 
-/**
- * What a call ends with, in the shape Claude Code's last line has. The cost is this call's own, and the result
- * names no session: Claude Code's names one and adds up what the session cost, which is taken apart again.
- */
-export interface Result {
-  type: 'result'
-  is_error?: boolean
-  result?: string
-  structured_output?: Record<string, unknown>
-  total_cost_usd?: number
-}
-
 interface Usage {
   input?: number
   output?: number
@@ -214,14 +225,15 @@ interface Usage {
   cost?: { total?: number }
 }
 
-type Block =
+/** A part of a message of pi's. */
+type Part =
   { type: 'text'; text: string } | { type: 'thinking'; thinking: string } | { type: 'toolCall'; id: string; name: string; arguments: Record<string, unknown> }
 
 /** A line of pi's JSON event stream, as far as it is read here. */
 interface Event {
   type?: string
   id?: string
-  message?: { role?: string; content?: Block[]; responseId?: string; usage?: Usage; stopReason?: string; errorMessage?: string }
+  message?: { role?: string; content?: Part[]; responseId?: string; usage?: Usage; stopReason?: string; errorMessage?: string }
   toolCallId?: string
   toolName?: string
   args?: Record<string, unknown>
@@ -278,29 +290,14 @@ const formRequest = (schema: object) =>
 /** How often a call that ended without the form is asked for it again. */
 const ASKED_AGAIN = 2
 
-export interface Call {
-  model: Model
-  effort?: string
-  /** What is told about the environment, beside pi's own instructions. */
-  briefing?: string
-  /** Whether the call goes on in the task's own conversation; without it the call stands alone. */
-  session: boolean
-  schema?: object
-  /** Environment for the call, as `devcontainer exec` flags. */
-  env: string[]
-  /** Told of each tool call, for what is said when the run ends without a word. */
-  onCall?: (text: string) => void
-  /** Told what each answer of the model cost, in USD, as it comes: a call that is ended on the way has cost that much too. */
-  onSpent?: (cost: number) => void
-}
-
 /**
- * One run of pi in the task's environment; its stream becomes the task's events under `stage`. Returns how pi
- * exited and, when it came to an end of its own, the result.
+ * One run of pi in the task's environment. The result's cost is this call's own, and it names no session: what
+ * each answer cost is told as it comes, so that a call that is ended on the way has cost that much too.
  */
-export async function pi(task: Task, stage: string, prompt: string, call: Call): Promise<{ exit: { code: number | null; stderr: string }; result?: Result }> {
+async function run(task: Task, stage: string, prompt: string, call: Call, told: Told): Promise<Ran> {
+  // A task that was on Claude Code before keeps that session's name; pi's conversation is its own.
   const session = `actor-${task.id}`
-  const { model } = call
+  const model = await described(call.source)
   const models = model.known && (await inCatalog(task, model, call.env)) ? model.known : model.models
   const began = Date.now()
   const total = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
@@ -334,7 +331,6 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
         ...(call.effort ? ['--thinking', call.effort] : []),
         '--tools',
         'read,bash,edit,write,grep,find,ls',
-        // A task that was on Claude Code before keeps that session's name; pi's conversation is its own.
         ...(call.session ? ['--session-id', session] : ['--no-session']),
         '--append-system-prompt',
         [call.briefing, COMMANDS].filter(Boolean).join('\n\n'),
@@ -349,25 +345,25 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
           if (line.trim()) emit(task.id, stage, { type: 'actor', level: 'info', text: line })
           return
         }
-        if (event.type === 'session' && attempt === 0) emit(task.id, stage, { type: 'system', subtype: 'init', session_id: event.id, model: model.name })
+        if (event.type === 'session' && attempt === 0) {
+          emit(task.id, stage, { type: 'system', subtype: 'init', session_id: event.id, model: model.name } satisfies Began)
+        }
         if (event.type === 'tool_execution_start') {
           const what = String(event.args?.command ?? event.args?.path ?? event.args?.pattern ?? '')
             .replace(/\s+/g, ' ')
             .slice(0, 300)
-          call.onCall?.(`${event.toolName}: ${what}`)
-          if (event.toolName === 'bash' && event.toolCallId) {
-            const limit = typeof event.args?.timeout === 'number' ? event.args.timeout : COMMAND_SECONDS
-            underway.set(event.toolCallId, { text: what, since: Date.now(), limit })
-          }
+          // The tool takes its time limit in seconds; where the model names none, the one of the extension holds.
+          const limit = typeof event.args?.timeout === 'number' ? event.args.timeout : COMMAND_SECONDS
+          told.began(`${event.toolName}: ${what}`, event.toolName === 'bash' && event.toolCallId ? { id: event.toolCallId, text: what, limit } : undefined)
         }
         if (event.type === 'tool_execution_end') {
-          if (event.toolCallId) underway.delete(event.toolCallId)
+          if (event.toolCallId) told.ended(event.toolCallId)
           const text = (event.result?.content ?? []).map(part => part.text ?? '').join('')
           emit(task.id, stage, {
             type: 'user',
             parent_tool_use_id: null,
             message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: event.toolCallId, content: text, is_error: Boolean(event.isError) }] },
-          })
+          } satisfies Returned)
         }
         if (event.type === 'auto_retry_end' && event.finalError) ended.error = event.finalError
         if (event.type === 'agent_settled') ended.settled = true
@@ -392,7 +388,7 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
         for (const key of Object.keys(total) as (keyof typeof total)[]) total[key] += usage[key]
         const cost = message.usage?.cost?.total ?? 0
         spent += cost
-        if (cost) call.onSpent?.(cost)
+        if (cost) told.spent(cost)
         emit(task.id, stage, {
           type: 'assistant',
           parent_tool_use_id: null,
@@ -401,7 +397,7 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
             model: model.name,
             role: 'assistant',
             usage,
-            content: blocks.flatMap((block): Record<string, unknown>[] => {
+            content: blocks.flatMap((block): Answer['message']['content'] => {
               if (block.type === 'thinking') return block.thinking ? [{ type: 'thinking', thinking: block.thinking }] : []
               if (block.type === 'toolCall') return [{ type: 'tool_use', id: block.id, ...asClaude(block.name, block.arguments ?? {}) }]
               // The form is shown as the report it becomes, as Claude Code's is, not as the text it came in.
@@ -410,7 +406,7 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
               return block.text ? [{ type: 'text', text: block.text }] : []
             }),
           },
-        })
+        } satisfies Answer)
       },
     )
     if (!ended.settled) return { exit }
@@ -418,7 +414,9 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
       type: 'result',
       is_error: false,
       total_cost_usd: spent,
-      ...{ duration_ms: Date.now() - began, num_turns: turns, usage: total },
+      duration_ms: Date.now() - began,
+      num_turns: turns,
+      usage: total,
       ...more,
     })
     if (ended.error) {
@@ -443,3 +441,5 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
       'Your last message was not the report form. Answer with the form and nothing else: one JSON object that fits the JSON Schema you were given for this stage, with no code fence and no word before or after it.'
   }
 }
+
+export const pi: Agent = { name: 'pi', run }

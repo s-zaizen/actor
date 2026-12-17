@@ -9,14 +9,14 @@ import { DATA } from '../core/paths.ts'
 import { parseRecipe, written } from '../core/recipe.ts'
 import type { Recipe, Service } from '../core/recipe.ts'
 import type { Task } from '../core/task.ts'
-import { RECIPE_FILE, claude } from './claude.ts'
+import { RECIPE_FILE } from './briefing.ts'
+import { call, remoteEnv } from './call.ts'
 import { attach, cacheVolumes, confine, containerId } from './containers.ts'
 import { devcontainer, up } from './devcontainer.ts'
 import { checkout } from './git.ts'
 import { filled, network, note, operatorEnv, progress, recipeNow, report, restMarker, saveRecipe, serviceUnit, sleep, stopped, workDir } from './job.ts'
 import { diskFull, memoryFailure, memoryKills } from './memory.ts'
 import { confinement } from './containers.ts'
-import { remoteEnv } from './claude.ts'
 
 /**
  * What a repository needs beside its environment, from its recipe: the
@@ -258,7 +258,7 @@ async function investigate(task: Task, factory: Factory, repo: Repository, failu
         ? `## What went wrong with the last recipe\n\nThe last recipe ran into the problem below. Find its cause and correct the recipe. Correct only what the problem concerns: write the rest of the recipe as it was, and do not look into everything again or run the tests and checks again to make sure.\n\n${failure}`
         : '',
     )
-  await claude(task, factory, 'prepare', prompt, { session: false, minutes: RECIPE_MINUTES })
+  await call(task, factory, 'prepare', prompt, { session: false, minutes: RECIPE_MINUTES })
   if (!existsSync(written)) throw new Problem({ ja: '`.actor/environment.json` が書かれていません。', en: '`.actor/environment.json` was not written.' })
   let parsed: unknown
   try {

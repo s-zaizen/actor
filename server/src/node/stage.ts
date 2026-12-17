@@ -11,7 +11,7 @@ import type { Recipe } from '../core/recipe.ts'
 import { fill, formsOf, markdownOf } from '../core/report.ts'
 import type { Task } from '../core/task.ts'
 import { PULL_REQUEST, fillTemplate } from '../core/template.ts'
-import { claude } from './claude.ts'
+import { call } from './call.ts'
 import { conclude, emit, getTask, note, set, workDir } from './job.ts'
 import { sendShots } from './shots.ts'
 
@@ -129,7 +129,7 @@ export async function runStage(task: Task, factory: Factory, stage: Stage, feedb
       "\n\nThe operator reads this stage's report and answers before the next stage starts. Where the request left you a choice, say in the report what you chose and what else was possible, so that they can turn you now instead of after the work is done."
   }
   emit(task.id, stage.id, { type: 'actor', level: 'stage', text: stage.title })
-  const result = await claude(task, factory, stage.id, prompt, { session: true, recipe, schema })
+  const result = await call(task, factory, stage.id, prompt, { session: true, recipe, schema })
   const next = chosen(task, factory, stage, skipping ? result.structured_output?.[SKIP] : undefined)
   const opened = stage.gate ? (result.structured_output?.[GATE] as { open?: unknown; reason?: unknown } | undefined) : undefined
   // A gate the stage did not answer is taken as open: the operator looks, which is what the gate is for.
