@@ -1,7 +1,7 @@
 # The page is built once and served by the server.
 FROM node:22-bookworm-slim AS web
 WORKDIR /web
-COPY web/package.json web/package-lock.json ./
+COPY web/package.json web/package-lock.json web/.npmrc ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
@@ -30,7 +30,7 @@ RUN apt-get update \
 RUN npm install -g @devcontainers/cli@${DEVCONTAINER_CLI_VERSION} @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
 
 WORKDIR /app/server
-COPY server/package.json server/package-lock.json ./
+COPY server/package.json server/package-lock.json server/.npmrc ./
 RUN npm ci --omit=dev
 COPY server/src ./src
 COPY --from=web /web/dist /app/web/dist

@@ -39,6 +39,16 @@ Tests use `node:test` and run the TypeScript as it is. They need no Docker, no C
 
 A change in behaviour comes with a test that fails without it. What the tests do not reach (the real Docker, devcontainer CLI, Claude Code and GitHub; the page as it is drawn) is checked by hand: say in the pull request how. [docs/testing.md](docs/testing.md) has the details and how to write a test.
 
+## Dependencies
+
+What `server/` and `web/` depend on is pinned, so that a release someone tampered with does not reach an installation or a contributor's machine by itself:
+
+- `package.json` names exact versions, and the lockfile names every package under them with its hash. `npm ci` (`npm run setup`, the image, the checks) installs that and nothing else.
+- Nothing runs while a package is installed (`ignore-scripts` in each `.npmrc`).
+- A dependency is added or raised by hand, one at a time: `npm install <name>@<version>` in `server/` or `web/`, which needs npm 11.10 or later. The `.npmrc` there saves the exact version, refuses a release less than a week old and a dependency taken from a git repository. Read what changed in the lockfile before you commit it, and say in the pull request why the dependency is needed or what the newer version brings.
+
+A new dependency has to earn its place: the server has a handful, and what a few lines of our own do is not a reason for one.
+
 ## Changes to stored data
 
 The database's schema changes only by adding a migration at the end of the list in `server/src/control/db.ts`; a migration that shipped is never edited. The formats of `factory.yaml`, the recipes and the files under `data/` are read by installations that already have them: a change has to read what was written before it.
