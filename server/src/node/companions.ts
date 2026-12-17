@@ -10,7 +10,7 @@ import { parseRecipe, written } from '../core/recipe.ts'
 import type { Recipe, Service } from '../core/recipe.ts'
 import type { Task } from '../core/task.ts'
 import { RECIPE_FILE } from './briefing.ts'
-import { call, remoteEnv } from './call.ts'
+import { agentName, call, remoteEnv } from './call.ts'
 import { attach, cacheVolumes, confine, containerId } from './containers.ts'
 import { devcontainer, up } from './devcontainer.ts'
 import { checkout } from './git.ts'
@@ -239,12 +239,14 @@ async function investigate(task: Task, factory: Factory, repo: Repository, failu
 
   const written = join(folder, 'environment.json')
   rmSync(written, { force: true })
+  // By its name: on a model that is not Claude's, Claude Code is not the one at work.
+  const agent = agentName(task, factory, 'prepare')
   note(
     task.id,
     'prepare',
     failure
-      ? { ja: '手順書を Claude Code が直しています', en: 'Claude Code is correcting the recipe' }
-      : { ja: '一緒に立ち上げるものを Claude Code が調べています', en: 'Claude Code is working out what has to run beside it' },
+      ? { ja: `手順書を ${agent} が直しています`, en: `${agent} is correcting the recipe` }
+      : { ja: `一緒に立ち上げるものを ${agent} が調べています`, en: `${agent} is working out what has to run beside it` },
   )
   const prompt = readFileSync(join(import.meta.dirname, 'environment.md'), 'utf8')
     .replaceAll('{{repository}}', repo.github)

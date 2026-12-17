@@ -80,6 +80,19 @@ function agentFor(source: ModelSource): Agent {
 }
 
 /**
+ * What a call of a stage is made with: where its model is asked, with what effort, and by which agent. The
+ * task's own choice comes before the stage's, and the stage's before the definition's.
+ */
+function chosen(task: Task, factory: Factory, stage: string): { source: ModelSource; effort?: string; agent: Agent } {
+  const own = factory.stages.find(entry => entry.id === stage)
+  const source = sourceOf(task.model ?? own?.model ?? factory.agent.model)
+  return { source, effort: task.effort ?? own?.effort ?? factory.agent.effort, agent: agentFor(source) }
+}
+
+/** The agent that makes a stage's calls, by the name the operator is told. */
+export const agentName = (task: Task, factory: Factory, stage: string): string => chosen(task, factory, stage).agent.name
+
+/**
  * One call in the task's environment; its stream becomes the task's events under `stage`. `session` continues the
  * task's own conversation with the agent and remembers a new one; without it the call stands alone. `minutes` is
  * how long the call may take: past it the call is ended, and the error it throws carries `limit`.
@@ -91,10 +104,7 @@ export async function call(
   prompt: string,
   options: { session: boolean; recipe?: Recipe; schema?: object; minutes?: number },
 ): Promise<Result> {
-  // The task's own choice comes before the stage's, and the stage's before the definition's.
-  const own = factory.stages.find(entry => entry.id === stage)
-  const source = sourceOf(task.model ?? own?.model ?? factory.agent.model)
-  const agent = agentFor(source)
+  const { source, effort, agent } = chosen(task, factory, stage)
   const began = Date.now()
   /** The last tool call the agent made, and when: what was going on if the run ends without a word. */
   let lastCall: { at: number; text: string } | undefined
@@ -115,7 +125,7 @@ export async function call(
       prompt,
       {
         source,
-        effort: task.effort ?? own?.effort ?? factory.agent.effort,
+        effort,
         subagents: factory.agent.subagents,
         briefing: options.recipe && briefing(task, options.recipe),
         session: options.session,

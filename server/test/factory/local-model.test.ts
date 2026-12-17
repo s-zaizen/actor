@@ -84,6 +84,12 @@ describe("the operator's own model", () => {
       }
     })
 
+    it('says in the record that pi is the one that works out the recipe', () => {
+      const notes = factory.notes(id)
+      assert.ok(notes.includes('info prepare: pi is working out what has to run beside it'), notes.join('\n'))
+      assert.ok(!notes.some(note => note.includes('Claude Code is working out')))
+    })
+
     it('keeps the stages in one conversation of pi, and the writing of the recipe out of it', () => {
       const calls = asked('pi', id)
       assert.deepEqual(
