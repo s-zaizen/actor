@@ -177,6 +177,14 @@ const freePort = () =>
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
+/**
+ * How long a test waits for the factory to come to something, in milliseconds. Nothing takes this long when all is
+ * well: it only says how soon a wait that will never be answered gives up. The shared machines that run the checks
+ * (they set `CI`) are several times slower than the one a test is written on, and what takes five seconds here
+ * has taken twenty there, so they get that many times the patience.
+ */
+const PATIENCE = (process.env.CI ? 4 : 1) * 30_000
+
 /** One machine of a factory, as a test sees it: what its stand-ins are to do, and what they were asked. */
 export class Machine {
   readonly standins: State
@@ -401,7 +409,7 @@ export class Factory extends Machine {
     const local = this.env.ACTOR_LOCAL_AGENT !== '0'
     for (let waited = 0; ; waited += 25) {
       if (ended) throw new Error(`The server ended as it started.\n${this.output()}`)
-      if (waited > 30_000) throw new Error(`The server was not ready after 30 seconds.\n${this.output()}`)
+      if (waited > PATIENCE) throw new Error(`The server was not ready after ${PATIENCE / 1000} seconds.\n${this.output()}`)
       const nodes = await this.api<{ nodes: { name: string; there: boolean; status: unknown }[] }>('/api/nodes').catch(() => undefined)
       if (nodes?.status === 200 && (!local || nodes.body.nodes.some(node => node.name === 'local' && node.there && node.status))) return
       // It asks for an access token: it is up, and what its node has is for the test to ask once signed in.
@@ -519,7 +527,7 @@ export class Factory extends Machine {
   }
 
   /** Wait until something holds; the error of a wait that runs out says what was waited for and what the server printed. */
-  async eventually<T>(look: () => Promise<T | false | undefined> | T | false | undefined, what: string, timeout = 30_000): Promise<T> {
+  async eventually<T>(look: () => Promise<T | false | undefined> | T | false | undefined, what: string, timeout = PATIENCE): Promise<T> {
     const until = Date.now() + timeout
     for (;;) {
       const found = await look()
@@ -530,7 +538,7 @@ export class Factory extends Machine {
   }
 
   /** Wait for a task to reach a status, or to be as `reached` says. A task that fails on its way to another status ends the wait at once. */
-  async until(id: string, reached: Status | ((task: Task) => boolean), timeout = 30_000): Promise<Task> {
+  async until(id: string, reached: Status | ((task: Task) => boolean), timeout = PATIENCE): Promise<Task> {
     const done = typeof reached === 'function' ? reached : (task: Task) => task.status === reached
     let last: Task | undefined
     try {

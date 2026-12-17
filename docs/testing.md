@@ -112,4 +112,5 @@ starts such a factory to keep, gives it tasks in the states a real one has (at w
 - Test what the code promises: its comments say what that is. A test that repeats the implementation line by line is worth nothing.
 - Small helpers at the top of the file build the inputs. Tests of one file share a process, a data folder and the modules' state: give each its own task IDs and node names.
 - Nothing waits. A test that would need to sleep moves the clock, or waits for a state with `factory.until` and `factory.eventually`.
+- Nothing depends on how fast the machine is. The checks also run on shared machines several times slower than a developer's: a wait of `factory.until` gives up after half a minute, and after two minutes where `CI` is set, and what a test expects must hold whether a node has had the time to sample a task's memory (every twenty seconds) or not. To see whether a test depends on its speed, run it slowed down (on macOS, `taskpolicy -b node --test …`), or with the wait it could depend on shortened in the source for one run.
 - A change in behaviour comes with a test that fails without it.
