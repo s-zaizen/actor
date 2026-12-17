@@ -95,6 +95,7 @@ The environment is made again for every task, and the clone is new every time: a
 - Write an absolute path only where its parent folder is in the environment's image already (`/usr/local/cargo/registry`, …). Without the parent, the folder is made owned by root and other writes to the same place fail. Avoid folders under the home directory that do not exist yet.
 - Do not list folders whose content follows from the source (`node_modules`, `.next`, `dist`, …), nor folders that hold secrets or settings.
 - Where a service started from a repository builds before it starts, always list its build output. Without it, every task builds all of it again.
+- The clone is new, so its files are newer than any build output a cache holds. A build tool that goes by the times of files (cargo, make, …) therefore builds the repository's own code again in every task, and the cache spares it only what it fetched and built of others' code. Where that takes long in a service's `command`, have the command skip the build when the cached output was built from the same commit: keep `git rev-parse HEAD` in a file beside the output, and build only when it differs.
 - Find out from the configuration where things really are (`store-dir` in `pnpm-workspace.yaml` or `.npmrc`, `CARGO_HOME`, the paths the devcontainer's Compose file makes named volumes, …).
 
 ### resources
