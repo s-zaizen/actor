@@ -269,6 +269,31 @@ describe("a repository's recipe", () => {
       assert.deepEqual((await recipeOf('plain')).setup, ['echo built'])
     })
 
+    it('says which parts it changes when the stage gave no reason for it', async () => {
+      const silent = {
+        services: [],
+        env: {},
+        install: ['echo browser'],
+        setup: ['echo built'],
+        checks: ['echo tested', 'echo linted'],
+        secrets: [],
+        caches: [],
+      }
+      factory.claude([{ stage: 'verify', write: { '.actor/environment.json': JSON.stringify({ ...silent, missing: [], known: [], notes: '' }) } }])
+      const other = await reviewed('plain', 'Add a script.')
+      assert.ok(
+        factory
+          .notes(other.id)
+          .includes(
+            'info -: There is a proposal for the recipe (it changes install, checks, and gives no reason). It can be reviewed on the Self Improvement page.',
+          ),
+        factory.notes(other.id).join('\n'),
+      )
+      const [proposal] = (await factory.api('/api/improvements')).body.recipes
+      assert.deepEqual([proposal.reasons, proposal.recipe.install], [[], ['echo browser']])
+      await post('/api/recipes/plain/proposal', { accept: false })
+    })
+
     it('is said to be unreadable when the stage left something that is no recipe', async () => {
       factory.claude([{ stage: 'verify', write: { '.actor/environment.json': '{ "services": "many" ' } }])
       const other = await reviewed('plain', 'Add a rule.')

@@ -61,13 +61,25 @@ export function propose(task: Task, factory: Factory, repo: Repository, recipe: 
   try {
     const parsed = JSON.parse(readFileSync(join(workDir(task), RECIPE_FILE), 'utf8')) as { changes?: unknown }
     const corrected = parseRecipe(parsed, repo.github, factory, recipe.source)
-    if (JSON.stringify(written(corrected)) === JSON.stringify(written(recipe))) return
+    const [before, after]: Record<string, unknown>[] = [written(recipe), written(corrected)]
+    const parts = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(part => JSON.stringify(before[part]) !== JSON.stringify(after[part]))
+    if (parts.length === 0) return
     const reasons = (Array.isArray(parsed.changes) ? parsed.changes : []).map(String).filter(Boolean)
     report({ type: 'proposal', reasons, recipe: corrected })
-    note(task.id, null, {
-      ja: `手順書の修正案があります（${reasons.length} 件）。自己改善のページで確認できます。`,
-      en: `There is a proposal for the recipe (${reasons.length} ${reasons.length === 1 ? 'change' : 'changes'}). It can be reviewed on the Self Improvement page.`,
-    })
+    // A stage that corrected the recipe and wrote no reason has still changed it: the parts that differ are named.
+    note(
+      task.id,
+      null,
+      reasons.length
+        ? {
+            ja: `手順書の修正案があります（${reasons.length} 件）。自己改善のページで確認できます。`,
+            en: `There is a proposal for the recipe (${reasons.length} ${reasons.length === 1 ? 'change' : 'changes'}). It can be reviewed on the Self Improvement page.`,
+          }
+        : {
+            ja: `手順書の修正案があります（変わるのは ${parts.join('、')}。理由は書かれていません）。自己改善のページで確認できます。`,
+            en: `There is a proposal for the recipe (it changes ${parts.join(', ')}, and gives no reason). It can be reviewed on the Self Improvement page.`,
+          },
+    )
   } catch (error) {
     const why = said(error)
     note(
