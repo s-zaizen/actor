@@ -12,7 +12,7 @@ import type { Task } from '../core/task.ts'
 import { devcontainer } from './devcontainer.ts'
 import { TOOLS_PATH, toolsNow } from './equip.ts'
 import { memoryFacts } from './memory.ts'
-import { children, emit, filled, getTask, limits, operatorEnv, pool, set, stopped } from './job.ts'
+import { children, emit, filled, getTask, limits, operatorEnv, pool, set, stopped, underway } from './job.ts'
 import { onOpenRouter, own as ownProvider, pi } from './pi.ts'
 
 /**
@@ -63,6 +63,8 @@ export async function claude(
   const began = Date.now()
   /** The last tool call Claude Code made, and when: what was going on if the run ends without a word. */
   let lastCall: { at: number; text: string } | undefined
+  // A command the run before never heard back from ended with that run.
+  underway.clear()
   let overran = false
   // Ended the way the operator's "stop" ends it.
   const timer = options.minutes
@@ -114,7 +116,7 @@ export async function claude(
           type?: string
           subtype?: string
           session_id?: string
-          message?: { content?: { type?: string; name?: string; input?: Record<string, unknown> }[] }
+          message?: { content?: { type?: string; id?: string; tool_use_id?: string; name?: string; input?: Record<string, unknown> }[] | string }
         }
         try {
           message = JSON.parse(line)
@@ -125,10 +127,21 @@ export async function claude(
         if (options.session && message.type === 'system' && message.subtype === 'init' && message.session_id) {
           set(task.id, { session_id: message.session_id })
         }
-        for (const block of message.type === 'assistant' ? (message.message?.content ?? []) : []) {
+        const blocks = Array.isArray(message.message?.content) ? message.message.content : []
+        for (const block of message.type === 'assistant' ? blocks : []) {
           if (block.type !== 'tool_use') continue
-          const what = block.input?.command ?? block.input?.description ?? block.input?.file_path ?? ''
-          lastCall = { at: Date.now(), text: `${block.name}: ${String(what).replace(/\s+/g, ' ').slice(0, 300)}` }
+          const what = String(block.input?.command ?? block.input?.description ?? block.input?.file_path ?? '')
+            .replace(/\s+/g, ' ')
+            .slice(0, 300)
+          lastCall = { at: Date.now(), text: `${block.name}: ${what}` }
+          // One put in the background is answered at once; the others are underway until their result comes.
+          if (block.name === 'Bash' && block.id) {
+            const limit = typeof block.input?.timeout === 'number' ? block.input.timeout / 1000 : undefined
+            underway.set(block.id, { text: what, since: Date.now(), limit })
+          }
+        }
+        for (const block of message.type === 'user' ? blocks : []) {
+          if (block.type === 'tool_result' && block.tool_use_id) underway.delete(block.tool_use_id)
         }
         // Progress ticks that carry nothing to show.
         if (message.type === 'rate_limit_event' || message.subtype === 'thinking_tokens') return

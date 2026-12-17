@@ -3,11 +3,12 @@ import { run } from '../core/exec.ts'
 import type { Localized } from '../core/i18n.ts'
 import type { Task } from '../core/task.ts'
 import { containers } from './containers.ts'
-import { limits, pool, report, workDir } from './job.ts'
+import { getTask, limits, note, pool, report, underway, workDir } from './job.ts'
 
 /**
  * What the task's containers hold: memory as measured, the kernel ending a
- * process for want of it, a full disk.
+ * process for want of it, a full disk. And what they do: a command that sits
+ * there while they use no CPU.
  */
 
 /**
@@ -72,17 +73,75 @@ export function bytes(text: string): number | null {
   return match && UNITS[match[2]] ? Math.round(Number(match[1]) * UNITS[match[2]]) : null
 }
 
-/** Watch how much memory the task's containers hold, and report each new high of the largest one. */
+/** How long a command may sit there, with the task's containers doing next to nothing, before the operator is told (ms). */
+export const STILL = 10 * 60_000
+
+/**
+ * The CPU the task's containers use together, in percent of one core, from which they count as at work. Services
+ * that wait for a request use a little, and a command that works uses a core or more.
+ */
+const AT_WORK = 25
+
+/** What `docker stats` said of the task's containers: the most memory one of them holds, in bytes, and the CPU they use together, in percent of one core. */
+export interface Reading {
+  memory: number
+  cpu: number
+}
+
+/** The task's containers in what `docker stats` printed. Undefined when it names none of them; the CPU is not a number when one of them has no figure. */
+export function reading(stats: string, task: Task): Reading | undefined {
+  let found: Reading | undefined
+  for (const line of stats.split('\n')) {
+    const [name, usage = '', share = ''] = line.split('\t')
+    if (!name.startsWith(`actor-${task.id.toLowerCase()}-`)) continue
+    found ??= { memory: 0, cpu: 0 }
+    found.memory = Math.max(found.memory, bytes(usage.split('/')[0]) ?? 0)
+    found.cpu += Number.parseFloat(share)
+  }
+  return found
+}
+
+/** The commands that have sat there for `STILL` with the containers not at work since `worked`, and that the operator was not told of. */
+export function still<Command extends { since: number; told?: boolean }>(commands: Iterable<Command>, worked: number, now: number): Command[] {
+  return [...commands].filter(command => !command.told && now - Math.max(command.since, worked) >= STILL)
+}
+
+/** What a watch of the task's containers has seen: the most memory one of them held, in bytes, and when they were last at work. */
+export interface Seen {
+  most: number
+  worked: number
+}
+
+/**
+ * Take a reading in: report a new high of the memory, and tell the operator of a command that sits there while
+ * the containers use next to no CPU. Such a command waits for something that may never come, and the agent waits
+ * with it for as long as the command was given. It is not ended here: one that waits for a download, or for
+ * another machine, looks the same.
+ */
+export function observe(task: Task, seen: Seen, found: Reading | undefined): void {
+  if (found && found.memory > seen.most * 1.02) report({ type: 'usage', memory: (seen.most = found.memory) })
+  // Without a figure nothing is known of the containers: taken as work, so that no command is called still on a guess.
+  if (!found || !(found.cpu < AT_WORK)) seen.worked = Date.now()
+  for (const command of still(underway.values(), seen.worked, Date.now())) {
+    command.told = true
+    const minutes = Math.round((Date.now() - command.since) / 60_000)
+    // With a time limit the stage goes on by itself when that is reached; the operator may not want to wait for it.
+    const limit = command.limit ? Math.round(command.limit / 60) : undefined
+    note(task.id, getTask(task.id)?.stage ?? null, {
+      ja: `コマンドが始まって ${minutes} 分たちますが、この ${STILL / 60_000} 分、環境のコンテナはほとんど CPU を使っていません。止まっているかもしれません${limit ? `（このコマンドの制限時間は ${limit} 分）` : ''}: ${command.text}`,
+      en: `A command has been running for ${minutes} minutes, and the containers of the environment have used next to no CPU for the last ${STILL / 60_000}. It may be stuck${limit ? ` (its time limit is ${limit} minutes)` : ''}: ${command.text}`,
+    })
+  }
+}
+
+/** Watch the task's containers: how much memory they hold, and whether they are at work while a command runs. */
 export function measure(task: Task): () => void {
-  let most = 0
+  const seen = { most: 0, worked: Date.now() }
   const timer = setInterval(async () => {
-    const stats = await run('docker', ['stats', '--no-stream', '--format', '{{.Name}}\t{{.MemUsage}}'], { env: containerEnv() }).catch(() => undefined)
-    for (const line of stats?.stdout.split('\n') ?? []) {
-      const [name, usage = ''] = line.split('\t')
-      if (!name.startsWith(`actor-${task.id.toLowerCase()}-`)) continue
-      const held = bytes(usage.split('/')[0]) ?? 0
-      if (held > most * 1.02) report({ type: 'usage', memory: (most = held) })
-    }
+    const stats = await run('docker', ['stats', '--no-stream', '--format', '{{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'], { env: containerEnv() }).catch(
+      () => undefined,
+    )
+    observe(task, seen, reading(stats?.stdout ?? '', task))
   }, 20_000)
   return () => clearInterval(timer)
 }

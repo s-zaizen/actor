@@ -44,6 +44,10 @@ A repository's saved environment ([environments](environments.md#caches-and-save
 
 A task that waits for the operator needs its clone, which is on the node's disk, and no running process. After 30 minutes in review (`ACTOR_REVIEW_IDLE_MINUTES`; 0 keeps them running) actor stops the task's containers and keeps them. Reading the report and the changes, approving and publishing work as before; sent back or let go on, the task starts its containers again as it prepares.
 
+## Commands that wait
+
+A command that waits for something that never comes holds its stage for as long as the agent gave it, which can be half an hour. While a task runs, its node looks at the task's containers every 20 seconds. When a command the agent started has sat there for 10 minutes, and the containers together used less than a quarter of one core all that time, the task's record says so, with the command. actor does not end the command: one that waits for a download, or for another machine, looks the same. The note names the command's own time limit where it has one, and the operator who reads it can stop the task and run it again.
+
 ## Restarts
 
 A restart of a node's agent fails the tasks that were running there. A restart of the server does not: the agents keep the jobs going and report them when the server is back. "Run again" on a failed task continues it in the same checkout and Claude Code session, from the stage it was in; the stages that had ended are not repeated.

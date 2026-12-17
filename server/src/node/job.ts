@@ -36,6 +36,13 @@ export const stopped = new Set<string>()
 /** What the operator said while a stage was running; the next stage gets it. */
 export const pending = new Map<string, string[]>()
 
+/**
+ * The commands the agent has started in the environment and not heard back from, by the ID of the call: what
+ * each runs, since when, its time limit in seconds where that is known, and whether the operator was told that
+ * it sits there.
+ */
+export const underway = new Map<string, { text: string; since: number; limit?: number; told?: boolean }>()
+
 /** The variables and secrets of the task's repository, as entered on the settings page, while the task runs. */
 export const operatorEnv = new Map<string, Record<string, string>>()
 

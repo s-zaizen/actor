@@ -5,7 +5,7 @@ import type { Listed } from '../core/openrouter.ts'
 import type { Task } from '../core/task.ts'
 import { devcontainer } from './devcontainer.ts'
 import { TOOLS_PATH } from './equip.ts'
-import { emit } from './job.ts'
+import { emit, underway } from './job.ts'
 
 /**
  * A call of pi (https://pi.dev, MIT) in the task's environment: the coding agent that runs a stage on a model
@@ -328,10 +328,17 @@ export async function pi(task: Task, stage: string, prompt: string, call: Call):
         }
         if (event.type === 'session' && attempt === 0) emit(task.id, stage, { type: 'system', subtype: 'init', session_id: event.id, model: model.name })
         if (event.type === 'tool_execution_start') {
-          const what = event.args?.command ?? event.args?.path ?? event.args?.pattern ?? ''
-          call.onCall?.(`${event.toolName}: ${String(what).replace(/\s+/g, ' ').slice(0, 300)}`)
+          const what = String(event.args?.command ?? event.args?.path ?? event.args?.pattern ?? '')
+            .replace(/\s+/g, ' ')
+            .slice(0, 300)
+          call.onCall?.(`${event.toolName}: ${what}`)
+          if (event.toolName === 'bash' && event.toolCallId) {
+            const limit = typeof event.args?.timeout === 'number' ? event.args.timeout : undefined
+            underway.set(event.toolCallId, { text: what, since: Date.now(), limit })
+          }
         }
         if (event.type === 'tool_execution_end') {
+          if (event.toolCallId) underway.delete(event.toolCallId)
           const text = (event.result?.content ?? []).map(part => part.text ?? '').join('')
           emit(task.id, stage, {
             type: 'user',

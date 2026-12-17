@@ -272,7 +272,7 @@ switch (command) {
   }
 
   case 'stats':
-    out(state.docker(docker => docker.containers.filter(container => container.running).map(container => `${container.name}\t512MiB / 8GiB`)).join('\n'))
+    out(state.docker(docker => docker.containers.filter(container => container.running).map(container => `${container.name}\t512MiB / 8GiB\t1.50%`)).join('\n'))
     break
 
   case 'system':
