@@ -11,6 +11,7 @@ import { routes as equipment } from './control/http/equipment.ts'
 import { routes as factory } from './control/http/factory.ts'
 import { routes as improve } from './control/http/improve.ts'
 import { routes as journal } from './control/http/journal.ts'
+import { logged } from './control/http/logged.ts'
 import { startFleet } from './control/fleet.ts'
 import { record } from './control/journal.ts'
 import { routes as nodes } from './control/http/nodes.ts'
@@ -20,6 +21,7 @@ import { resume, startScheduler } from './control/scheduler.ts'
 import { startUpkeep } from './control/upkeep.ts'
 import { claudeToken } from './core/credentials.ts'
 import { said } from './core/i18n.ts'
+import { log } from './core/logger.ts'
 import { HOST, PORT, ROOT } from './core/paths.ts'
 import { runAgent } from './node/agent.ts'
 
@@ -33,7 +35,22 @@ import { runAgent } from './node/agent.ts'
  */
 const app = new Hono()
 
+// What nobody caught ends the process, as it did before; the log has why. A stop that was asked for is said too.
+for (const kind of ['uncaughtException', 'unhandledRejection'] as const) {
+  process.on(kind, error => {
+    log.error('server.crashed', { kind, error: error instanceof Error ? error : new Error(String(error)) })
+    process.exit(1)
+  })
+}
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, () => {
+    log.info('server.stopping', { signal })
+    process.exit(0)
+  })
+}
+
 app.onError((error, c) => c.json({ error: said(error) }, 500))
+app.use('*', logged('page'))
 
 // A task's record and changes are text by the megabyte. The record's stream is left alone: compressed, its lines would wait in a buffer.
 const squeeze = compress()
@@ -59,7 +76,7 @@ startUpkeep()
 
 // A node hands over a saved environment of gigabytes in one request: no limit on how long a request may take to arrive.
 serve({ fetch: agents.fetch, hostname: AGENT_HOST, port: AGENT_PORT, serverOptions: { requestTimeout: 0 } }, info => {
-  console.log(`actor takes agents on http://${info.address}:${info.port}`)
+  log.info('server.agents.listening', { address: info.address, port: info.port })
   // This machine is a node too, unless its agent is run apart from the server or it runs no tasks.
   if (process.env.ACTOR_LOCAL_AGENT !== '0') {
     void runAgent({
@@ -76,6 +93,7 @@ record('info', 'server', 'start', { ja: 'サーバーが起動しました', en:
 resume()
 
 serve({ fetch: app.fetch, hostname: HOST, port: PORT }, info => {
-  console.log(`actor listening on http://${info.address}:${info.port}`)
-  if (!claudeToken()) console.log('No Claude token is set: tasks will stop at the first Claude Code call. Set one on the settings page.')
+  log.info('server.listening', { address: info.address, port: info.port })
+  if (!claudeToken())
+    log.warn('server.no-claude-token', { message: 'No Claude token is set: tasks will stop at the first Claude Code call. Set one on the settings page.' })
 })

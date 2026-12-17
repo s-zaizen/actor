@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline'
 import { useCredentials } from '../core/credentials.ts'
+import { logTo } from '../core/logger.ts'
 import { said } from '../core/i18n.ts'
 import { PROTOCOL } from '../core/protocol.ts'
 import type { Downstream, Job, Upstream } from '../core/protocol.ts'
@@ -11,6 +12,9 @@ import { control, work } from './runner.ts'
  * Every line of the output is a message to the server. When the input closes,
  * the server is gone and the job stops.
  */
+// The agent reads the log from standard error and passes it on.
+logTo(process.stderr)
+
 const send = (message: Upstream) => process.stdout.write(`${JSON.stringify(message)}\n`)
 
 /** Say the last word, and leave once it is written. */

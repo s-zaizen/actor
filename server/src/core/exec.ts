@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { commandName, log } from './logger.ts'
 
 export interface RunOptions {
   cwd?: string
@@ -24,6 +25,7 @@ export interface RunResult {
 /** Run a command to its end. Never rejects on a non-zero exit; see `must`. */
 export function run(command: string, args: string[], options: RunOptions = {}): Promise<RunResult> {
   return new Promise((resolve, reject) => {
+    const began = performance.now()
     const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ['pipe', 'pipe', 'pipe'] })
     // A command that gets nothing finds its input at its end.
     child.stdin.on('error', () => undefined)
@@ -40,8 +42,15 @@ export function run(command: string, args: string[], options: RunOptions = {}): 
       stderr = `${stderr}${line}\n`.slice(-8000)
       options.onErrorLine?.(line)
     })
-    child.on('error', reject)
-    child.on('close', code => resolve({ code: code ?? 1, stdout: out.join('\n'), stderr }))
+    child.on('error', error => {
+      log.warn('command.unstartable', { command: commandName(command, args), error })
+      reject(error)
+    })
+    child.on('close', code => {
+      // Many a command is asked whether something is there, and says no by its exit code: that is no failure here.
+      log.debug('command', { command: commandName(command, args), code: code ?? 1, ms: Math.round(performance.now() - began) })
+      resolve({ code: code ?? 1, stdout: out.join('\n'), stderr })
+    })
   })
 }
 
@@ -50,6 +59,7 @@ export async function must(command: string, args: string[], options: RunOptions 
   const result = await run(command, args, options)
   if (result.code !== 0) {
     const tail = (result.stderr.trim() || result.stdout.trim()).split('\n').slice(-15).join('\n')
+    log.warn('command.failed', { command: commandName(command, args), code: result.code, output: tail })
     throw new Error(`${command} ${args[0] ?? ''} exited with ${result.code}\n${tail}`)
   }
   return result.stdout

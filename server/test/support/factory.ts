@@ -394,6 +394,19 @@ export class Factory extends Machine {
     return `http://127.0.0.1:${this.agentPort}`
   }
 
+  /** actor's own log as the server and the nodes wrote it: each line that is whole, read. */
+  log(): ({ time: string; level: string; event: string } & Record<string, unknown>)[] {
+    return this.printed
+      .split('\n')
+      .filter(line => line.startsWith('{"time":') && line.endsWith('}'))
+      .map(line => JSON.parse(line))
+  }
+
+  /** Everything the server and the nodes printed, as it is. */
+  printedAll(): string {
+    return this.printed
+  }
+
   /** The end of what the server and the nodes printed, for the message of a test that fails. */
   output(): string {
     return this.printed.split('\n').slice(-40).join('\n')

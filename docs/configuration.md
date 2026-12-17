@@ -16,6 +16,7 @@ Most of actor is configured on its settings page: the definition, the credential
 | `ACTOR_LOCAL_AGENT` | on | `0` keeps the server from running an agent for its own machine. |
 | `ACTOR_REVIEW_IDLE_MINUTES` | `30` | Minutes a task waits for review before its containers are stopped; `0` keeps them running. |
 | `ACTOR_OTLP_ENDPOINT` | none | An OTLP/HTTP address (ending in `/v1/traces`) to send each stage's run to as a trace. |
+| `ACTOR_LOG_LEVEL` | `info` | From which level on actor writes its own log ([below](#actors-own-log)): `debug`, `info`, `warn`, `error`, or `off`. |
 | `ACTOR_ROOT` | the folder above `server/` | Where the installation is: `factory.yaml`, `stages/`, `scorers/` and the built page. |
 | `CLAUDE_CODE_OAUTH_TOKEN` | none | The token `claude setup-token` prints. Also settable on the page. |
 | `GH_TOKEN` | the host's `gh` login | A GitHub token for cloning, pushing and pull requests. Also settable on the page. |
@@ -66,12 +67,36 @@ The join script sets these on the agent's container; an agent started by hand (`
 | `ACTOR_CGROUP_PARENT` | none | A cgroup with a memory limit that holds all the node's tasks ([nodes](nodes.md#a-shared-pool)). |
 | `ACTOR_TASK_RUNTIME` | Docker's default | The container runtime of the container a task works in, such as `sysbox-runc` ([nodes](nodes.md#containers-that-start-containers)). |
 | `DOCKER_HOST` | Docker's current context | The Docker daemon tasks run on. |
+| `ACTOR_LOG_LEVEL` | `info` | As for the server: the level of the agent's own log, and of its workers'. |
 
 `ACTOR_NODE_KEY` is set by the agent for its workers; it is not configuration.
 
 ## With Compose
 
-`compose.yaml` runs the server and this machine's agent as its first node. It reads `ACTOR_DATA` (required, an absolute host path), `ACTOR_PORT`, `ACTOR_ACCESS_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `ACTOR_GIT_NAME`, `ACTOR_GIT_EMAIL`, `ACTOR_NODE_NAME`, `ACTOR_AGENT_URL`, and `ACTOR_AGENT_BIND`, the address the agents' listener is published on (`127.0.0.1` by default; open it to the nodes' network to let other machines join). No other variable of `.env` reaches the containers: add the ones you need to `compose.yaml`.
+`compose.yaml` runs the server and this machine's agent as its first node. It reads `ACTOR_DATA` (required, an absolute host path), `ACTOR_PORT`, `ACTOR_LOG_LEVEL`, `ACTOR_ACCESS_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `ACTOR_GIT_NAME`, `ACTOR_GIT_EMAIL`, `ACTOR_NODE_NAME`, `ACTOR_AGENT_URL`, and `ACTOR_AGENT_BIND`, the address the agents' listener is published on (`127.0.0.1` by default; open it to the nodes' network to let other machines join). No other variable of `.env` reaches the containers: add the ones you need to `compose.yaml`.
+
+## actor's own log
+
+The server and each agent write what they do and meet to their standard output, one line of JSON each: read it with `docker logs`, or have whatever collects your containers' logs take it. It is for whoever runs actor, to see what happened when actor itself went wrong. The Journal page is for the operator and holds what happened to tasks and nodes; every line of the journal is in the log too.
+
+```json
+{"time":"2026-01-10T08:47:41.945Z","level":"info","event":"job.handed","job":"run-t1-b4d61573","node":"large","op":"run","task":"t1"}
+{"time":"2026-01-10T08:47:43.876Z","level":"info","event":"journal.status","source":"large","task":"t1","text":"Add a start script.: waiting for review"}
+{"time":"2026-01-10T08:52:10.031Z","level":"warn","event":"command.failed","command":"git fetch origin","code":128,"output":"fatal: unable to access https://***@github.com/acme/app.git"}
+```
+
+A line has `time`, `level` and `event`, and what else is known: a node, a task, a status, milliseconds, an error with the top of its stack.
+
+| Level | What is written at it |
+| --- | --- |
+| `error` | What nobody expected: an exception in a request (`http.failed`), a process that ends for one (`server.crashed`), an agent the server refuses (`agent.refused`), and the journal's errors (a task that failed). |
+| `warn` | What went wrong and was dealt with, or may need a look: a command that failed where it must not (`command.failed`, with the end of what it printed), a job that failed or was lost, a server an agent cannot reach (said once, and once more when it is back), a wrong access token (`login.refused`, with the address it came from), a request the agents' listener refused, a slow request of the page. |
+| `info` | The factory's course: the start and the stop, a node that joined, a task's job handed to a node and done, and the journal's lines (a task's status, a stage that ended with its time and cost, a node that came or went, a pull request merged). A task is a dozen or two lines. |
+| `debug` | Everything else: each request by its method, path and status, and each command a node ran by its name, exit code and time. |
+
+What the log never holds: a credential, the value of a variable, a prompt, what a model said, the body of a request. A request is told by its path without what follows the `?`; a command by its program and its first plain words (`devcontainer exec bash`), without its other arguments; and a text that may carry a secret (an error, the end of a command's output) loses what looks like one: who a URL signs in as, a bearer, the value of a setting named like a key or a token. A task's title is in the journal's lines.
+
+actor keeps no log files. Docker does, and without a limit it keeps all of it: `compose.yaml` and the join script keep five files of 10 MB for each container. Where you start the containers yourself, set `logging` in your Compose file or `log-opts` of the daemon.
 
 ## What is kept where
 

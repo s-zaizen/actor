@@ -5,6 +5,7 @@ import type { NodeDef } from './nodes.ts'
 import { GIB, cacheSizes, capacity, forgetSizes, nodeStatus, running, used } from './placement.ts'
 import type { Answer } from './placement.ts'
 import { Problem } from '../core/i18n.ts'
+import { log } from '../core/logger.ts'
 import type { Localized } from '../core/i18n.ts'
 import type { NodeStatus, Resources } from '../core/protocol.ts'
 
@@ -121,5 +122,5 @@ async function sample(): Promise<void> {
 /** Look at the nodes every 15 seconds for the journal, and every minute for its charts. */
 export function startFleet(): void {
   setInterval(attendance, 15_000).unref()
-  setInterval(() => void sample().catch(() => undefined), 60_000).unref()
+  setInterval(() => void sample().catch(error => log.warn('samples.failed', { error })), 60_000).unref()
 }

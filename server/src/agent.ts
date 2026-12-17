@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
+import { log } from './core/logger.ts'
 import { runAgent } from './node/agent.ts'
 
 // Started on its own: `node src/agent.ts`, configured by the environment.
 if (import.meta.main) {
   const amount = (value: string | undefined) => (value?.trim() ? Number(value) : undefined)
   if (!process.env.ACTOR_SERVER) {
-    console.error("Set ACTOR_SERVER to the address of the server's agent endpoint.")
+    log.error('agent.unconfigured', { message: "Set ACTOR_SERVER to the address of the server's agent endpoint." })
     process.exit(1)
   }
   runAgent({
@@ -16,7 +17,7 @@ if (import.meta.main) {
     cpus: amount(process.env.ACTOR_NODE_CPUS),
     memory: amount(process.env.ACTOR_NODE_MEMORY),
   }).catch(error => {
-    console.error((error as Error).message)
+    log.error('agent.ended', { error })
     process.exit(1)
   })
 }

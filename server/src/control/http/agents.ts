@@ -3,6 +3,7 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { join } from 'node:path'
+import { logged } from './logged.ts'
 import { attachmentFile } from '../attachments.ts'
 import { getTask } from '../db.ts'
 import { hasAsked, isJoinToken, joinNode, joinScript, nodeOfKey, poll, push } from '../nodes.ts'
@@ -26,6 +27,7 @@ const AGENT_IMAGE = process.env.ACTOR_AGENT_IMAGE ?? 'actor'
 export const AGENT_IMAGE_FILE = join(DATA, 'agent-image.tar.gz')
 
 agents.onError((error, c) => c.json({ error: error.message }, 500))
+agents.use('*', logged('agents'))
 
 /** The networks agents may come from, as IPv4 ranges (`192.168.1.0/24`); empty for any. */
 const AGENT_ALLOW = (process.env.ACTOR_AGENT_ALLOW ?? '')

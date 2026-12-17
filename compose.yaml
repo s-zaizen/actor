@@ -3,12 +3,21 @@
 # Docker daemon, which resolves bind mounts on the host: the data folder
 # therefore has the same path inside and outside (ACTOR_DATA, an absolute host
 # path). Other machines join from the settings page.
+# actor's own log is the containers' output. Docker keeps it, and without a limit it keeps all of it.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 services:
   server:
     build: .
     image: actor
     restart: unless-stopped
+    logging: *logging
     environment:
+      ACTOR_LOG_LEVEL: ${ACTOR_LOG_LEVEL:-info}
       ACTOR_DATA: ${ACTOR_DATA:?set ACTOR_DATA to an absolute host path}
       ACTOR_AGENT_HOST: 0.0.0.0
       # The address other machines reach this one at, for the join command.
@@ -32,9 +41,11 @@ services:
   agent:
     image: actor
     restart: unless-stopped
+    logging: *logging
     command: node src/agent.ts
     depends_on: [server]
     environment:
+      ACTOR_LOG_LEVEL: ${ACTOR_LOG_LEVEL:-info}
       ACTOR_DATA: ${ACTOR_DATA}/node
       ACTOR_SERVER: http://server:12001
       ACTOR_JOIN_TOKEN_FILE: ${ACTOR_DATA}/join-token

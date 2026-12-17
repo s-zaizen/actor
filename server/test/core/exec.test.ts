@@ -2,9 +2,19 @@ import assert from 'node:assert/strict'
 import type { ChildProcess } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { describe, it } from 'node:test'
+import { beforeEach, describe, it } from 'node:test'
 import { must, run } from '../../src/core/exec.ts'
 import type { RunOptions } from '../../src/core/exec.ts'
+import { logTo } from '../../src/core/logger.ts'
+
+/** What actor's own log heard of the commands, line by line. */
+let heard: Record<string, unknown>[] = []
+
+beforeEach(() => {
+  heard = []
+  process.env.ACTOR_LOG_LEVEL = 'debug'
+  logTo({ write: line => heard.push(JSON.parse(line)) })
+})
 
 /** A short Node.js script as the command: it behaves the same on every machine the tests run on. */
 const node = (script: string, options?: RunOptions) => run(process.execPath, ['-e', script], options)
@@ -85,5 +95,29 @@ describe('must', () => {
     const script = 'i=1; while [ $i -le 20 ]; do echo "line $i"; i=$((i + 1)); done; exit 1'
     const tail = Array.from({ length: 15 }, (_, index) => `line ${index + 6}`).join('\n')
     await assert.rejects(must('sh', ['-c', script]), { message: `sh -c exited with 1\n${tail}` })
+  })
+})
+
+describe('what the log hears of a command', () => {
+  it('is its name, its exit code and its time, quietly, whether it says yes or no', async () => {
+    await run(process.execPath, ['-e', 'process.exitCode = 3', 'fetch', 'NAME=the-value', 'origin'])
+    const [line, ...more] = heard
+    assert.deepEqual(more, [])
+    assert.deepEqual([line.level, line.event, line.command, line.code], ['debug', 'command', `${process.execPath} fetch origin`, 3])
+    assert.equal(typeof line.ms, 'number')
+  })
+
+  it('is a warning with the end of what it printed, when it had to succeed and did not', async () => {
+    await assert.rejects(must(process.execPath, ['-e', 'console.error("fatal: https://me:hunter2@example.com/a.git not found"); process.exitCode = 128']))
+    const failed = heard.find(line => line.event === 'command.failed')!
+    assert.deepEqual([failed.level, failed.command, failed.code], ['warn', process.execPath, 128])
+    assert.equal(failed.output, 'fatal: https://***@example.com/a.git not found')
+  })
+
+  it('is a warning when it cannot be started', async () => {
+    await assert.rejects(run('no-such-command-of-the-tests', ['status']))
+    const [line] = heard
+    assert.deepEqual([line.level, line.event, line.command], ['warn', 'command.unstartable', 'no-such-command-of-the-tests status'])
+    assert.match((line.error as { message: string }).message, /ENOENT/)
   })
 })

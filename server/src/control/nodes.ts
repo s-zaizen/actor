@@ -1,7 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Problem } from '../core/i18n.ts'
+import { Problem, inLanguage } from '../core/i18n.ts'
+import { log } from '../core/logger.ts'
 import { DATA, save } from '../core/paths.ts'
 import { PROTOCOL } from '../core/protocol.ts'
 import type { Command, Downstream, Job, Report, Upstream } from '../core/protocol.ts'
@@ -81,6 +82,7 @@ export function joinNode(input: { name: string; cpus?: number; memory?: number }
     memory: known?.memory ?? amount(input.memory),
   }
   saveNodes([...nodes.filter(other => other.name !== name), node])
+  log.info('node.joined', { node: name, again: Boolean(known) })
   changed()
   return { name, key }
 }
@@ -136,7 +138,13 @@ interface Running {
   /** The last message taken, so one sent twice is taken once. */
   seq: number
   startedAt: number
+  /** What the job is, for the log: its kind and its task, as far as this server knows them. */
+  op?: string
+  task?: string
 }
+
+/** A job as the log names it. One for a task is worth a line; a node's own errands (its status, its caches) come by the minute. */
+const named = (id: string, job: Running) => ({ job: id, node: job.node, op: job.op, task: job.task })
 
 interface Live {
   seenAt: number
@@ -179,9 +187,11 @@ export function launch(node: Pick<NodeDef, 'name'>, job: Body, on: (message: Ups
       tell: () => {},
     }
   const id = `${job.op}-${'task' in job ? `${job.task.id}-` : ''}${randomBytes(4).toString('hex')}`
+  const task = 'task' in job ? job.task.id : undefined
   const done = new Promise<unknown>((resolve, reject) => {
-    jobs.set(id, { node: node.name, on, resolve, reject, seq: -1, startedAt: Date.now() })
+    jobs.set(id, { node: node.name, on, resolve, reject, seq: -1, startedAt: Date.now(), op: job.op, task })
   })
+  log[task ? 'info' : 'debug']('job.handed', { job: id, node: node.name, op: job.op, task })
   command(node.name, { type: 'start', id, job: { protocol: PROTOCOL, ...job } as Job })
   return { done, tell: message => command(node.name, { type: 'tell', id, message }) }
 }
@@ -200,8 +210,9 @@ export async function poll(node: NodeDef, reported: Report[], aborted: Promise<v
     if (jobs.has(job.id) || !job.task) continue
     // The work went on while this server was away; take up listening to it.
     const taken = new Promise<unknown>((resolve, reject) => {
-      jobs.set(job.id, { node: node.name, on: () => {}, resolve, reject, seq: -1, startedAt: Date.now() })
+      jobs.set(job.id, { node: node.name, on: () => {}, resolve, reject, seq: -1, startedAt: Date.now(), task: job.task })
     })
+    log.info('job.taken-up', { job: job.id, node: node.name, task: job.task })
     // Nobody may take it up, when its task has ended here meanwhile; how it ends is then nobody's to hear, and no error of this server's.
     taken.catch(() => {})
     adopt(node.name, job, { done: taken, tell: message => command(node.name, { type: 'tell', id: job.id, message }) })
@@ -212,6 +223,7 @@ export async function poll(node: NodeDef, reported: Report[], aborted: Promise<v
     const handedOver = !state.commands.some(entry => entry.type === 'start' && entry.id === id)
     if (job.node === node.name && !state.reported.has(id) && handedOver && Date.now() - job.startedAt > 30_000) {
       jobs.delete(id)
+      log.warn('job.lost', named(id, job))
       job.reject(
         new Problem({
           ja: `ノード ${node.name} のエージェントが再起動し、実行が失われました。`,
@@ -240,6 +252,9 @@ export function push(node: NodeDef, messages: { id: string; seq: number; message
     job.seq = seq
     if (message.type === 'done' || message.type === 'failed') {
       jobs.delete(id)
+      const ms = Date.now() - job.startedAt
+      if (message.type === 'done') log[job.task ? 'info' : 'debug']('job.done', { ...named(id, job), ms })
+      else log.warn('job.failed', { ...named(id, job), ms, message: inLanguage(message.message, 'en') })
       if (message.type === 'done') job.resolve(message.value)
       // The worker's words keep their translations across the node boundary.
       else job.reject(new Problem(message.message))
@@ -298,12 +313,14 @@ grep -q "^[^:]*:[^:]*:$(id -u):" "$PASSWD" || echo "actor:x:$(id -u):$(id -g)::$
 # the same path inside: the Docker daemon resolves bind mounts on the host.
 
 docker run -d --name actor-agent --restart unless-stopped \\
+  --log-opt max-size=10m --log-opt max-file=5 \\
   --user "$(id -u):$(id -g)" --group-add "$GROUP" \\
   -v "$PASSWD:/etc/passwd:ro" \\
   -e ACTOR_DATA="$DATA" -e HOME="$DATA/home" \\
   -e ACTOR_SERVER="$SERVER" -e ACTOR_JOIN_TOKEN="$TOKEN" -e ACTOR_NODE_NAME="$NAME" \\
   -e ACTOR_NODE_CPUS="\${ACTOR_NODE_CPUS:-}" -e ACTOR_NODE_MEMORY="\${ACTOR_NODE_MEMORY:-}" \\
   -e ACTOR_CGROUP_PARENT="\${ACTOR_CGROUP_PARENT:-}" -e ACTOR_TASK_RUNTIME="\${ACTOR_TASK_RUNTIME:-}" \\
+  -e ACTOR_LOG_LEVEL="\${ACTOR_LOG_LEVEL:-info}" \\
   -v "$DATA:$DATA" -v "$SOCKET:/var/run/docker.sock" \\
   ${image} node src/agent.ts >/dev/null
 

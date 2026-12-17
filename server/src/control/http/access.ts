@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Context, MiddlewareHandler } from 'hono'
+import { log } from '../../core/logger.ts'
 import { sameSecret } from '../nodes.ts'
 
 /** When set, the page and its API ask for this token first. */
@@ -19,7 +20,12 @@ export const sameOrigin: MiddlewareHandler = async (c, next) => {
 /** Take the access token and answer with the cookie that stands for it. */
 export const login = async (c: Context) => {
   const { token = '' } = (await c.req.json().catch(() => ({}))) as { token?: string }
-  if (ACCESS_TOKEN && !sameSecret(token.trim(), ACCESS_TOKEN)) return c.json({ error: { ja: 'トークンが違います。', en: 'The token is wrong.' } }, 401)
+  if (ACCESS_TOKEN && !sameSecret(token.trim(), ACCESS_TOKEN)) {
+    // Who tried is worth knowing; what they tried is not kept.
+    const from = (c.env as { incoming?: { socket?: { remoteAddress?: string } } }).incoming?.socket?.remoteAddress
+    log.warn('login.refused', { from })
+    return c.json({ error: { ja: 'トークンが違います。', en: 'The token is wrong.' } }, 401)
+  }
   if (accessCookie) c.header('Set-Cookie', `actor_access=${accessCookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`)
   return c.json({ ok: true })
 }

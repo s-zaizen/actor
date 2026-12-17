@@ -2,6 +2,7 @@ import { listTasks, prune, updateTask } from './db.ts'
 import { bus, note } from './events.ts'
 import { record } from './journal.ts'
 import { ghEnv } from '../core/credentials.ts'
+import { log } from '../core/logger.ts'
 import { run } from '../core/exec.ts'
 import { each } from '../core/i18n.ts'
 
@@ -42,13 +43,15 @@ async function pulls(): Promise<void> {
 
 /** Ask GitHub about the pull requests every two minutes, the first time shortly after the start, and prune the journal every hour. */
 export function startUpkeep(): void {
-  setInterval(() => void pulls().catch(() => undefined), 120_000).unref()
-  setTimeout(() => void pulls().catch(() => undefined), 10_000).unref()
+  const asked = () => void pulls().catch(error => log.warn('pulls.failed', { error }))
+  setInterval(asked, 120_000).unref()
+  setTimeout(asked, 10_000).unref()
   setInterval(() => {
     try {
       prune()
-    } catch {
+    } catch (error) {
       // Tried again in an hour.
+      log.warn('journal.prune.failed', { error })
     }
   }, 3_600_000).unref()
 }

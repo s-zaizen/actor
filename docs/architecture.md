@@ -180,7 +180,8 @@ server/src/
   agent.ts       a node's entry, for an agent started on its own
   core/          the factory's own terms, shared by both sides: a task, the definition and its flow of
                  stages, a recipe, a report form, the pull request template, the credentials, where a model
-                 is asked, the events an agent's run leaves, and the protocol the two sides speak
+                 is asked, the events an agent's run leaves, the protocol the two sides speak, and actor's
+                 own log (logger.ts; log.ts is a stage's running record)
   control/       the server
     db.ts            the database and its migrations
     definition.ts    the definition in use: the shipped one, or the one saved from the settings page
@@ -206,7 +207,8 @@ server/src/
     improve.ts       Self Improvement
     scorers.ts       the scorers
     comparison.ts    a task and its repeats side by side
-    http/            the routes, one file per subject; agents.ts is the agents' listener
+    http/            the routes, one file per subject; agents.ts is the agents' listener, logged.ts
+                     what the log hears of each request
   node/          the work on a task, on the node that holds it: the clone, the environment, the services and
                  the recipe, the calls of the coding agents, the stages, publishing (runner.ts picks the part by
                  the job; call.ts is what a call is whichever agent makes it, claude.ts and pi.ts the two agents)

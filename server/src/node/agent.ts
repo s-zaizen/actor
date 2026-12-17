@@ -4,7 +4,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { inLanguage } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
+import { isLogLine, log, relay } from '../core/logger.ts'
 import { DATA } from '../core/paths.ts'
 import type { Command, Job, Report, Upstream } from '../core/protocol.ts'
 
@@ -34,6 +36,19 @@ export async function runAgent(options: AgentOptions): Promise<never> {
   const jobs = new Map<string, { child: ChildProcess; report: Report; seq: number }>()
   const outbox: { id: string; seq: number; message: Upstream }[] = []
   let wake: (() => void) | undefined
+  /** Since when the server has not answered, to say so once and to say when it is back. */
+  let lostAt: number | undefined
+
+  /** The server answered, or did not: the log hears of the change, not of every try. */
+  function reached(error?: unknown): void {
+    if (error === undefined) {
+      if (lostAt !== undefined) log.info('agent.server.back', { server, after_ms: Date.now() - lostAt })
+      lostAt = undefined
+    } else if (lostAt === undefined) {
+      lostAt = Date.now()
+      log.warn('agent.server.unreachable', { server, error })
+    }
+  }
 
   async function post<T>(path: string, body: unknown, key: string, timeout: number): Promise<T> {
     const response = await fetch(`${server}${path}`, {
@@ -67,7 +82,7 @@ export async function runAgent(options: AgentOptions): Promise<never> {
         return joined
       } catch (error) {
         if ((error as { status?: number }).status === 401) throw new Error('The server refused the join token.')
-        console.error(`Cannot reach ${server} yet: ${(error as Error).message}`)
+        reached(error)
         await sleep(5000)
       }
     }
@@ -89,10 +104,16 @@ export async function runAgent(options: AgentOptions): Promise<never> {
     })
     const report: Report = job.op === 'run' ? { id, task: job.task.id, resources: job.resources } : { id }
     jobs.set(id, { child, report, seq: 0 })
+    // A job for a task is worth a line; the node's own errands (its status, its caches) come by the minute.
+    const about = { job: id, op: job.op, task: 'task' in job ? job.task.id : undefined }
+    const began = Date.now()
+    log[about.task ? 'info' : 'debug']('job.started', about)
     let stderr = ''
     let ended = false
-    child.stderr.on('data', chunk => {
-      stderr = (stderr + chunk).slice(-2000)
+    // The worker's log goes on as it is; what else it writes there is what it said as it died.
+    createInterface({ input: child.stderr }).on('line', line => {
+      if (isLogLine(line)) relay(line)
+      else stderr = `${stderr}${line}\n`.slice(-2000)
     })
     child.stdin.on('error', () => {})
     createInterface({ input: child.stdout }).on('line', line => {
@@ -102,11 +123,16 @@ export async function runAgent(options: AgentOptions): Promise<never> {
       } catch {
         return
       }
+      if (!ended && message.type === 'done') log[about.task ? 'info' : 'debug']('job.ended', { ...about, ms: Date.now() - began })
+      if (!ended && message.type === 'failed') log.warn('job.failed', { ...about, ms: Date.now() - began, message: inLanguage(message.message, 'en') })
       if (message.type === 'done' || message.type === 'failed') ended = true
       say(id, message)
     })
     const fail = (text: Localized) => {
-      if (!ended) say(id, { type: 'failed', message: text })
+      if (!ended) {
+        log.warn('job.failed', { ...about, ms: Date.now() - began, message: inLanguage(text, 'en') })
+        say(id, { type: 'failed', message: text })
+      }
       ended = true
     }
     child.on('error', error => fail({ ja: `ワーカーを起動できません: ${error.message}`, en: `The worker cannot be started: ${error.message}` }))
@@ -120,7 +146,8 @@ export async function runAgent(options: AgentOptions): Promise<never> {
   }
 
   const { name, key } = await identity()
-  console.log(`actor agent: node ${name}, server ${server}`)
+  reached()
+  log.info('agent.started', { node: name, server })
 
   // Messages go as soon as there are some; a job leaves the list once its last word has arrived.
   void (async () => {
@@ -130,29 +157,33 @@ export async function runAgent(options: AgentOptions): Promise<never> {
       const batch = outbox.slice(0, 200)
       try {
         await post('/agent/push', { messages: batch }, key, 30_000)
+        reached()
         outbox.splice(0, batch.length)
         for (const { id, message } of batch) if (message.type === 'done' || message.type === 'failed') jobs.delete(id)
       } catch (error) {
         if ((error as { status?: number }).status === 401) fatal()
+        reached(error)
         await sleep(2000)
       }
     }
   })()
 
   function fatal(): never {
-    console.error('The server no longer knows this node. Join again with a join token.')
+    log.error('agent.refused', { server, message: 'The server no longer knows this node. Join again with a join token.' })
     process.exit(1)
   }
 
   for (;;) {
     try {
       const { commands } = await post<{ commands: Command[] }>('/agent/poll', { jobs: [...jobs.values()].map(job => job.report) }, key, 40_000)
+      reached()
       for (const entry of commands) {
         if (entry.type === 'start') start(entry.id, entry.job)
         else jobs.get(entry.id)?.child.stdin?.write(`${JSON.stringify(entry.message)}\n`)
       }
     } catch (error) {
       if ((error as { status?: number }).status === 401) fatal()
+      reached(error)
       await sleep(3000)
     }
   }

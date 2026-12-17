@@ -18,5 +18,7 @@ process.env.ACTOR_DATA = join(SANDBOX, 'data')
 // git and gh look here for the developer's identity and logins; a test has none.
 process.env.HOME = join(SANDBOX, 'home')
 process.env.GIT_CONFIG_NOSYSTEM = '1'
+// actor's own log would be written into the test's output; a test of the log sets the level it wants.
+process.env.ACTOR_LOG_LEVEL = 'off'
 
 process.on('exit', () => rmSync(SANDBOX, { recursive: true, force: true }))

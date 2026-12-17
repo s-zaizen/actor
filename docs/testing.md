@@ -82,6 +82,7 @@ What `test/factory/` follows:
 | `local-model.test.ts` | The operator's own model: setting it, and a task that pi runs on it in place of Claude Code (`factory.pi([...])` scripts the stand-in for pi) |
 | `openrouter.test.ts` | OpenRouter: its key and the models offered from it, the provider chosen for one, a task that pi runs on one of them, and what that cost |
 | `api.test.ts`, `access.test.ts` | The rest of what the page asks; the access token, requests from another site, the agents' listener |
+| `logs.test.ts` | actor's own log while a task runs: its lines, the journal in it, a job followed from the server to its node, and that no credential or variable's value is in it |
 
 `factory.node(name)` starts another machine: an agent of its own with its own Docker, as on another host. `factory.restart()` stops the server and starts it again on what it kept. `factory.standins.break(…)` tells a stand-in to fail at something.
 
