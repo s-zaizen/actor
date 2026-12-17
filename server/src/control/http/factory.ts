@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { definitionProblem, factoryIsCustom, factoryText, loadFactory, resetFactory, saveFactory, saveFactoryText } from '../definition.ts'
 import { listModels } from '../models.ts'
-import { keepAnswer, readProposal, readRecipe, removeProposal, removeRecipe, saveRecipe } from '../recipes.ts'
+import { readRecipe, removeRecipe, saveRecipe } from '../recipes.ts'
 import { claudeToken, ghEnv, repositoryEnv, saveRepositoryEnv } from '../../core/credentials.ts'
 import { run } from '../../core/exec.ts'
 import { DEFAULT_TEMPLATE, DEFAULT_TITLE_RULE } from '../../core/template.ts'
@@ -213,29 +213,6 @@ routes.post('/api/recipes/:name', async c => {
   } catch (error) {
     return c.json({ error: said(error) }, 400)
   }
-  return c.json({ ok: true })
-})
-
-/** Answer a task's proposal for a repository's recipe: take it as the recipe, or drop it. */
-routes.post('/api/recipes/:name/proposal', async c => {
-  const repo = repositoryOf(loadFactory(), c.req.param('name'))
-  if (!repo) return c.json({ error: NO_REPOSITORY }, 404)
-  const proposal = readProposal(repo.github)
-  if (!proposal) return c.json({ error: { ja: '修正案はもうありません。', en: 'The proposal is no longer there.' } }, 404)
-  const { accept } = (await c.req.json()) as { accept?: boolean }
-  const recipe = readRecipe(repo.github)
-  if (accept) {
-    // The operator's recipe stays the operator's; what was measured and how the last start went are not the proposal's to say.
-    saveRecipe(repo.github, {
-      ...proposal.recipe,
-      source: recipe?.source ?? 'agent',
-      updatedAt: new Date().toISOString(),
-      measured: recipe?.measured,
-      lastStart: recipe?.lastStart,
-    })
-  }
-  keepAnswer(repo.github, proposal, accept ? 'approved' : 'rejected', recipe)
-  removeProposal(repo.github)
   return c.json({ ok: true })
 })
 

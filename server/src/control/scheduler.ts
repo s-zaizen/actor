@@ -8,7 +8,7 @@ import { isThere, launch, listen, watch } from './nodes.ts'
 import type { Handle } from './nodes.ts'
 import { GIB, forgetStatuses, nodeOf, place, running } from './placement.ts'
 import type { Placement, Run } from './placement.ts'
-import { readRecipe, saveProposal, saveRecipe } from './recipes.ts'
+import { readRecipe, saveRecipe } from './recipes.ts'
 import { credentials, repositoryEnv } from '../core/credentials.ts'
 import { forRepository } from '../core/factory.ts'
 import { fromColumn, inLanguage, said, stacked, toColumn } from '../core/i18n.ts'
@@ -53,10 +53,6 @@ function relay(taskId: string, github: string, message: Upstream): void {
     case 'recipe':
       // The measurement is kept here and may be newer than the worker's copy.
       return saveRecipe(github, { ...message.recipe, measured: readRecipe(github)?.measured ?? message.recipe.measured })
-    case 'proposal': {
-      const task = getTask(taskId)
-      return saveProposal(github, { task: taskId, title: task?.title ?? '', at: new Date().toISOString(), reasons: message.reasons, recipe: message.recipe })
-    }
     case 'progress':
       progressNow.set(taskId, message.text)
       bus.emit('progress', { taskId, text: message.text })

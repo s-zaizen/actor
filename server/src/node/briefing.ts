@@ -61,11 +61,5 @@ export function briefing(task: Task, recipe: Recipe): string {
   )
   if (recipe.notes) lines.push(recipe.notes)
   for (const tool of toolsNow) lines.push(tool.briefing)
-  lines.push(
-    `What is said above comes from the recipe in \`${RECIPE_FILE}\` (git ignores it). When you find in your work that the recipe differs from what is there, correct that file: for example, when something listed as not set up works, a check does not run as written, or a setting is lacking. Add each check you found to fail on the unchanged code (the base commit) to \`known\`, one entry at a time, as \`{ "command": the command you ran, "failure": what fails and how many, "cause": the cause as far as it is known, else empty, "commit": the commit you checked }\` (each field a sentence at most; an older entry of one line may stay as it is). Write what you corrected and why, a line each, under \`changes\` at the top. Correct only what you have seen, never on a guess. A corrected recipe is used by later tasks once the operator has looked at it; the environment of this task does not change.`,
-  )
   return ['About this environment (from actor)', ...lines].join('\n')
 }
-
-/** Where the recipe lies in the clone, for the stages to read and to correct. */
-export const RECIPE_FILE = '.actor/environment.json'

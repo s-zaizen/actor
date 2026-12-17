@@ -4,19 +4,17 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Body, Kind, ProposedBy, createdOf, untouched } from "@/features/improve/proposal"
-import type { Item } from "@/features/improve/proposal"
-import { changeHeading } from "@/features/improve/recipe-changes"
+import { Body } from "@/features/improve/proposal"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
 import { timeAgo } from "@/lib/format"
+import type { Improvement } from "@/lib/types"
 
 /**
- * The answer to the proposal on the card: approve it, reject it with a word on why (a recipe's correction takes
- * no reason), or leave it for later. The buttons read the same for every proposal, so each is tied to the card's
- * heading (`about`).
+ * The answer to the proposal on the card: approve it, reject it with a word on why, or leave it for later. The
+ * buttons read the same for every proposal, so each is tied to the card's heading (`about`).
  */
-function Answer({ item, about, next, onDone, onLater }: { item: Item; about: string; next: boolean; onDone: () => void; onLater?: () => void }) {
+function Answer({ proposal, about, next, onDone, onLater }: { proposal: Improvement; about: string; next: boolean; onDone: () => void; onLater?: () => void }) {
   const id = useId()
   const [rejecting, setRejecting] = useState(false)
   const [note, setNote] = useState("")
@@ -29,14 +27,6 @@ function Answer({ item, about, next, onDone, onLater }: { item: Item; about: str
       cause => (toast.error((cause as Error).message), setBusy(false)),
     )
   }
-  const approve = () =>
-    item.kind === "definition"
-      ? answer(api.approveImprovement(item.proposal.id), t("improve.approved"))
-      : answer(api.answerProposal(item.proposal.name, true), t("improve.recipe.approved"))
-  const reject = () =>
-    item.kind === "definition"
-      ? answer(api.rejectImprovement(item.proposal.id, note), t("improve.rejected"))
-      : answer(api.answerProposal(item.proposal.name, false), t("improve.recipe.rejected"))
 
   if (rejecting) {
     return (
@@ -44,7 +34,7 @@ function Answer({ item, about, next, onDone, onLater }: { item: Item; about: str
         className="flex flex-wrap items-end gap-2"
         onSubmit={event => {
           event.preventDefault()
-          reject()
+          answer(api.rejectImprovement(proposal.id, note), t("improve.rejected"))
         }}
       >
         <div className="flex min-w-60 flex-1 flex-col gap-1">
@@ -71,11 +61,11 @@ function Answer({ item, about, next, onDone, onLater }: { item: Item; about: str
         </Button>
       )}
       <div className="ms-auto flex flex-wrap items-center gap-2">
-        <Button variant="outline" disabled={busy} aria-describedby={about} onClick={() => (item.kind === "definition" ? setRejecting(true) : reject())}>
+        <Button variant="outline" disabled={busy} aria-describedby={about} onClick={() => setRejecting(true)}>
           <XIcon />
           {t("improve.reject")}
         </Button>
-        <Button disabled={busy} aria-describedby={about} onClick={approve}>
+        <Button disabled={busy} aria-describedby={about} onClick={() => answer(api.approveImprovement(proposal.id), t("improve.approved"))}>
           <CheckIcon />
           {t(next ? "improve.approveNext" : "improve.approve")}
         </Button>
@@ -91,14 +81,14 @@ function Answer({ item, about, next, onDone, onLater }: { item: Item; about: str
  * operator answered or passed over: the reading then goes on at its heading.
  */
 export function ReviewCard({
-  item,
+  proposal,
   next,
   position,
   focus,
   onDone,
   onLater,
 }: {
-  item: Item
+  proposal: Improvement
   next: boolean
   position: string
   focus: boolean
@@ -110,33 +100,19 @@ export function ReviewCard({
   useEffect(() => {
     if (focus) heading.current?.focus()
   }, [focus])
-  const rest = item.kind === "recipe" ? untouched(item.proposal) : ""
   return (
     <article className="@container flex flex-col gap-5 border bg-card p-5 @xl/page:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Kind kind={item.kind} />
-          {item.kind === "recipe" && <span className="code-text truncate text-sm text-muted-foreground">{item.proposal.name}</span>}
-        </div>
-        <span className="text-xs text-muted-foreground">{timeAgo(createdOf(item))}</span>
-      </div>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         {/* A sentence, so in the face of running text; and a place the focus is put, not a control. */}
         <h2 ref={heading} id={title} tabIndex={-1} aria-describedby={position} className="font-sans text-xl leading-snug tracking-normal outline-none">
-          {item.kind === "definition" ? localize(item.proposal.title) : changeHeading(item.proposal.name, item.proposal.current, item.proposal.recipe)}
+          {localize(proposal.title)}
         </h2>
-        {item.kind === "recipe" && <ProposedBy task={item.proposal.task} title={item.proposal.title} />}
+        <span className="text-xs text-muted-foreground">{timeAgo(proposal.created_at)}</span>
       </div>
-      <Body item={item} />
-      <p className="max-w-prose text-sm text-muted-foreground">
-        {item.kind === "definition"
-          ? t("improve.definition.effect")
-          : rest
-            ? t("improve.recipe.effectRest", { name: item.proposal.name, parts: rest })
-            : t("improve.recipe.effect", { name: item.proposal.name })}
-      </p>
+      <Body proposal={proposal} />
+      <p className="max-w-prose text-sm text-muted-foreground">{t("improve.effect")}</p>
       <footer className="border-t pt-5">
-        <Answer item={item} about={title} next={next} onDone={onDone} onLater={onLater} />
+        <Answer proposal={proposal} about={title} next={next} onDone={onDone} onLater={onLater} />
       </footer>
     </article>
   )

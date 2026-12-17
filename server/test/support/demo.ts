@@ -104,26 +104,13 @@ const published = await reviewed('Add an exclamation mark to the greeting.\n\nOn
 await factory.act(published, 'approve')
 await factory.until(published.id, 'done')
 
-// One that waits for review after being sent back once, with a correction to the recipe.
-const recipe = {
-  changes: ['The tests need Node.js 22, which the environment does not have.'],
-  services: [],
-  env: {},
-  install: ['nvm install 22'],
-  setup: [],
-  checks: ['node --test'],
-  secrets: [{ name: 'GREETING_API_KEY', description: 'Greets through the greeting service', required: false }],
-  caches: [],
-  missing: [],
-  known: [],
-  notes: 'Needs Node.js 22.',
-}
+// One that waits for review after being sent back once.
 factory.claude([
   {
     stage: 'implement',
     cost: 0.37,
     ...worked('greet.js'),
-    write: { 'greet.js': greet('こんにちは、${name}'), '.actor/environment.json': JSON.stringify(recipe) },
+    write: { 'greet.js': greet('こんにちは、${name}') },
   },
   {
     stage: 'verify',

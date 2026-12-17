@@ -9,7 +9,7 @@ import { Problem, inLanguage, said, stacked, toColumn } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import type { Job } from '../core/protocol.ts'
 import type { Task } from '../core/task.ts'
-import { companions, layOut, propose } from './companions.ts'
+import { companions, scratch } from './companions.ts'
 import { cacheVolumes, teardown } from './containers.ts'
 import { up } from './devcontainer.ts'
 import { equip } from './equip.ts'
@@ -47,7 +47,7 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
     )
     const recipe = await companions(task, factory, repo)
     killsBefore = await memoryKills(task)
-    layOut(task, recipe)
+    scratch(task)
     const equipped = await equip(task, job.equipment)
     const unset = recipe.secrets.filter(secret => !(secret.name in (operatorEnv.get(taskId) ?? {})))
     conclude(taskId, 'prepare', { ja: '環境', en: 'Environment' }, [
@@ -109,7 +109,6 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
       note(taskId, last.id, { ja: `${inLanguage(last.title, 'ja')} の確認待ちです`, en: `${inLanguage(last.title, 'en')} is waiting for review` })
       return
     }
-    propose(task, factory, repo, recipe)
     const diff = (await currentDiff(task)) ?? ''
     set(taskId, { status: 'review', stage: null, diff })
     note(

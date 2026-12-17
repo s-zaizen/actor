@@ -6,30 +6,14 @@ import type { Factory, Repository } from '../core/factory.ts'
 import { Problem, inLanguage, mapped, said, stacked } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import { DATA } from '../core/paths.ts'
-import { parseRecipe, written } from '../core/recipe.ts'
+import { parseRecipe } from '../core/recipe.ts'
 import type { Recipe, Service } from '../core/recipe.ts'
 import type { Task } from '../core/task.ts'
-import { RECIPE_FILE } from './briefing.ts'
 import { agentName, call, remoteEnv } from './call.ts'
 import { attach, cacheVolumes, confine, containerId } from './containers.ts'
 import { devcontainer, saveInstalled, up } from './devcontainer.ts'
 import { checkout } from './git.ts'
-import {
-  filled,
-  installMarker,
-  network,
-  note,
-  operatorEnv,
-  progress,
-  recipeNow,
-  report,
-  restMarker,
-  saveRecipe,
-  serviceUnit,
-  sleep,
-  stopped,
-  workDir,
-} from './job.ts'
+import { filled, installMarker, network, note, operatorEnv, progress, recipeNow, restMarker, saveRecipe, serviceUnit, sleep, stopped, workDir } from './job.ts'
 import { diskFull, memoryFailure, memoryKills } from './memory.ts'
 import { confinement } from './containers.ts'
 
@@ -38,57 +22,18 @@ import { confinement } from './containers.ts'
  * services, the setup, and having Claude Code write or correct the recipe.
  */
 
-/** The clone's folder for what actor puts there, which the environment's user, who may not be the host's, can write to. Git ignores it. */
-function scratch(task: Task): string {
+/**
+ * The clone's folder for what is no part of the change: the files that came with the request, the pictures a
+ * stage takes, the recipe Claude Code writes. The environment's user, who may not be the host's, can write to
+ * it. Git ignores it.
+ */
+export function scratch(task: Task): string {
   const folder = join(workDir(task), '.actor')
   mkdirSync(folder, { recursive: true })
   chmodSync(folder, 0o777)
   const exclude = join(workDir(task), '.git', 'info', 'exclude')
   if (!readFileSync(exclude, 'utf8').includes('/.actor/')) appendFileSync(exclude, '\n/.actor/\n')
   return folder
-}
-
-/** Put the recipe where the stages can read and correct it, unless it is there: Claude Code's own, or one a stage has corrected. */
-export function layOut(task: Task, recipe: Recipe): void {
-  const file = join(scratch(task), 'environment.json')
-  if (existsSync(file)) return
-  writeFileSync(file, JSON.stringify({ changes: [], ...written(recipe) }, null, 2))
-  chmodSync(file, 0o666)
-}
-
-/** Hand the server the recipe as the stages left it, when they corrected it. */
-export function propose(task: Task, factory: Factory, repo: Repository, recipe: Recipe): void {
-  try {
-    const parsed = JSON.parse(readFileSync(join(workDir(task), RECIPE_FILE), 'utf8')) as { changes?: unknown }
-    const corrected = parseRecipe(parsed, repo.github, factory, recipe.source)
-    const [before, after]: Record<string, unknown>[] = [written(recipe), written(corrected)]
-    const parts = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(part => JSON.stringify(before[part]) !== JSON.stringify(after[part]))
-    if (parts.length === 0) return
-    const reasons = (Array.isArray(parsed.changes) ? parsed.changes : []).map(String).filter(Boolean)
-    report({ type: 'proposal', reasons, recipe: corrected })
-    // A stage that corrected the recipe and wrote no reason has still changed it: the parts that differ are named.
-    note(
-      task.id,
-      null,
-      reasons.length
-        ? {
-            ja: `手順書の修正案があります（${reasons.length} 件）。自己改善のページで確認できます。`,
-            en: `There is a proposal for the recipe (${reasons.length} ${reasons.length === 1 ? 'change' : 'changes'}). It can be reviewed on the Self Improvement page.`,
-          }
-        : {
-            ja: `手順書の修正案があります（変わるのは ${parts.join('、')}。理由は書かれていません）。自己改善のページで確認できます。`,
-            en: `There is a proposal for the recipe (it changes ${parts.join(', ')}, and gives no reason). It can be reviewed on the Self Improvement page.`,
-          },
-    )
-  } catch (error) {
-    const why = said(error)
-    note(
-      task.id,
-      null,
-      { ja: `手順書の修正案を読めませんでした: ${inLanguage(why, 'ja')}`, en: `The proposal for the recipe could not be read: ${inLanguage(why, 'en')}` },
-      'error',
-    )
-  }
 }
 
 /** How long Claude Code may take to write or correct a recipe. It reads files and writes one; it is not there to run the project's checks. */

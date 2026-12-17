@@ -7,8 +7,6 @@ import { Page } from "@/components/page"
 import { SpendButton } from "@/components/spend-button"
 import { ReviewCard } from "@/features/improve/card"
 import { History } from "@/features/improve/history"
-import { Kind, changedParts, createdOf, titleOf } from "@/features/improve/proposal"
-import type { Item } from "@/features/improve/proposal"
 import { usePolling } from "@/hooks/use-polling"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
@@ -33,9 +31,10 @@ function Empty({ focus }: { focus: boolean }) {
 }
 
 /**
- * Self improvement: what the tasks left behind turns into proposals, for the repositories' recipes and for the
- * definition, and the operator approves or rejects each. One is decided at a time: it has the page, the others
- * wait in a short list under it, and answering it brings up the next.
+ * Self improvement: the factory improving itself. What the tasks left behind is read for changes to the
+ * definition, which every repository's tasks run on, and the operator approves or rejects each. One is decided
+ * at a time: it has the page, the others wait in a short list under it, and answering it brings up the next.
+ * Under them is where a look at the records is asked for, and how the last one came out.
  */
 export function ImprovePage() {
   const position = useId()
@@ -50,33 +49,27 @@ export function ImprovePage() {
   const running = Boolean(data?.look?.running)
   usePolling(load, running ? 3000 : 15000)
 
-  const items: Item[] = [
-    ...(data?.recipes ?? []).map(proposal => ({ key: `recipe:${proposal.name}`, kind: "recipe" as const, proposal })),
-    ...(data?.proposals ?? [])
-      .filter(proposal => proposal.status === "proposed")
-      .map(proposal => ({ key: proposal.id, kind: "definition" as const, proposal })),
-  ]
-  // The one being read is held by its key, so that a proposal arriving ahead of it does not take its place; its
+  const items = (data?.proposals ?? []).filter(proposal => proposal.status === "proposed")
+  // The one being read is held by its id, so that a proposal arriving ahead of it does not take its place; its
   // place in the queue is kept for when it is answered and leaves, and the next one moves up into it.
   const [chosen, setChosen] = useState<string>()
   const [place, setPlace] = useState(0)
   // Whether the operator has moved through the queue here: only then does what comes in take the focus.
   const [moved, setMoved] = useState(false)
-  const found = items.findIndex(item => item.key === chosen)
+  const found = items.findIndex(item => item.id === chosen)
   const index = found >= 0 ? found : Math.min(place, items.length - 1)
   const item = items.at(index)
   if (found >= 0 && found !== place) setPlace(found)
-  else if (found < 0 && item) setChosen(item.key)
+  else if (found < 0 && item) setChosen(item.id)
   const choose = (next: number) => {
     setMoved(true)
     setPlace(next)
-    setChosen(items[next].key)
+    setChosen(items[next].id)
   }
   const others = items.map((entry, at) => ({ entry, at })).filter(({ at }) => at !== index)
   const upNext = [...others.filter(({ at }) => at > index), ...others.filter(({ at }) => at < index)]
 
   const decided = data?.proposals.filter(proposal => proposal.status !== "proposed") ?? []
-  const answered = data?.answered ?? []
   const look = data?.look
   const note = look?.note && localize(look.note)
   const outcome =
@@ -98,7 +91,7 @@ export function ImprovePage() {
         {items.length > 1 && (
           <div aria-hidden className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
             {items.map((entry, at) => (
-              <div key={entry.key} className={cn("h-1", at === index ? "bg-highlight" : "bg-border")} />
+              <div key={entry.id} className={cn("h-1", at === index ? "bg-highlight" : "bg-border")} />
             ))}
           </div>
         )}
@@ -109,8 +102,8 @@ export function ImprovePage() {
         (item ? (
           // Keyed by the proposal, so the next one comes in as a new card and an answer's form does not carry over.
           <ReviewCard
-            key={item.key}
-            item={item}
+            key={item.id}
+            proposal={item}
             next={items.length > 1}
             position={position}
             focus={moved}
@@ -126,21 +119,15 @@ export function ImprovePage() {
           <h2 className="label">{t("improve.upNext", { count: upNext.length })}</h2>
           <ol role="list" className="flex flex-col divide-y border">
             {upNext.map(({ entry, at }) => (
-              <li key={entry.key}>
+              <li key={entry.id}>
                 <button
                   type="button"
                   onClick={() => choose(at)}
                   className="flex w-full cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 text-left text-sm hover:bg-muted/60"
                 >
                   <span className="code-text w-4 shrink-0 text-xs text-muted-foreground">{at + 1}</span>
-                  <Kind kind={entry.kind} />
-                  <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-                    {titleOf(entry)}
-                    {entry.kind === "recipe" && changedParts(entry.proposal) && (
-                      <span className="text-xs text-muted-foreground">{changedParts(entry.proposal)}</span>
-                    )}
-                  </span>
-                  <span className="text-xs text-muted-foreground">{timeAgo(createdOf(entry))}</span>
+                  <span className="min-w-0 flex-1">{localize(entry.title)}</span>
+                  <span className="text-xs text-muted-foreground">{timeAgo(entry.created_at)}</span>
                 </button>
               </li>
             ))}
@@ -182,7 +169,7 @@ export function ImprovePage() {
             </p>
           </section>
 
-          {decided.length + answered.length > 0 && <History proposals={decided} recipes={answered} onDone={load} />}
+          {decided.length > 0 && <History proposals={decided} onDone={load} />}
         </>
       )}
     </Page>

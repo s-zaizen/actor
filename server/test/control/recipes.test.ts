@@ -3,9 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { describe, it } from 'node:test'
-import { path, readProposal, readRecipe, removeProposal, removeRecipe, saveProposal, saveRecipe } from '../../src/control/recipes.ts'
-import type { Proposal } from '../../src/control/recipes.ts'
-import type { Known, Recipe } from '../../src/core/recipe.ts'
+import { path, readRecipe, removeRecipe, saveRecipe } from '../../src/control/recipes.ts'
+import type { Recipe } from '../../src/core/recipe.ts'
 
 /** A recipe as Claude Code works one out: a database beside the repository, and how to set up and check the project. */
 const recipe = (more: Partial<Recipe> = {}): Recipe => ({
@@ -25,14 +24,6 @@ const recipe = (more: Partial<Recipe> = {}): Recipe => ({
 })
 
 /** A correction a task proposed to a repository's recipe. */
-const proposal = (task: string, more: Partial<Recipe> = {}): Proposal => ({
-  task,
-  title: `Task ${task}`,
-  at: '2026-01-02T00:00:00.000Z',
-  reasons: ['The tests need Redis.'],
-  recipe: recipe(more),
-})
-
 /** Leave a recipe in the data folder the way an earlier version of actor wrote it. */
 function writeOld(github: string, written: unknown): void {
   mkdirSync(dirname(path(github)), { recursive: true })
@@ -91,50 +82,15 @@ describe('readRecipe and saveRecipe', () => {
 })
 
 describe('removeRecipe', () => {
-  it("forgets a repository's recipe and the correction proposed to it, and nothing else", () => {
+  it("forgets a repository's recipe, and nothing else", () => {
     saveRecipe('owner/forget', recipe())
-    saveProposal('owner/forget', proposal('t1'))
     saveRecipe('owner/keep', recipe())
     removeRecipe('owner/forget')
     assert.equal(readRecipe('owner/forget'), undefined)
-    assert.equal(readProposal('owner/forget'), undefined)
     assert.deepEqual(readRecipe('owner/keep'), recipe())
   })
 
-  it('forgets a proposal also where there is no recipe, and does nothing where there is neither', () => {
-    saveProposal('owner/proposed', proposal('t2'))
-    removeRecipe('owner/proposed')
-    assert.equal(readProposal('owner/proposed'), undefined)
+  it('does nothing where there is no recipe', () => {
     assert.doesNotThrow(() => removeRecipe('owner/nothing'))
-  })
-})
-
-describe('proposals', () => {
-  it("keep a task's proposal for a repository until it is answered", () => {
-    assert.equal(readProposal('owner/proposals'), undefined)
-    saveProposal('owner/proposals', proposal('t3', { services: [] }))
-    assert.deepEqual(readProposal('owner/proposals'), proposal('t3', { services: [] }))
-  })
-
-  it('keep only the newest proposal for a repository', () => {
-    saveProposal('owner/newest', proposal('t4'))
-    saveProposal('owner/newest', proposal('t5', { checks: ['npm test', 'npm run e2e'] }))
-    assert.deepEqual(readProposal('owner/newest'), proposal('t5', { checks: ['npm test', 'npm run e2e'] }))
-  })
-
-  it('go without touching the recipe they were proposed for', () => {
-    saveRecipe('owner/answered', recipe())
-    saveProposal('owner/answered', proposal('t6'))
-    removeProposal('owner/answered')
-    assert.equal(readProposal('owner/answered'), undefined)
-    assert.deepEqual(readRecipe('owner/answered'), recipe())
-    assert.doesNotThrow(() => removeProposal('owner/answered'))
-  })
-
-  it('read the failures a proposal knows of, also as written before they had fields', () => {
-    const old = proposal('t7')
-    // An earlier version wrote each known failure as one line.
-    saveProposal('owner/old-proposal', { ...old, recipe: { ...old.recipe, known: ['npm run lint: 3 errors'] as unknown as Known[] } })
-    assert.deepEqual(readProposal('owner/old-proposal')?.recipe.known, [{ command: 'npm run lint', failure: '3 errors', cause: '', commit: '' }])
   })
 })

@@ -111,7 +111,7 @@ flowchart TB
   subgraph server [Server: data/]
     db[("actor.db<br/>tasks, events, journal, samples,<br/>proposals, scores")]
     definition["factory.yaml<br/>the definition"]
-    recipes["recipes/ · proposals/<br/>one per repository"]
+    recipes["recipes/<br/>one per repository"]
     snapshots["snapshots/<br/>one saved environment<br/>per repository (docker save)"]
     secrets["secrets.json · nodes.json"]
     skills["equipment.json · skills/"]
@@ -145,22 +145,18 @@ flowchart TB
 flowchart LR
   records[("Tasks' records<br/>figures · send-back words<br/>errors · stage reports")]
   definition["Definition<br/>factory.yaml"]
-  recipe["Recipes"]
   earlier["Earlier proposals<br/>and the answers to them"]
   look["Self Improvement<br/>Claude Code, no tools"]
   scorers["Scorers<br/>Claude Code, no tools"]
   proposals["Proposals<br/>problem · edit · effect · tasks"]
-  stages["Stages"]
   operator([Operator])
 
   records --> look
   definition --> look
   earlier --> look
   look --> proposals
-  stages -- "corrections they found" --> proposals
   proposals --> operator
   operator -- "approve: written in" --> definition
-  operator -- "approve: written in" --> recipe
   operator -- "reject, with a reason" --> earlier
   records --> scorers
   scorers -- "labels on results" --> operator
@@ -169,7 +165,7 @@ flowchart LR
 
 - A look starts when the operator asks for it on the Self Improvement page. It reads the last 14 days, the tasks that were sent back or lost first.
 - A proposal to the definition is a replacement in its YAML. One whose text no longer stands in the definition cannot be approved; an approved one can be taken out again.
-- A stage that finds the recipe wrong corrects its copy; the correction comes back as a proposal and replaces the recipe only once approved.
+- What is improved is the factory itself: the definition every repository's tasks run on. A repository's recipe is no part of it, and changes only by the operator's hand.
 
 ## The code
 
@@ -185,7 +181,7 @@ server/src/
   control/       the server
     db.ts            the database and its migrations
     definition.ts    the definition in use: the shipped one, or the one saved from the settings page
-    recipes.ts       each repository's recipe, and the correction proposed to it
+    recipes.ts       each repository's recipe
     equipment.ts     the skills and tools of this installation, and which are on
     connections.ts   whether Claude, GitHub and the other models can be reached, and as whom
     models.ts        the models by where each is asked: which there are to choose, whether the place

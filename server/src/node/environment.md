@@ -116,7 +116,7 @@ An estimate of what one task of this repository uses. `cpus` is about how many c
 ### missing, known and notes
 
 - `missing`: one line each, what entering a value does not solve (a repository that is not in the list is needed, Docker was found not to work in this environment, …), saying what is needed and why.
-- `known`: each check you saw fail on the unchanged code, one entry at a time, as `{ "command": "the command you ran", "failure": "what fails, and how many", "cause": "the cause as far as it is known, else empty", "commit": "the commit you checked" }`. Keep every field short, a sentence at most. Leave it empty when you ran no checks; later tasks add what they find.
+- `known`: each check you saw fail on the unchanged code, one entry at a time, as `{ "command": "the command you ran", "failure": "what fails, and how many", "cause": "the cause as far as it is known, else empty", "commit": "the commit you checked" }`. Keep every field short, a sentence at most. Leave it empty when you ran no checks.
 - `notes`: briefly, what whoever works in this environment should know (how to start the application, how to run part of the tests, what takes long). Do not repeat what `setup` says.
 
 The operator reads `description`, `missing`, `known` and `notes` on the settings page. Write them in the language of the request this environment is being prepared for: {{request}}

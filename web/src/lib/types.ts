@@ -117,15 +117,6 @@ export interface Recipe {
   lastStart?: { ok: boolean; at: string; error?: Localized }
 }
 
-/** A correction to a repository's recipe that a task proposed; the operator takes it or drops it. */
-export interface Proposal {
-  task: string
-  title: string
-  at: string
-  reasons: string[]
-  recipe: Recipe
-}
-
 export interface Resources {
   cpus: number
   memory: number
@@ -462,10 +453,6 @@ export interface Scores {
 
 export interface Improvements {
   proposals: Improvement[]
-  /** Corrections to repositories' recipes that tasks proposed and the operator has not answered; `name` is the repository's, `current` its recipe as it stands. */
-  recipes: (Proposal & { name: string; current?: Recipe | null })[]
-  /** The corrections to recipes the operator has answered, the newest first; `current` is the recipe as it stood then, where that was kept. */
-  answered: (Proposal & { name: string; answer: "approved" | "rejected"; decided_at: string; current?: Recipe | null })[]
   /** How the last look at the records went; null when there has been none since the server started. */
   look: { at: string; running: boolean; found?: number; dropped?: number; note?: Localized; cost?: number; error?: Localized } | null
   signedIn: boolean

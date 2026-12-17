@@ -22,7 +22,7 @@ The pictures show the factory `npm run demo` starts: stand-ins for Docker, Claud
 ![Board](docs/demo/board.jpg)
 
 ### Self Improvement
--- collects what Claude Code proposes to change in the definition and in the repositories' recipes, from the tasks' records. Only what you approve goes in.
+-- collects what Claude Code proposes to change in the definition, from the tasks' records: the factory improving itself. Only what you approve goes in.
 
 ![Self Improvement](docs/demo/improve.jpg)
 
@@ -74,7 +74,7 @@ This starts the server and, beside it, the machine's agent as its first node. Th
 ## How a task runs
 
 1. **Environment**: a clone of the repository on a branch of its own, and its development environment started with the devcontainer CLI, with nothing published on the host and nothing shared with other tasks but the caches the recipe names. ([Environments and recipes](docs/environments.md))
-2. **Recipe**: the services that run beside the repository are started on the task's own network, and the project's setup runs. In a repository's first task, Claude Code works the recipe out; it corrects it when a start fails, and the stages propose corrections when they find it wrong.
+2. **Recipe**: the services that run beside the repository are started on the task's own network, and the project's setup runs. In a repository's first task, Claude Code works the recipe out, and corrects it when a start fails.
 3. **Stages**: one `claude -p` call per stage, all in one Claude Code session. The shipped line is plan, implement and verify; each ends in a report of fixed sections. A message you send while a stage runs reaches the next stage. ([The definition](docs/definition.md))
 4. **Review**: the task waits with its reports and its diff. Approve it, or write what to fix and send it back: the stages run again from the second one.
 5. **Pull request**: on approval actor commits, pushes the branch, opens a draft pull request written into the repository's template, and removes the task's containers and clone.

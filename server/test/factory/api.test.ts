@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { Factory, MODEL, shippedFor } from '../support/factory.ts'
@@ -362,44 +362,6 @@ describe("the page's API", () => {
       assert.deepEqual([answer.status, answer.body.error.en], [400, 'The service name "DB" cannot be used (lower-case letters, digits and - only).'])
       assert.equal((await post('/api/recipes/nothing', recipe)).status, 404)
       assert.deepEqual((await repository('app')).recipe.setup, ['npm ci'])
-    })
-
-    it('takes a correction a task proposed when the operator accepts it, and stays theirs', async () => {
-      assert.equal((await post('/api/recipes/app/proposal', { accept: true })).status, 404)
-      // A task's stages hand the server a corrected recipe; here it is put where the server keeps it.
-      const proposed = { ...(await repository('app')).recipe, setup: ['npm ci', 'npm run build'], source: 'agent' }
-      mkdirSync(join(factory.data, 'proposals', 'acme'), { recursive: true })
-      const proposal = { task: 'tsome', title: 'Some task', at: new Date().toISOString(), reasons: ['The build was missing.'], recipe: proposed }
-      writeFileSync(join(factory.data, 'proposals', 'acme', 'app.json'), JSON.stringify(proposal))
-      const { recipes } = (await get('/api/improvements')).body
-      assert.deepEqual([recipes[0].name, recipes[0].reasons], ['app', ['The build was missing.']])
-      assert.equal((await post('/api/recipes/app/proposal', { accept: true })).status, 200)
-      const kept = (await repository('app')).recipe
-      assert.deepEqual([kept.setup, kept.source], [['npm ci', 'npm run build'], 'operator'])
-      // Answered, it no longer waits, and stays to be read with the answer it got.
-      const after = (await get('/api/improvements')).body
-      assert.deepEqual(after.recipes, [])
-      assert.deepEqual(
-        after.answered.map((entry: Record<string, unknown>) => [entry.name, entry.answer, entry.task, entry.reasons]),
-        [['app', 'approved', 'tsome', ['The build was missing.']]],
-      )
-      // With the recipe it was read against, so that what was decided on can still be shown.
-      assert.deepEqual([after.answered[0].current.setup, after.answered[0].recipe.setup], [recipe.setup, ['npm ci', 'npm run build']])
-    })
-
-    it('drops a correction the operator does not want', async () => {
-      writeFileSync(
-        join(factory.data, 'proposals', 'acme', 'app.json'),
-        JSON.stringify({ task: 't', title: '', at: '', reasons: [], recipe: { ...recipe, setup: [] } }),
-      )
-      assert.equal((await post('/api/recipes/app/proposal', { accept: false })).status, 200)
-      assert.deepEqual((await repository('app')).recipe.setup, ['npm ci', 'npm run build'])
-      assert.ok(!existsSync(join(factory.data, 'proposals', 'acme', 'app.json')))
-      // The newest answer first.
-      assert.deepEqual(
-        (await get('/api/improvements')).body.answered.map((entry: Record<string, unknown>) => entry.answer),
-        ['rejected', 'approved'],
-      )
     })
 
     it('is forgotten when the operator resets it, for the next task to work out again', async () => {

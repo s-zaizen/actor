@@ -70,7 +70,6 @@ export const api = {
   /** Replace a repository's recipe with the operator's own. */
   saveRecipe: (name: string, recipe: unknown) => request<{ ok: true }>(`/api/recipes/${encodeURIComponent(name)}`, recipe),
   /** Take a task's correction as the repository's recipe, or drop it. */
-  answerProposal: (name: string, accept: boolean) => request<{ ok: true }>(`/api/recipes/${encodeURIComponent(name)}/proposal`, { accept }),
   /** Set one of a repository's environment variables or secrets; an empty value removes it. */
   setEnv: (repository: string, name: string, value: string) =>
     request<{ ok: true }>(`/api/repositories/${encodeURIComponent(repository)}/env`, { name, value }),

@@ -106,7 +106,7 @@ Everything is under the server's data folder; a node keeps only checkouts, cache
 | --- | --- |
 | `actor.db` | SQLite (`node:sqlite`): the tasks and their records, the journal, the nodes' samples, the proposals and the scores. Changes to its schema are a numbered list in `server/src/control/db.ts`; the database counts the ones it has had. |
 | `factory.yaml` | The definition saved from the settings page. While it exists, it replaces the shipped `factory.yaml`. |
-| `recipes/`, `proposals/` | Each repository's recipe, and the correction a task proposed to it. |
+| `recipes/` | Each repository's recipe. |
 | `secrets.json` | The credentials and the repositories' variables saved from the page; readable by its owner only, never sent back to the page. |
 | `nodes.json`, `join-token` | The nodes that joined (a hash of each one's key), and the token that lets a machine join. |
 | `equipment.json`, `skills/` | Which skills and tools are on, and the skills' files. |

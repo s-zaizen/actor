@@ -75,7 +75,7 @@ What `test/factory/` follows:
 | `run.test.ts` | One task from the request to the pull request, and what the repository's next task finds ready |
 | `review.test.ts` | Sent back, held after a stage, a gate, a stage that is skipped, words said while a stage runs |
 | `failure.test.ts` | Claude Code fails or dies, the operator stops it, the environment does not start, the pull request cannot be opened, a task is discarded |
-| `environment.test.ts`, `recipe.test.ts`, `equipment.test.ts` | Which environment a repository gets and what is saved of it; services, setup, variables and secrets of a recipe, and a recipe that is corrected; skills, tools and pictures |
+| `environment.test.ts`, `recipe.test.ts`, `equipment.test.ts` | Which environment a repository gets and what is saved of it; services, setup, variables and secrets of a recipe, and a recipe that does not start; skills, tools and pictures |
 | `repeat.test.ts` | A request run again from its starting commit, the comparison, and attachments |
 | `nodes.test.ts`, `restart.test.ts` | Joining, where a task goes among several nodes, what the operator sets of a node; the server restarting while a node works on |
 | `improve.test.ts` | The scorers and Self Improvement, through the server's own Claude Code call |

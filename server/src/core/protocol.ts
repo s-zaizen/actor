@@ -107,8 +107,6 @@ export type Upstream =
   | { type: 'event'; stage: string | null; data: unknown }
   | { type: 'task'; patch: TaskPatch }
   | { type: 'recipe'; recipe: Recipe }
-  /** The recipe as the task's stages corrected it, for the operator to accept or not. */
-  | { type: 'proposal'; reasons: string[]; recipe: Recipe }
   /** What is happening right now, for the page only; it is not kept. */
   | { type: 'progress'; text: string }
   /** The most memory one of the task's containers held, in bytes. */

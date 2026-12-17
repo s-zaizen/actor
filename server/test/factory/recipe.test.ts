@@ -106,9 +106,8 @@ describe("a repository's recipe", () => {
     it("writes none of the operator's values into the clone, and names them to Docker without their value", () => {
       const config = readFileSync(join(clone(task), '.devcontainer', '.actor.devcontainer.json'), 'utf8')
       assert.match(config, /"API_KEY": "\$\{localEnv:ACTOR_ENV_API_KEY\}"/)
-      const written = [config, readFileSync(join(clone(task), '.actor', 'environment.json'), 'utf8')].join('\n')
       for (const call of factory.calls('docker')) assert.ok(!call.args.join(' ').includes('the-database-secret'), call.args.join(' '))
-      assert.ok(!written.includes('the-payment-secret') && !written.includes('the-database-secret'))
+      assert.ok(!config.includes('the-payment-secret') && !config.includes('the-database-secret'))
     })
 
     it('tells Claude Code what runs beside it, what was set up, how the project is checked and what is lacking', () => {
@@ -125,7 +124,7 @@ describe("a repository's recipe", () => {
       assert.match(briefing, /run the ones the change touches and report how they went:\n- npm test\n/)
       assert.match(briefing, /These values are not set, so what depends on them cannot be checked:\n- MAIL_KEY: Sending mail\n/)
       assert.match(briefing, /These folders are caches shared with the other tasks of this repository\. Do not delete them: node_modules\n/)
-      assert.match(briefing, /\nThe shop needs its database\.\n/)
+      assert.match(briefing, /\nThe shop needs its database\.(\n|$)/)
       assert.ok(!briefing.includes('the-payment-secret'))
     })
 
@@ -234,73 +233,29 @@ describe("a repository's recipe", () => {
     })
   })
 
-  describe('one that a stage corrects', () => {
+  describe('one that a stage finds wrong', () => {
     let task: Task
 
     before(async () => {
       await post('/api/recipes/plain', { checks: ['echo tested'] })
-      const corrected = {
-        changes: ['The tests need a build first.'],
-        services: [],
-        env: {},
-        setup: ['echo built'],
-        checks: ['echo tested'],
-        secrets: [],
-        caches: [],
-      }
-      factory.claude([{ stage: 'verify', write: { '.actor/environment.json': JSON.stringify({ ...corrected, missing: [], known: [], notes: '' }) } }])
+      // A stage that writes a recipe of its own into the clone: nothing reads it.
+      const other = { services: [], env: {}, setup: ['echo built'], checks: ['echo tested'], secrets: [], caches: [], missing: [], known: [], notes: '' }
+      factory.claude([{ stage: 'verify', write: { '.actor/environment.json': JSON.stringify(other) } }])
       task = await reviewed('plain', 'Add a target.')
     })
 
-    it('is told to the stages, with where it lies and how to correct it', () => {
+    it('is told to the stages as it is, and not to be corrected by them', () => {
       const briefing = factory.stages(task.id)[0].system as string
-      assert.match(briefing, /What is said above comes from the recipe in `\.actor\/environment\.json` \(git ignores it\)\./)
       assert.match(briefing, /\nNo check is known to fail on the unchanged code\. A failure counts as the change's doing until you have seen /)
-      assert.deepEqual(JSON.parse(readFileSync(join(clone(task), '.actor', 'environment.json'), 'utf8')).setup, ['echo built'])
+      assert.doesNotMatch(briefing, /environment\.json|correct that file/)
+      assert.doesNotMatch(factory.stages(task.id)[0].prompt as string, /recipe/)
     })
 
-    it('is handed to the operator as a proposal, and changes nothing until it is accepted', async () => {
-      assert.ok(factory.notes(task.id).includes('info -: There is a proposal for the recipe (1 change). It can be reviewed on the Self Improvement page.'))
-      const [proposal] = (await factory.api('/api/improvements')).body.recipes
-      assert.deepEqual([proposal.name, proposal.task, proposal.title, proposal.reasons], ['plain', task.id, task.title, ['The tests need a build first.']])
-      assert.deepEqual(proposal.recipe.setup, ['echo built'])
-      // The recipe as it stands comes with it: the page shows what the proposal changes in it.
-      assert.deepEqual(proposal.current.setup, [])
+    it('stays as the operator has it: a recipe changes on the settings page, and no task proposes another', async () => {
       assert.deepEqual((await recipeOf('plain')).setup, [])
-      await post('/api/recipes/plain/proposal', { accept: true })
-      assert.deepEqual((await recipeOf('plain')).setup, ['echo built'])
-    })
-
-    it('says which parts it changes when the stage gave no reason for it', async () => {
-      const silent = {
-        services: [],
-        env: {},
-        install: ['echo browser'],
-        setup: ['echo built'],
-        checks: ['echo tested', 'echo linted'],
-        secrets: [],
-        caches: [],
-      }
-      factory.claude([{ stage: 'verify', write: { '.actor/environment.json': JSON.stringify({ ...silent, missing: [], known: [], notes: '' }) } }])
-      const other = await reviewed('plain', 'Add a script.')
-      assert.ok(
-        factory
-          .notes(other.id)
-          .includes(
-            'info -: There is a proposal for the recipe (it changes install, checks, and gives no reason). It can be reviewed on the Self Improvement page.',
-          ),
-        factory.notes(other.id).join('\n'),
-      )
-      const [proposal] = (await factory.api('/api/improvements')).body.recipes
-      assert.deepEqual([proposal.reasons, proposal.recipe.install], [[], ['echo browser']])
-      await post('/api/recipes/plain/proposal', { accept: false })
-    })
-
-    it('is said to be unreadable when the stage left something that is no recipe', async () => {
-      factory.claude([{ stage: 'verify', write: { '.actor/environment.json': '{ "services": "many" ' } }])
-      const other = await reviewed('plain', 'Add a rule.')
-      assert.ok(factory.notes(other.id).some(note => note.startsWith('error -: The proposal for the recipe could not be read: ')))
-      assert.deepEqual((await factory.api('/api/improvements')).body.recipes, [])
+      assert.ok(!factory.notes(task.id).some(note => /recipe/i.test(note)), factory.notes(task.id).join('\n'))
+      assert.equal((await post('/api/recipes/plain/proposal', { accept: true })).status, 404)
+      assert.deepEqual(Object.keys((await factory.api('/api/improvements')).body).sort(), ['look', 'proposals', 'signedIn'])
     })
   })
 
