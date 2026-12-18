@@ -385,7 +385,7 @@ export interface Equipment {
 type Source = "saved" | "env"
 
 /** The agent that runs the stages on a model asked elsewhere than Claude: pi, or Claude Code pointed at that place. */
-export type Harness = "pi" | "claude-code"
+export type Harness = "pi" | "claude-code" | "codex"
 
 /** What actor is signed in to, as checked by the server. No secret ever comes back. */
 export interface Connections {

@@ -43,10 +43,16 @@ routes.post('/api/connections/git', async c => {
   return c.json(await connections(true))
 })
 
-/** The agent of a place as it is saved: Claude Code by its name, and pi as no entry, which is what none means. */
-const harnessField = (harness: Harness) => (harness === 'claude-code' ? harness : '')
+/** The agent of a place as it is saved: Claude Code or Codex by its name, and pi as no entry, which is what none means. */
+const harnessField = (harness: Harness) => (harness === 'pi' ? '' : harness)
 
-const NO_HARNESS = { ja: 'ハーネスは pi か Claude Code です。', en: 'The harness is pi or Claude Code.' }
+const NO_HARNESS = { ja: 'ハーネスは pi か Claude Code か Codex です。', en: 'The harness is pi, Claude Code or Codex.' }
+
+/** Codex asks a model only through the Responses API, which the operator's own model, asked through Anthropic's Messages, does not have. */
+const NO_CODEX_HERE = {
+  ja: 'Codex は Responses API でしかモデルに頼めないので、ローカルモデル（Anthropic の Messages）には使えません。',
+  en: "Codex asks a model only through the Responses API, so it cannot run the local model, which is asked through Anthropic's Messages.",
+}
 
 /**
  * The operator's own model: the address of an API that speaks Anthropic's Messages, and the model's name there.
@@ -56,6 +62,7 @@ const NO_HARNESS = { ja: 'ハーネスは pi か Claude Code です。', en: 'Th
 routes.post('/api/connections/local', async c => {
   const { url, model, harness } = (await c.req.json()) as { url?: string; model?: string; harness?: Harness }
   if (harness !== undefined && !HARNESSES.includes(harness)) return c.json({ error: NO_HARNESS }, 400)
+  if (harness === 'codex') return c.json({ error: NO_CODEX_HERE }, 400)
   if (url !== undefined || model !== undefined) {
     const address = (url ?? '').trim().replace(/\/+$/, '').replace(/\/v1$/, '')
     const name = (model ?? '').trim()

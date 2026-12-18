@@ -9,6 +9,7 @@ import type { Result } from '../core/stream.ts'
 import type { Task } from '../core/task.ts'
 import { briefing } from './briefing.ts'
 import { claudeCode } from './claude.ts'
+import { codex } from './codex.ts'
 import { children, filled, getTask, set, stopped, underway } from './job.ts'
 import { memoryFacts } from './memory.ts'
 import { pi } from './pi.ts'
@@ -16,7 +17,8 @@ import { pi } from './pi.ts'
 /**
  * A call of a coding agent in the task's environment: a stage, or the writing of a recipe. Which agent makes it
  * follows from where the model is asked: Claude Code runs Claude's (`claude.ts`), and the operator's own and
- * OpenRouter's are run by the agent the operator chose for each, pi (`pi.ts`) unless it was Claude Code. What an agent has to be for actor is `Agent`. Everything else about a call is the same
+ * OpenRouter's are run by the agent the operator chose for each, pi (`pi.ts`) unless it was Claude Code (or Codex,
+ * `codex.ts`, for OpenRouter). What an agent has to be for actor is `Agent`. Everything else about a call is the same
  * whichever agent makes it, and is done here: what it is told of the environment, how long it may take, what is
  * known of the commands it runs, what it cost, and what is said when it ends without a word.
  */
@@ -70,9 +72,10 @@ export interface Agent {
 
 /**
  * The agent that runs a call on a model asked there. Claude's models are Claude Code's. The operator's own and
- * OpenRouter's are pi's, or Claude Code's pointed at that place where the operator chose it for the place; the
+ * OpenRouter's are pi's, or Claude Code's pointed at that place where the operator chose it for the place, or for
+ * OpenRouter Codex's (it asks only through the Responses API, which the operator's own model does not have); the
  * Claude account has no part in such a call either way. A model of OpenRouter's held to one provider stays pi's:
- * Claude Code has no way to say which provider is to serve it.
+ * neither Claude Code nor Codex has a way to say which provider is to serve it.
  */
 function agentFor(source: ModelSource): Agent {
   switch (source.kind) {
@@ -80,8 +83,10 @@ function agentFor(source: ModelSource): Agent {
       return claudeCode
     case 'own':
       return harnessOf('own') === 'claude-code' ? claudeCode : pi
-    case 'openrouter':
-      return !source.provider && harnessOf('openrouter') === 'claude-code' ? claudeCode : pi
+    case 'openrouter': {
+      const harness = source.provider ? 'pi' : harnessOf('openrouter')
+      return harness === 'claude-code' ? claudeCode : harness === 'codex' ? codex : pi
+    }
   }
 }
 

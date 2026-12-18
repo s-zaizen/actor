@@ -32,14 +32,14 @@ export interface Secrets {
  * place's Messages API. Claude Code is Anthropic's, installed from Anthropic in each environment and never part of
  * actor; it is asked there as it would ask Claude, with that place's address and key in place of the Claude account.
  */
-export const HARNESSES = ['pi', 'claude-code'] as const
+export const HARNESSES = ['pi', 'claude-code', 'codex'] as const
 
 export type Harness = (typeof HARNESSES)[number]
 
 /** The agent chosen for the stages on the operator's own model, or on OpenRouter's; pi where none was. */
 export function harnessOf(place: 'own' | 'openrouter'): Harness {
   const saved = place === 'own' ? readSecrets().localHarness : readSecrets().openrouterHarness
-  return saved === 'claude-code' ? 'claude-code' : 'pi'
+  return saved === 'claude-code' || (saved === 'codex' && place === 'openrouter') ? saved : 'pi'
 }
 
 const SECRETS = join(DATA, 'secrets.json')

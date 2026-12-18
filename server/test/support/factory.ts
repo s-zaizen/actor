@@ -10,6 +10,7 @@ import { parse, stringify } from 'yaml'
 import { SANDBOX } from './env.ts'
 import type { Step } from './standins/claude.ts'
 import type { Router } from './standins/openrouter.ts'
+import type { CodexStep } from './standins/codex.ts'
 import type { PiStep } from './standins/pi.ts'
 import { GITHUB, STANDINS, stateIn } from './standins/state.ts'
 import type { Call, Docker, Pull, State } from './standins/state.ts'
@@ -83,6 +84,7 @@ export function standins(dir: string, github = dir): { state: State; bin: string
   for (const standin of ['docker', 'devcontainer', 'claude', 'gh']) command(join(bin, standin), standin)
   command(join(inside, 'claude'), 'claude')
   command(join(inside, 'pi'), 'pi')
+  command(join(inside, 'codex'), 'codex')
   for (const tool of INSIDE) {
     const real = onPath(tool)
     if (real && !existsSync(join(inside, tool))) symlinkSync(real, join(inside, tool))
@@ -205,6 +207,11 @@ export class Machine {
   pi(steps: PiStep[], catalog: string[] = []): void {
     this.standins.update('pi', [] as PiStep[], kept => void kept.splice(0, kept.length, ...steps))
     this.standins.update('pi-catalog', [] as string[], kept => void kept.splice(0, kept.length, ...catalog))
+  }
+
+  /** What the stand-in for Codex does on this machine from now on: the first step that fits a call is taken. */
+  codex(steps: CodexStep[]): void {
+    this.standins.update('codex', [] as CodexStep[], kept => void kept.splice(0, kept.length, ...steps))
   }
 
   /** What OpenRouter has, for this machine, from now on; `null` takes OpenRouter away again. */

@@ -42,7 +42,7 @@ describe('OpenRouter', () => {
   const get = (path: string) => factory.api(path)
   const post = (path: string, body: unknown = {}) => factory.api(path, { method: 'POST', body })
   /** The calls of a stand-in that belong to a task, oldest first; pi's without the ones that only ask what its catalog has. */
-  const all = (agent: 'claude' | 'pi', id: string): Call[] => factory.calls(agent).filter(call => call.cwd.includes(`/work/${id}/`))
+  const all = (agent: 'claude' | 'pi' | 'codex', id: string): Call[] => factory.calls(agent).filter(call => call.cwd.includes(`/work/${id}/`))
   const asked = (agent: 'claude' | 'pi', id: string): Call[] => all(agent, id).filter(call => call.kind !== 'catalog')
   const catalogue = (id: string): Call[] => all('pi', id).filter(call => call.kind === 'catalog')
   const envOf = (call: Call) => call.env as Record<string, string | undefined>
@@ -365,6 +365,101 @@ describe('OpenRouter', () => {
       await post('/api/connections/openrouter', { models: 'acme/coder-1@swift' })
       const held = await factory.until((await factory.request('app', 'Say it faster.', { model: 'openrouter/acme/coder-1@swift' })).id, 'review')
       assert.deepEqual(asked('claude', held.id), [])
+      assert.ok(asked('pi', held.id).length >= 3)
+    })
+
+    it('goes back to pi when pi is chosen again', async () => {
+      assert.equal((await post('/api/connections/openrouter', { harness: 'pi' })).body.openrouter.harness, 'pi')
+      assert.equal(JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8')).openrouterHarness, undefined)
+    })
+  })
+
+  describe('with Codex chosen as its agent', () => {
+    let id: string
+
+    before(async () => {
+      assert.equal((await post('/api/connections/openrouter', { harness: 'codex' })).body.openrouter.harness, 'codex')
+      id = (await factory.until((await factory.request('app', 'Say it plainly.', { model: 'openrouter/acme/coder-1', effort: 'high' })).id, 'review')).id
+    })
+
+    it("is run by Codex on OpenRouter's Responses API, set up by a file of its own that names actor's key, and pi and Claude Code are not called", () => {
+      assert.deepEqual(all('pi', id), [])
+      assert.deepEqual(asked('claude', id), [])
+      const calls = all('codex', id)
+      assert.ok(calls.length >= 3)
+      for (const call of calls) {
+        assert.equal(call.args[0], 'exec')
+        const config = call.config as string
+        for (const line of [
+          'model = "acme/coder-1"',
+          'model_provider = "openrouter"',
+          'model_reasoning_effort = "high"',
+          'approval_policy = "never"',
+          'sandbox_mode = "danger-full-access"',
+          'web_search = "disabled"',
+          'base_url = "https://openrouter.ai/api/v1"',
+          'env_key = "ACTOR_OPENROUTER_KEY"',
+          'wire_api = "responses"',
+        ])
+          assert.ok(config.split('\n').includes(line), line)
+        assert.match(config, /\[analytics\]\nenabled = false/)
+        const env = envOf(call)
+        assert.equal(env.ACTOR_OPENROUTER_KEY, KEY)
+        // Nothing of OpenAI's or of the Claude account reaches it, and the key is on no command line and in no file.
+        assert.deepEqual([env.OPENAI_API_KEY, env.CODEX_API_KEY, env.CLAUDE_CODE_OAUTH_TOKEN], [undefined, undefined, undefined])
+        assert.ok(!call.args.join(' ').includes(KEY))
+        assert.ok(!config.includes(KEY))
+      }
+    })
+
+    it('goes on in one conversation from stage to stage', () => {
+      const [first, ...later] = all('codex', id)
+      assert.equal(first.resumed, null)
+      const thread = factory
+        .record(id)
+        .map(event => event.data as { type: string; subtype?: string; session_id?: string })
+        .find(data => data.type === 'system' && data.subtype === 'init')?.session_id
+      assert.ok(thread && later.length >= 2)
+      for (const call of later) assert.deepEqual([call.args.slice(0, 3), call.resumed], [['exec', 'resume', thread], thread])
+    })
+
+    it("counts each call's own tokens at OpenRouter's prices, though Codex tells a conversation's in all", async () => {
+      // Each turn reads 2110 tokens, 2000 of them from the cache, and writes 100: at the model's prices for a
+      // million (1 in, 5 out, 0.1 read from the cache), 110 + 200 + 500 millionths of a dollar.
+      const turn = (110 * 1 + 2000 * 0.1 + 100 * 5) / 1e6
+      const costs = results(id).map(result => result.total_cost_usd.toFixed(6))
+      assert.ok(costs.length >= 3)
+      assert.deepEqual(
+        costs,
+        costs.map(() => turn.toFixed(6)),
+      )
+      const task = (await get(`/api/tasks/${id}`)).body
+      assert.deepEqual([task.status, task.cost_usd.toFixed(6)], ['review', (turn * costs.length).toFixed(6)])
+    })
+
+    it('hands in the report form it was asked for, and shows the work under the name the model was chosen by', () => {
+      const forms = results(id).filter(result => result.structured_output)
+      assert.ok(forms.length >= 3)
+      // Codex's warnings are said in the record in its own words, and the work goes on.
+      const notes = factory
+        .record(id)
+        .map(event => event.data as { type: string; text?: unknown })
+        .filter(data => data.type === 'actor' && typeof data.text === 'string')
+        .map(data => data.text as string)
+      assert.ok(notes.some(text => text.startsWith('Model metadata for')))
+      assert.ok(!notes.includes(''))
+      const said = factory
+        .record(id)
+        .map(event => event.data as { type: string; message?: { model?: string } })
+        .filter(data => data.type === 'assistant')
+      assert.ok(said.length > 0)
+      for (const data of said) assert.equal(data.message?.model, 'openrouter/acme/coder-1')
+    })
+
+    it('leaves a model held to one provider to pi: Codex cannot say which provider is to serve it', async () => {
+      await post('/api/connections/openrouter', { models: 'acme/coder-1@swift' })
+      const held = await factory.until((await factory.request('app', 'Say it at once.', { model: 'openrouter/acme/coder-1@swift' })).id, 'review')
+      assert.deepEqual(all('codex', held.id), [])
       assert.ok(asked('pi', held.id).length >= 3)
     })
 

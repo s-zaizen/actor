@@ -162,8 +162,11 @@ describe("the operator's own model", () => {
     let id: string
 
     before(async () => {
-      const wrong = await post('/api/connections/local', { harness: 'codex' })
-      assert.deepEqual([wrong.status, wrong.body.error.en], [400, 'The harness is pi or Claude Code.'])
+      const wrong = await post('/api/connections/local', { harness: 'aider' })
+      assert.deepEqual([wrong.status, wrong.body.error.en], [400, 'The harness is pi, Claude Code or Codex.'])
+      // Codex asks a model only through the Responses API, which the local model's Messages API is not.
+      const codex = await post('/api/connections/local', { harness: 'codex' })
+      assert.deepEqual([codex.status, codex.body.error.en.startsWith('Codex asks a model only through the Responses API')], [400, true])
       assert.equal((await post('/api/connections/local', { harness: 'claude-code' })).body.local.harness, 'claude-code')
       id = (await factory.until((await factory.request('app', 'Say it in other words.', { model: 'own-35b', effort: 'high' })).id, 'review')).id
     })

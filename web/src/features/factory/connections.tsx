@@ -226,15 +226,28 @@ function LocalModel({ local, onSave }: { local: Connections["local"]; onSave: (u
   )
 }
 
-const HARNESSES: Harness[] = ["pi", "claude-code"]
+/** The agents a place's models may be run by: Codex asks only through the Responses API, which OpenRouter has and the local model does not. */
+const HARNESSES: Record<"local" | "openrouter", Harness[]> = { local: ["pi", "claude-code"], openrouter: ["pi", "claude-code", "codex"] }
 
-const harnessName = (harness: Harness) => t(harness === "pi" ? "shell.connections.harness.pi" : "shell.connections.harness.claude")
+const harnessName = (harness: Harness) => t(`shell.connections.harness.${harness === "claude-code" ? "claude" : harness}`)
 
 /**
  * Which agent runs the stages on the models of one place: pi, or Claude Code pointed at the place. Native radio
  * buttons in a group named by the place; a choice is saved as it is made, and the group waits until it is.
  */
-function HarnessChoice({ place, harness, note, onSave }: { place: string; harness: Harness; note?: string; onSave: (harness: Harness) => Promise<void> }) {
+function HarnessChoice({
+  place,
+  options,
+  harness,
+  note,
+  onSave,
+}: {
+  place: string
+  options: Harness[]
+  harness: Harness
+  note?: string
+  onSave: (harness: Harness) => Promise<void>
+}) {
   const name = useId()
   const [busy, setBusy] = useState(false)
   return (
@@ -242,7 +255,7 @@ function HarnessChoice({ place, harness, note, onSave }: { place: string; harnes
       <legend className="float-left mb-1.5 text-sm">{place}</legend>
       {/* Each choice a box with its icon, the native radio kept in it: the one chosen is marked by the radio and the box both. */}
       <div className="clear-left flex flex-wrap gap-2">
-        {HARNESSES.map(option => (
+        {options.map(option => (
           <label
             key={option}
             className="flex h-9 cursor-pointer items-center gap-2.5 rounded-lg border px-3 text-sm hover:bg-muted/50 has-checked:border-foreground has-checked:bg-muted"
@@ -263,7 +276,7 @@ function HarnessChoice({ place, harness, note, onSave }: { place: string; harnes
               }}
               className="size-4 accent-foreground"
             />
-            <PixelIcon name={option === "pi" ? "pi" : "claude"} className="size-4" />
+            <PixelIcon name={option === "claude-code" ? "claude" : option} className="size-4" />
             {harnessName(option)}
           </label>
         ))}
@@ -544,7 +557,7 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
   const authorOk = Boolean(git.name && git.email)
   const missing = [!claude.connected && "Claude Code", !githubOk && "GitHub", !authorOk && t("shell.connections.author")].filter(Boolean)
   // OpenRouter's models with a provider named stay on pi whichever harness is chosen: Claude Code cannot name one.
-  const pinned = openrouter?.harness === "claude-code" ? openrouter.models.filter(model => model.includes("@")) : []
+  const pinned = openrouter && openrouter.harness !== "pi" ? openrouter.models.filter(model => model.includes("@")) : []
 
   // The three places models are asked, each as it stands; the one entry for them sums them up. A place is well (green)
   // once it is set as it has to be; a local model that does not answer is set all the same, and only says so.
@@ -745,15 +758,25 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
             <>
               {local && (
                 <Part>
-                  <HarnessChoice place={t("shell.connections.local.title")} harness={local.harness} onSave={harness => save("local", { harness })} />
+                  <HarnessChoice
+                    place={t("shell.connections.local.title")}
+                    options={HARNESSES.local}
+                    harness={local.harness}
+                    onSave={harness => save("local", { harness })}
+                  />
                 </Part>
               )}
               {openrouter && (
                 <Part>
                   <HarnessChoice
                     place="OpenRouter"
+                    options={HARNESSES.openrouter}
                     harness={openrouter.harness}
-                    note={pinned.length ? t("shell.connections.harness.pinned", { models: pinned.join(t("common.list.separator")) }) : undefined}
+                    note={
+                      pinned.length
+                        ? t("shell.connections.harness.pinned", { models: pinned.join(t("common.list.separator")), harness: harnessName(openrouter.harness) })
+                        : undefined
+                    }
                     onSave={harness => save("openrouter", { harness })}
                   />
                 </Part>

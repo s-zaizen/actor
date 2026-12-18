@@ -276,11 +276,11 @@ export function formIn(text: string): Record<string, unknown> | undefined {
 }
 
 /** How a call is asked for the report form, which pi has no way of its own to ask for. */
-const formRequest = (schema: object) =>
+export const formRequest = (schema: object) =>
   `\n\nThe report form is the JSON Schema below. Your last message of this stage is the form and nothing else: one JSON object that fits the schema, with no code fence and no word before or after it.\n\n<form>\n${JSON.stringify(schema)}\n</form>`
 
 /** How often a call that ended without the form is asked for it again. */
-const ASKED_AGAIN = 2
+export const ASKED_AGAIN = 2
 
 /**
  * One run of pi in the task's environment. The result's cost is this call's own, and it names no session: what
