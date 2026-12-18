@@ -119,6 +119,16 @@ export function claudeToken(): string | undefined {
   return readSecrets().claudeToken ?? fromEnv('CLAUDE_CODE_OAUTH_TOKEN')
 }
 
+/**
+ * A secret as the page may show it, to tell which one is set: the prefix of its kind (`sk-ant-oat01-`, `github_pat_`,
+ * `sk-or-v1-`) and, where enough is left hidden, its last four characters. Never more.
+ */
+export function masked(secret: string | undefined): string | null {
+  if (!secret) return null
+  const prefix = secret.match(/^(?:[a-z0-9]{1,8}[-_]){1,3}/i)?.[0] ?? ''
+  return secret.length - prefix.length > 12 ? `${prefix}••••${secret.slice(-4)}` : `${prefix}••••`
+}
+
 export function claudeSource(): Source | undefined {
   return readSecrets().claudeToken ? 'saved' : fromEnv('CLAUDE_CODE_OAUTH_TOKEN') ? 'env' : undefined
 }

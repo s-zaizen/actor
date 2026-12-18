@@ -373,7 +373,8 @@ describe("the page's API", () => {
   describe('the connections', () => {
     it('are shown as what actor is signed in to and where each credential comes from', async () => {
       const { body } = await get('/api/connections?fresh=1')
-      assert.deepEqual(body.claude, { connected: true, source: 'env', lastSuccess: null })
+      assert.deepEqual(body.claude, { connected: true, source: 'env', masked: 'sk-ant-oat01-••••', lastSuccess: null })
+      assert.equal(body.github.masked, 'ghs_••••')
       assert.deepEqual(body.git, { name: 'actor', email: 'actor@example.test', source: 'env' })
       assert.deepEqual([body.github.connected, body.github.source, body.github.login, body.github.error], [true, 'env', 'standin', null])
       assert.deepEqual(body.github.repositories, [

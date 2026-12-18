@@ -35,6 +35,15 @@ SOFTWARE.
 
 The page is built with Geist, Azeret Mono and DotGothic16, each under the SIL Open Font License 1.1, from the `@fontsource` packages named in `web/package.json`. Each package carries its licence.
 
+## Trademarks
+
+The settings page shows two services' marks beside their names, to say that actor connects to them. They are their owners' trademarks, not under actor's licence, and are shown as their owners publish them, unchanged, under the owners' rules. They are not actor's marks, and showing them says nothing of the owners endorsing actor.
+
+- GitHub's Invertocat, `web/public/brands/github/` (`GitHub_Invertocat_Black.svg`, `GitHub_Invertocat_White.svg`), from the logo files at [GitHub's logo page](https://brand.github.com/foundations/logo), which allows a permitted logo to be used "to inform others that your project integrates with GitHub". GitHub and the Invertocat are trademarks of GitHub, Inc.
+- OpenRouter's glyph, `web/public/brands/openrouter/` (`glyph-grape.svg`, `glyph-volt.svg`), from [OpenRouter's brand page](https://openrouter.ai/brand), which asks that the marks not be stretched, recoloured or remixed. OpenRouter's name and marks are OpenRouter's.
+
+Anthropic allows its marks, Claude's among them, only in materials it has approved beforehand ([trademark guidelines](https://www.anthropic.com/legal/trademark-guidelines)), so actor shows none of them: Claude Code, the local model and the harness have icons of actor's own (`web/src/features/factory/connection-icons.tsx`), which take nothing from any of these marks. pi's logo is published without terms for its use, and is not shown either.
+
 ## Not included
 
 actor runs these agents and installs them where it runs them, from their publishers, but contains no part of them and does not distribute them:

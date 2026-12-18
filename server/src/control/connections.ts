@@ -1,17 +1,31 @@
 import { lastAgentSuccess } from './db.ts'
 import { loadFactory } from './definition.ts'
 import { openrouter, own } from './models.ts'
-import { claudeSource, ghEnv, gitIdentity, githubSource, harnessOf, localModel, openrouterKey, openrouterModels } from '../core/credentials.ts'
+import {
+  claudeSource,
+  claudeToken,
+  ghEnv,
+  gitIdentity,
+  githubSource,
+  githubToken,
+  harnessOf,
+  localModel,
+  masked,
+  openrouterKey,
+  openrouterModels,
+} from '../core/credentials.ts'
 import type { Harness } from '../core/credentials.ts'
 import { run } from '../core/exec.ts'
 import type { Localized } from '../core/i18n.ts'
 
+/** `masked` is a token or key as the page may show it (`masked` in core/credentials.ts), never the whole of it. */
 export interface Connections {
-  claude: { connected: boolean; source: 'saved' | 'env' | null; lastSuccess: string | null }
+  claude: { connected: boolean; source: 'saved' | 'env' | null; masked: string | null; lastSuccess: string | null }
   github: {
     connected: boolean
     /** `gh` is the host's own gh login, used when no token is set. */
     source: 'saved' | 'env' | 'gh' | null
+    masked: string | null
     login: string | null
     error: Localized | null
     repositories: { name: string; github: string; push: boolean; error: Localized | null }[]
@@ -21,7 +35,7 @@ export interface Connections {
   /** The operator's own model, with the agent its stages run on. */
   local: { url: string; model: string; harness: Harness; error: Localized | null } | null
   /** OpenRouter, when a key is saved: the models chosen from it, and why OpenRouter did not take the key. */
-  openrouter: { models: string[]; harness: Harness; error: Localized | null } | null
+  openrouter: { masked: string | null; models: string[]; harness: Harness; error: Localized | null } | null
 }
 
 const lastLine = (text: string) => text.trim().split('\n').pop() ?? ''
@@ -70,17 +84,18 @@ async function check(): Promise<Connections> {
   const identity = gitIdentity()
   const source = claudeSource()
   return {
-    claude: { connected: Boolean(source), source: source ?? null, lastSuccess: lastAgentSuccess() ?? null },
+    claude: { connected: Boolean(source), source: source ?? null, masked: masked(claudeToken()), lastSuccess: lastAgentSuccess() ?? null },
     github: {
       connected: user.ok,
       source: user.ok ? (githubSource() ?? 'gh') : (githubSource() ?? null),
+      masked: masked(githubToken()),
       login: user.ok ? user.text : null,
       error: user.ok ? null : user.text,
       repositories,
     },
     git: identity ? { name: identity.name, email: identity.email, source: identity.source } : { name, email, source: name && email ? 'gitconfig' : null },
     local: local ? { ...local, harness: harnessOf('own'), error: localError } : null,
-    openrouter: routed ? { models: openrouterModels(), harness: harnessOf('openrouter'), error: keyError } : null,
+    openrouter: routed ? { masked: masked(openrouterKey()), models: openrouterModels(), harness: harnessOf('openrouter'), error: keyError } : null,
   }
 }
 

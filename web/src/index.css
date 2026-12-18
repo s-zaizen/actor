@@ -300,6 +300,40 @@ main {
     background-image: radial-gradient(color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 1px);
     background-size: 16px 16px;
   }
+  /* A native select in the page's own look: customizable where the browser has it, the system's own elsewhere. Its
+     options are plain text that reads whole either way; the one chosen is marked by more than its colour. */
+  .select-base,
+  .select-base::picker(select) {
+    appearance: base-select;
+  }
+  .select-base {
+    align-items: center;
+  }
+  .select-base::picker-icon {
+    color: var(--muted-foreground);
+  }
+  .select-base::picker(select) {
+    margin-block: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 10px 24px -8px rgb(0 0 0 / 0.35);
+  }
+  .select-base option {
+    padding: 0.375rem 0.5rem;
+    border-radius: calc(var(--radius-lg) - 0.25rem);
+    font-size: 0.75rem;
+  }
+  .select-base option:hover,
+  .select-base option:focus-visible {
+    background: var(--muted);
+  }
+  .select-base option:checked {
+    background: var(--accent);
+    font-weight: 600;
+  }
   /* A queued task's mark: hatched. */
   .hatch {
     background-image: repeating-linear-gradient(135deg, color-mix(in oklch, var(--foreground) 22%, transparent) 0 1px, transparent 1px 3px);

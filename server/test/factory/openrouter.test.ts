@@ -83,12 +83,13 @@ describe('OpenRouter', () => {
   it('says when OpenRouter does not take the key, and never hands a key back', async () => {
     const wrong = await post('/api/connections/openrouter', { key: 'sk-or-v1-another' })
     assert.deepEqual(wrong.body.openrouter, {
+      masked: 'sk-or-v1-••••',
       models: [],
       harness: 'pi',
       error: { ja: 'OpenRouter がこの API キーを受け付けません', en: 'OpenRouter does not take this key' },
     })
     const saved = await post('/api/connections/openrouter', { key: ` ${KEY} ` })
-    assert.deepEqual(saved.body.openrouter, { models: [], harness: 'pi', error: null })
+    assert.deepEqual(saved.body.openrouter, { masked: 'sk-or-v1-••••', models: [], harness: 'pi', error: null })
     assert.ok(!JSON.stringify(saved.body).includes(KEY))
     assert.equal(JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8')).openrouterKey, KEY)
   })
@@ -114,7 +115,7 @@ describe('OpenRouter', () => {
 
     // Written with actor's prefix or without it, with spaces or commas, once or twice: saved as OpenRouter names them.
     const saved = await post('/api/connections/openrouter', { models: ' openrouter/acme/coder-1,acme/plain-1:free  acme/coder-1 ' })
-    assert.deepEqual(saved.body.openrouter, { models: ['acme/coder-1', 'acme/plain-1:free'], harness: 'pi', error: null })
+    assert.deepEqual(saved.body.openrouter, { masked: 'sk-or-v1-••••', models: ['acme/coder-1', 'acme/plain-1:free'], harness: 'pi', error: null })
     assert.deepEqual((await get('/api/models')).body.models, [
       { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1' },
       { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)' },
@@ -138,7 +139,12 @@ describe('OpenRouter', () => {
 
     // The same model may be offered as OpenRouter routes it and as one provider serves it.
     const saved = await post('/api/connections/openrouter', { models: 'acme/coder-1 acme/plain-1:free openrouter/acme/coder-1@swift/fast' })
-    assert.deepEqual(saved.body.openrouter, { models: ['acme/coder-1', 'acme/plain-1:free', 'acme/coder-1@swift/fast'], harness: 'pi', error: null })
+    assert.deepEqual(saved.body.openrouter, {
+      masked: 'sk-or-v1-••••',
+      models: ['acme/coder-1', 'acme/plain-1:free', 'acme/coder-1@swift/fast'],
+      harness: 'pi',
+      error: null,
+    })
     assert.deepEqual((await get('/api/models')).body.models, [
       { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1' },
       { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)' },

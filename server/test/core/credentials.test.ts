@@ -14,6 +14,7 @@ import {
   gitIdentity,
   githubSource,
   githubToken,
+  masked,
   openrouterModels,
   readSecrets,
   repositoryEnv,
@@ -65,6 +66,20 @@ describe('saveSecrets', () => {
     saveRepositoryEnv('owner/app', 'API_KEY', 'k1')
     saveSecrets({ claudeToken: 'sk-ant-1' })
     assert.deepEqual(repositoryEnv('owner/app'), { API_KEY: 'k1' })
+  })
+})
+
+describe('masked', () => {
+  it("shows the prefix of a token's kind and its last four characters, and hides the rest", () => {
+    assert.equal(masked('sk-ant-oat01-0123456789abcdefWXYZ'), 'sk-ant-oat01-••••WXYZ')
+    assert.equal(masked('github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz1234'), 'github_pat_••••1234')
+    assert.equal(masked('sk-or-v1-0123456789abcdef0123456789abcdef'), 'sk-or-v1-••••cdef')
+  })
+
+  it('hides all but the prefix of a short one, and shows nothing of what is not set', () => {
+    assert.equal(masked('ghs_standin'), 'ghs_••••')
+    assert.equal(masked('secret'), '••••')
+    assert.equal(masked(undefined), null)
   })
 })
 

@@ -389,10 +389,11 @@ export type Harness = "pi" | "claude-code"
 
 /** What actor is signed in to, as checked by the server. No secret ever comes back. */
 export interface Connections {
-  claude: { connected: boolean; source: Source | null; lastSuccess: string | null }
+  claude: { connected: boolean; source: Source | null; masked: string | null; lastSuccess: string | null }
   github: {
     connected: boolean
     source: Source | "gh" | null
+    masked: string | null
     login: string | null
     error: Localized | null
     repositories: { name: string; github: string; push: boolean; error: Localized | null }[]
@@ -404,7 +405,7 @@ export interface Connections {
    * OpenRouter, when a key is saved: the models chosen from it, by OpenRouter's names for them (`author/model`, or
    * `author/model@provider` where one provider is to serve the model), and why OpenRouter did not take the key.
    */
-  openrouter: { models: string[]; harness: Harness; error: Localized | null } | null
+  openrouter: { masked: string | null; models: string[]; harness: Harness; error: Localized | null } | null
 }
 
 /** A provider that serves one of OpenRouter's models: its slug there, and what a million tokens read and answered cost, in USD. */

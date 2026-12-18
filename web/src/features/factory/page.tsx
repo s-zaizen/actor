@@ -64,7 +64,7 @@ export function FactoryPage() {
             {t("definition.page.title")}
           </h1>
           <Views />
-          <TabsContent value="connections" className="max-w-3xl">
+          <TabsContent value="connections">
             <ConnectionsSection version={version} />
           </TabsContent>
           <TabsContent value="nodes" className="max-w-3xl">
