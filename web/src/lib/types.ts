@@ -167,9 +167,10 @@ export interface Stage {
   report?: { key: string; title: Localized; type: "text" | "list" | "files" | "checks" | "images"; description?: string; attention?: boolean }[]
   /** The kinds of lines the stage's running record is made of; the first opens a step. Edited in the YAML. */
   log?: LogLine[]
-  /** The model and the effort this stage runs with, where they differ from the definition's. */
+  /** The model, the effort and the agent this stage runs with, where they differ from the definition's. */
   model?: string
   effort?: string
+  harness?: Harness
   /** A condition, in words, under which the task goes past this stage. Edited in the YAML. */
   skip?: string
   /** A condition under which the task waits for the operator after this stage. Edited in the YAML. */
@@ -338,6 +339,8 @@ export interface FactoryConfig {
   model: string | null
   /** Claude Code's effort level; null leaves it to Claude Code. */
   effort: string | null
+  /** The agent that runs the model; null for the one chosen for the model's place in the connections. */
+  harness: Harness | null
   /** The model Claude Code's subagents run on; null for the same model. */
   subagents: string | null
   signedIn: boolean
@@ -467,10 +470,11 @@ export type Action = "approve" | "message" | "retry" | "stop" | "discard"
 /** The effort levels Claude Code takes; what each is for is in the texts, under its name. */
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const
 
-/** A model there is to choose, and the efforts it takes; `efforts` is null where that is not known, and then any may be chosen. */
+/** A model there is to choose, where it is asked, and the efforts it takes; `efforts` is null where that is not known, and then any may be chosen. */
 export interface ListedModel {
   id: string
   name: string
+  place: "claude" | "own" | "openrouter"
   efforts: string[] | null
 }
 

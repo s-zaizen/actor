@@ -40,6 +40,7 @@ routes.get('/api/config', c => {
     stages: factory.stages,
     model: factory.agent.model ?? null,
     effort: factory.agent.effort ?? null,
+    harness: factory.agent.harness ?? null,
     subagents: factory.agent.subagents ?? null,
     signedIn: Boolean(claudeToken()),
     // Saved from the settings page, as opposed to read from factory.yaml.
@@ -55,6 +56,7 @@ routes.post('/api/factory', async c => {
     repositories?: { name?: string; github?: string; base?: string; pr_template?: string; pr_title?: string; pr_branch?: string; pr_label?: string }[]
     model?: string | null
     effort?: string | null
+    harness?: string | null
     subagents?: string | null
     stages?: Factory['stages']
   }
@@ -111,6 +113,7 @@ routes.post('/api/factory', async c => {
     agent: {
       ...(body.model?.trim() ? { model: body.model.trim() } : {}),
       ...(body.effort ? { effort: body.effort as Factory['agent']['effort'] } : {}),
+      ...(body.harness ? { harness: body.harness as Factory['agent']['harness'] } : {}),
       ...(body.subagents?.trim() ? { subagents: body.subagents.trim() } : {}),
     },
     // A title comes as one text or as a map of the languages, and is kept as it came.
@@ -122,7 +125,7 @@ routes.post('/api/factory', async c => {
         ? { report: stage.report.map(section => ({ ...section, title: mapped(readLocalized(section?.title), text => text.trim()) })) }
         : {}),
       ...(stage.log?.length ? { log: stage.log.map(line => ({ ...line, title: mapped(readLocalized(line?.title), text => text.trim()) })) } : {}),
-      // The stage's model and effort as the page chose them; its conditions as the page was given them.
+      // The stage's model, effort and harness as the page chose them; its conditions as the page was given them.
       ...flowOf(stage),
     })),
   }

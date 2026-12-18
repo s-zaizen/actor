@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { parse } from 'yaml'
+import { HARNESSES } from './credentials.ts'
+import type { Harness } from './credentials.ts'
 import { END, GATE, SKIP, flowProblem } from './flow.ts'
 import { complete, each, inLanguage, readLocalized } from './i18n.ts'
 import type { Localized } from './i18n.ts'
@@ -73,6 +75,8 @@ export interface Stage {
   /** The model and the effort this stage runs with; the definition's `agent` when left out. A task's own choice comes before both. */
   model?: string
   effort?: Effort
+  /** The agent that runs the model: the definition's `agent`, then the choice made for the model's place in the connections, when left out. */
+  harness?: Harness
   /** A condition, in words, under which the task goes past this stage (`flow.ts`); the stage before judges it. */
   skip?: string
   /** A condition, in words, under which the task waits for the operator after this stage; the stage judges it. */
@@ -87,7 +91,7 @@ export type Effort = (typeof EFFORTS)[number]
 export interface Factory {
   repositories: Record<string, Repository>
   /** `subagents` is the model Claude Code's subagents run on; the stage's own model when left out. */
-  agent: { model?: string; effort?: Effort; subagents?: string }
+  agent: { model?: string; effort?: Effort; harness?: Harness; subagents?: string }
   stages: Stage[]
 }
 
@@ -107,6 +111,7 @@ type StageEntry = {
   log?: LogLine[]
   model?: string
   effort?: string
+  harness?: string
   skip?: string
   gate?: string
 }
@@ -145,11 +150,12 @@ export function readStage(stage: Partial<StageEntry> | undefined): Stage {
 }
 
 /** A stage's model, effort and conditions as they are written. */
-export function flowOf(stage: Partial<StageEntry> | undefined): Pick<Stage, 'model' | 'effort' | 'skip' | 'gate'> {
+export function flowOf(stage: Partial<StageEntry> | undefined): Pick<Stage, 'model' | 'effort' | 'harness' | 'skip' | 'gate'> {
   return {
     ...(stage?.model ? { model: String(stage.model).trim() } : {}),
-    // Checked by `factoryProblem`, which names the levels there are.
+    // Checked by `factoryProblem`, which names the levels and the agents there are.
     ...(stage?.effort ? { effort: String(stage.effort) as Effort } : {}),
+    ...(stage?.harness ? { harness: String(stage.harness) as Harness } : {}),
     ...(stage?.skip && String(stage.skip).trim() ? { skip: String(stage.skip).trim() } : {}),
     ...(stage?.gate && String(stage.gate).trim() ? { gate: String(stage.gate).trim() } : {}),
   }
@@ -177,7 +183,7 @@ export function parseFactory(text: string): Factory {
   const raw = parse(text) as
     | {
         repositories?: Record<string, (Partial<Omit<Repository, 'stages'>> & { stages?: unknown[] }) | null>
-        agent?: { model?: string; effort?: string; subagents?: string }
+        agent?: { model?: string; effort?: string; harness?: string; subagents?: string }
         stages?: Partial<StageEntry>[]
       }
     | undefined
@@ -205,6 +211,7 @@ export function parseFactory(text: string): Factory {
       ...(raw.agent?.model ? { model: String(raw.agent.model) } : {}),
       // Checked by `factoryProblem`, which names the levels there are.
       ...(raw.agent?.effort ? { effort: String(raw.agent.effort) as Effort } : {}),
+      ...(raw.agent?.harness ? { harness: String(raw.agent.harness) as Harness } : {}),
       ...(raw.agent?.subagents ? { subagents: String(raw.agent.subagents) } : {}),
     },
     stages: raw.stages.map(readStage),
@@ -242,6 +249,11 @@ function stagesProblem(stages: Stage[]): Localized | undefined {
       return {
         ja: `「${inLanguage(stage.title, 'ja')}」の effort は ${EFFORTS.join('、')} のどれかです。`,
         en: `The effort of "${inLanguage(stage.title, 'en')}" is one of ${EFFORTS.join(', ')}.`,
+      }
+    if (stage.harness && !HARNESSES.includes(stage.harness))
+      return {
+        ja: `「${inLanguage(stage.title, 'ja')}」の harness は ${HARNESSES.join('、')} のどれかです。`,
+        en: `The harness of "${inLanguage(stage.title, 'en')}" is one of ${HARNESSES.join(', ')}.`,
       }
   }
   return flowProblem(stages)
@@ -282,6 +294,8 @@ export function factoryProblem(factory: Factory): Localized | undefined {
     return { ja: 'サブエージェントのモデル名に空白は使えません。', en: "The subagents' model name cannot have spaces." }
   if (factory.agent.effort && !EFFORTS.includes(factory.agent.effort))
     return { ja: `effort は ${EFFORTS.join('、')} のどれかです。`, en: `effort is one of ${EFFORTS.join(', ')}.` }
+  if (factory.agent.harness && !HARNESSES.includes(factory.agent.harness))
+    return { ja: `harness は ${HARNESSES.join('、')} のどれかです。`, en: `harness is one of ${HARNESSES.join(', ')}.` }
   const problem = stagesProblem(factory.stages)
   if (problem) return problem
   for (const [name, repo] of Object.entries(factory.repositories)) {

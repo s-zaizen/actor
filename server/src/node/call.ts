@@ -3,7 +3,8 @@ import { Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import type { Recipe } from '../core/recipe.ts'
 import { harnessOf } from '../core/credentials.ts'
-import { sourceOf } from '../core/source.ts'
+import type { Harness } from '../core/credentials.ts'
+import { harnessFits, sourceOf } from '../core/source.ts'
 import type { ModelSource } from '../core/source.ts'
 import type { Result } from '../core/stream.ts'
 import type { Task } from '../core/task.ts'
@@ -77,15 +78,17 @@ export interface Agent {
  * Claude account has no part in such a call either way. A model of OpenRouter's held to one provider stays pi's:
  * neither Claude Code nor Codex has a way to say which provider is to serve it.
  */
-function agentFor(source: ModelSource): Agent {
+function agentFor(source: ModelSource, harness?: Harness): Agent {
+  // The one the definition names where it can run the model, else the one the connections chose for the place.
+  const named = harness && harnessFits(source, harness) ? harness : undefined
   switch (source.kind) {
     case 'claude':
       return claudeCode
     case 'own':
-      return harnessOf('own') === 'claude-code' ? claudeCode : pi
+      return (named ?? harnessOf('own')) === 'claude-code' ? claudeCode : pi
     case 'openrouter': {
-      const harness = source.provider ? 'pi' : harnessOf('openrouter')
-      return harness === 'claude-code' ? claudeCode : harness === 'codex' ? codex : pi
+      const chosen = named ?? (source.provider ? 'pi' : harnessOf('openrouter'))
+      return chosen === 'claude-code' ? claudeCode : chosen === 'codex' ? codex : pi
     }
   }
 }
@@ -97,7 +100,7 @@ function agentFor(source: ModelSource): Agent {
 function chosen(task: Task, factory: Factory, stage: string): { source: ModelSource; effort?: string; agent: Agent } {
   const own = factory.stages.find(entry => entry.id === stage)
   const source = sourceOf(task.model ?? own?.model ?? factory.agent.model)
-  return { source, effort: task.effort ?? own?.effort ?? factory.agent.effort, agent: agentFor(source) }
+  return { source, effort: task.effort ?? own?.effort ?? factory.agent.effort, agent: agentFor(source, own?.harness ?? factory.agent.harness) }
 }
 
 /** The agent that makes a stage's calls, by the name the operator is told. */

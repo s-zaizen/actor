@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
+import { parse, stringify } from 'yaml'
 import { Factory, MODEL } from '../support/factory.ts'
 import type { Router } from '../support/standins/openrouter.ts'
 import type { Call } from '../support/standins/state.ts'
@@ -120,8 +121,8 @@ describe('OpenRouter', () => {
     assert.deepEqual(saved.body.openrouter, { masked: 'sk-or-v1-••••', models: ['acme/coder-1', 'acme/plain-1:free'], harness: 'pi', error: null })
     // With the efforts each takes: a model that does not think takes none.
     assert.deepEqual((await get('/api/models')).body.models, [
-      { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1', efforts: ['low', 'medium', 'high'] },
-      { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)', efforts: [] },
+      { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1', place: 'openrouter', efforts: ['low', 'medium', 'high'] },
+      { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)', place: 'openrouter', efforts: [] },
     ])
   })
 
@@ -150,9 +151,9 @@ describe('OpenRouter', () => {
     })
     // The provider's endpoint takes the efforts the model takes.
     assert.deepEqual((await get('/api/models')).body.models, [
-      { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1', efforts: ['low', 'medium', 'high'] },
-      { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)', efforts: [] },
-      { id: 'openrouter/acme/coder-1@swift/fast', name: 'Acme: Coder 1 (swift/fast)', efforts: ['low', 'medium', 'high'] },
+      { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1', place: 'openrouter', efforts: ['low', 'medium', 'high'] },
+      { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)', place: 'openrouter', efforts: [] },
+      { id: 'openrouter/acme/coder-1@swift/fast', name: 'Acme: Coder 1 (swift/fast)', place: 'openrouter', efforts: ['low', 'medium', 'high'] },
     ])
   })
 
@@ -470,6 +471,59 @@ describe('OpenRouter', () => {
     it('goes back to pi when pi is chosen again', async () => {
       assert.equal((await post('/api/connections/openrouter', { harness: 'pi' })).body.openrouter.harness, 'pi')
       assert.equal(JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8')).openrouterHarness, undefined)
+    })
+  })
+
+  describe('with an agent of its own for a workflow', () => {
+    let saved: string
+    let id: string
+
+    /** The definition in use with OpenRouter's model for every workflow, run as `harness` says for the definition and for some workflows. */
+    const definedWith = (harness: string, own: Record<string, string>, model = 'openrouter/acme/coder-1') => {
+      const definition = parse(saved) as { agent: Record<string, string>; stages: Record<string, unknown>[] }
+      definition.agent = { ...definition.agent, model, harness }
+      for (const stage of definition.stages) if (typeof stage.id === 'string' && own[stage.id]) stage.harness = own[stage.id]
+      return stringify(definition)
+    }
+
+    before(async () => {
+      saved = (await get('/api/factory/yaml')).body.text
+      // The connections leave OpenRouter's models to pi; the definition has them run on Claude Code, and the implementation on Codex.
+      assert.equal((await post('/api/connections/openrouter', { harness: 'pi' })).body.openrouter.harness, 'pi')
+      assert.equal((await post('/api/factory/yaml', { text: definedWith('claude-code', { implement: 'codex' }) })).status, 200)
+      id = (await factory.until((await factory.request('app', 'Say it gently.')).id, 'review')).id
+    })
+
+    after(async () => {
+      await post('/api/factory/yaml', { text: saved })
+    })
+
+    it('runs each workflow on the agent named for it, or for the definition, before the one chosen in the connections', () => {
+      assert.deepEqual(
+        asked('claude', id).map(call => call.kind),
+        ['plan', 'verify'],
+      )
+      assert.deepEqual(
+        all('codex', id).map(call => call.kind),
+        ['implement'],
+      )
+      assert.deepEqual(asked('pi', id), [])
+    })
+
+    it('tells a workflow whose agent has not been in the conversation the request and what the workflows before it reported', () => {
+      const [implement] = all('codex', id)
+      assert.match(implement.prompt as string, /# Request\n\nSay it gently\./)
+      assert.match(implement.prompt as string, /# What the stages before this one reported[\s\S]*### Plan/)
+      // Back on Claude Code, verifying goes on in the conversation the plan began, and is told none of it again.
+      const [plan, verify] = asked('claude', id)
+      assert.equal(verify.resumed, plan.session)
+      assert.doesNotMatch(verify.prompt as string, /What the stages before this one reported/)
+    })
+
+    it('refuses an agent that cannot run the model it would run', async () => {
+      const refused = await post('/api/factory/yaml', { text: definedWith('claude-code', { implement: 'codex' }, MODEL) })
+      assert.equal(refused.status, 400)
+      assert.match(refused.body.error.en, /^Implement: Codex cannot run the-usual-model\./)
     })
   })
 

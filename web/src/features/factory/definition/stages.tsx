@@ -4,13 +4,13 @@ import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, XIcon } from "lucide-
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { EffortPicker, ModelPicker } from "@/features/factory/definition/model"
+import { EffortPicker, HarnessPicker, ModelPicker } from "@/features/factory/definition/model"
 import type { Definition } from "@/features/factory/definition/shared"
 import { ACTION, Part } from "@/features/factory/settings"
 import { language, localize, t } from "@/i18n"
 import type { Localized } from "@/i18n"
 import { api } from "@/lib/api"
-import type { Stage } from "@/lib/types"
+import type { Harness, Stage } from "@/lib/types"
 
 /** A stage's ID never shows; it only has to be stable and unlike the others. */
 export const newStageId = (taken: string[]) => {
@@ -381,8 +381,8 @@ function ReportItems({ items, onChange }: { items: Item[]; onChange: (next: Item
 }
 
 /**
- * The parts of one stage's panel: its name and place in the line, the model and effort it runs with, and its
- * instructions. `model` and `effort` are the definition's; `onChoose` picks another entry once this one has moved
+ * The parts of one stage's panel: its name and place in the line, the model, agent and effort it runs with, and its
+ * instructions. `model`, `harness` and `effort` are the definition's; `onChoose` picks another entry once this one has moved
  * out of the way or is gone.
  */
 export function StageParts({
@@ -391,6 +391,7 @@ export function StageParts({
   onChange,
   onChoose,
   model,
+  harness,
   effort,
 }: {
   stages: Definition["stages"]
@@ -398,6 +399,7 @@ export function StageParts({
   onChange: (next: Definition["stages"]) => void
   onChoose: (key: string) => void
   model: string | null
+  harness: Harness | null
   effort: string | null
 }) {
   const id = useId()
@@ -455,6 +457,12 @@ export function StageParts({
       <Part>
         <div className="grid gap-4 @5xl/page:grid-cols-2">
           <ModelPicker kind="stage" inherited={model} value={stage.model ?? null} onChange={next => set({ model: next ?? undefined })} />
+          <HarnessPicker
+            inherited={{ harness }}
+            model={stage.model ?? model}
+            value={stage.harness ?? null}
+            onChange={next => set({ harness: next ?? undefined })}
+          />
           <EffortPicker
             inherited={{ effort }}
             model={stage.model ?? model}

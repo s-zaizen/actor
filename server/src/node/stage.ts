@@ -11,7 +11,7 @@ import type { Recipe } from '../core/recipe.ts'
 import { fill, formsOf, markdownOf } from '../core/report.ts'
 import type { Task } from '../core/task.ts'
 import { PULL_REQUEST, fillTemplate } from '../core/template.ts'
-import { call } from './call.ts'
+import { agentName, call } from './call.ts'
 import { conclude, emit, getTask, note, set, workDir } from './job.ts'
 import { sendShots } from './shots.ts'
 
@@ -68,6 +68,40 @@ const heldAt = (task: Task, factory: Factory, stage: Stage) => stage.id === task
 /** Where the task goes on once it is let go from the stage it waits after, kept beside its checkout for the run that does so. */
 const nextFile = (task: Task) => join(DATA, 'work', task.id, '.next')
 
+/** The agents that have had the task's conversation so far, by the names the operator is told; kept beside its checkout. */
+const agentsFile = (task: Task) => join(DATA, 'work', task.id, '.agents')
+
+function conversed(task: Task): string[] {
+  try {
+    return JSON.parse(readFileSync(agentsFile(task), 'utf8')) as string[]
+  } catch {
+    return []
+  }
+}
+
+/** What each stage reported the last time it ran, kept beside the checkout for a stage that comes to the task with another agent. */
+const reportFile = (task: Task, stage: string) => join(DATA, 'work', task.id, '.reports', `${stage}.md`)
+
+function keepReport(task: Task, stage: Stage, text: string): void {
+  mkdirSync(dirname(reportFile(task, stage.id)), { recursive: true })
+  writeFileSync(reportFile(task, stage.id), text)
+}
+
+/** The reports of the stages before this one, in the order of the line, for an agent that has not been in the conversation. */
+function reportsBefore(task: Task, factory: Factory, stage: Stage): string {
+  const before = factory.stages.slice(
+    0,
+    factory.stages.findIndex(entry => entry.id === stage.id),
+  )
+  const reports = before.flatMap(entry => {
+    const file = reportFile(task, entry.id)
+    return existsSync(file) ? [`### ${inLanguage(entry.title, 'en')}\n\n${readFileSync(file, 'utf8').trim()}`] : []
+  })
+  return reports.length
+    ? `\n\n# What the stages before this one reported\n\nThe stages before this one ran with another agent, and their conversation is not yours. This is what each of them reported:\n\n${reports.join('\n\n')}`
+    : ''
+}
+
 export function rememberNext(task: Task, stage: Stage, next: string): void {
   writeFileSync(nextFile(task), JSON.stringify({ stage: stage.id, next }))
 }
@@ -97,8 +131,12 @@ export async function runStage(task: Task, factory: Factory, stage: Stage, feedb
   set(task.id, { status: 'running', stage: stage.id })
   let prompt = stage.prompt.replaceAll('{{task}}', requestOf(task)).replaceAll('{{feedback}}', feedback)
   // The first stage starts the conversation, and is told the request at the end where its instructions do not place it:
-  // a stage written to come later can be put first.
-  if (factory.stages[0]?.id === stage.id && !stage.prompt.includes('{{task}}')) prompt += `\n\n# Request\n\n${requestOf(task)}`
+  // a stage written to come later can be put first. A stage whose agent has not been in the task's conversation starts
+  // one of its own, and is told the request and what the stages before it reported.
+  const agent = agentName(task, factory, stage.id)
+  const newcomer = factory.stages[0]?.id !== stage.id && !conversed(task).includes(agent)
+  if ((factory.stages[0]?.id === stage.id || newcomer) && !stage.prompt.includes('{{task}}')) prompt += `\n\n# Request\n\n${requestOf(task)}`
+  if (newcomer) prompt += reportsBefore(task, factory, stage)
   if (feedback && !stage.prompt.includes('{{feedback}}')) prompt += `\n\n${feedback}`
   // A stage the line can end with also writes the pull request, into the repository's template or, without one, actor's.
   const template = mayEnd(factory.stages, stage) ? templateOf(factory.repositories[task.repo]) : undefined
@@ -133,6 +171,7 @@ export async function runStage(task: Task, factory: Factory, stage: Stage, feedb
   }
   emit(task.id, stage.id, { type: 'actor', level: 'stage', text: stage.title })
   const result = await call(task, factory, stage.id, prompt, { session: true, recipe, schema })
+  if (!conversed(task).includes(agent)) writeFileSync(agentsFile(task), JSON.stringify([...conversed(task), agent]))
   const next = chosen(task, factory, stage, skipping ? result.structured_output?.[SKIP] : undefined)
   const opened = stage.gate ? (result.structured_output?.[GATE] as { open?: unknown; reason?: unknown } | undefined) : undefined
   // A gate the stage did not answer is taken as open: the operator looks, which is what the gate is for.
@@ -167,6 +206,7 @@ export async function runStage(task: Task, factory: Factory, stage: Stage, feedb
   if (stage.report && answer && typeof answer === 'object') {
     const sections = await sendShots(task, stage.id, fill(stage.report, answer as Record<string, unknown>))
     conclude(task.id, stage.id, stage.title, sections)
+    keepReport(task, stage, markdownOf(sections))
     return { task: set(task.id, { summary: markdownOf(sections) }), next, held }
   }
   if (stage.report) {
@@ -180,6 +220,7 @@ export async function runStage(task: Task, factory: Factory, stage: Stage, feedb
       'error',
     )
   }
+  if (result.result) keepReport(task, stage, result.result)
   return { task: set(task.id, { summary: result.result ?? getTask(task.id)!.summary }), next, held }
 }
 

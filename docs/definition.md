@@ -41,6 +41,7 @@ Each entry is named (`app` above) and the name is what the page shows.
 | --- | --- |
 | `model` | A Claude Code model alias or full model name for every stage. Claude Code's own default when left out. |
 | `effort` | `low`, `medium`, `high`, `xhigh` or `max`. Claude Code's own default when left out. |
+| `harness` | The agent that runs the model: `pi`, `claude-code` or `codex`. The one chosen for the model's place in the connections when left out. Claude's models run on Claude Code only, the local model on pi or Claude Code, OpenRouter's on any, and one held to a provider on pi; a definition that names an agent that cannot run its model is refused. |
 | `subagents` | The model the subagents of a stage run on. The stage's own model when left out. |
 
 A stage can have a `model` and an `effort` of its own, and a task can be given its own in the composer. The task's choice comes first, then the stage's, then the agent's. A task's effort replaces every stage's. The shipped definition plans and verifies at `high` and implements at the agent's `medium`.
@@ -59,11 +60,11 @@ Each stage is one `claude -p` call in the task's environment. All the stages of 
 | `instructions` | The instructions themselves, in place of `prompt`. The settings page saves stages this way. |
 | `report` | The form the stage's final answer has to fit (below). Without one the stage ends in free text. |
 | `log` | The kinds of lines its running record is made of (below). |
-| `model`, `effort` | The stage's own, in place of the agent's. The settings page chooses them in the stage's panel. |
+| `model`, `effort`, `harness` | The stage's own, in place of the agent's. The settings page chooses them in the stage's panel. |
 | `skip` | A condition, in words, under which the task goes past this stage (below). |
 | `gate` | A condition, in words, under which the task waits for the operator after this stage (below). |
 
-In the instructions, `{{task}}` stands for the request and `{{feedback}}` for what the operator wrote when sending the task back. Feedback a stage's instructions do not place is added at their end. The first stage starts the conversation, and is told the request at the end where its instructions do not place `{{task}}`: a stage written to come later can be put first.
+In the instructions, `{{task}}` stands for the request and `{{feedback}}` for what the operator wrote when sending the task back. Feedback a stage's instructions do not place is added at their end. The first stage starts the conversation, and is told the request at the end where its instructions do not place `{{task}}`: a stage written to come later can be put first. Each agent keeps a conversation of its own, so a stage on an agent that has not been in the task's conversation starts one, and is told the request and what the stages before it reported.
 
 ### The shipped line
 

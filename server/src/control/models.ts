@@ -19,10 +19,11 @@ import type { ModelSource } from '../core/source.ts'
  * tools. A `Connection` is those three for one place; how each is done is that place's own.
  */
 
-/** A model to choose, under actor's name for it. */
+/** A model to choose, under actor's name for it, and where it is asked. */
 export interface Model {
   id: string
   name: string
+  place: ModelSource['kind']
   /** The efforts it takes, for the page to offer no other; `null` where that is not known. */
   efforts: Effort[] | null
 }
@@ -79,7 +80,7 @@ async function claudeModels(): Promise<Model[]> {
   const client = new Anthropic({ authToken: token, apiKey: null, defaultHeaders: { 'anthropic-beta': 'oauth-2025-04-20' } })
   const models: Model[] = []
   for await (const model of client.models.list({ limit: 100 }))
-    models.push({ id: model.id, name: model.display_name, efforts: claudeEfforts(model.capabilities?.effort) })
+    models.push({ id: model.id, name: model.display_name, place: 'claude', efforts: claudeEfforts(model.capabilities?.effort) })
   cached = { token, at: Date.now(), models }
   return models
 }
@@ -203,7 +204,7 @@ async function askOwn<T>(local: From<'own'>, text: string, schema: object, { onS
 export const own = {
   async models(): Promise<Model[]> {
     const local = localModel()
-    return local ? [{ id: local.model, name: local.model, efforts: null }] : []
+    return local ? [{ id: local.model, name: local.model, place: 'own', efforts: null }] : []
   },
   async status(): Promise<Localized | null> {
     const local = localModel()
@@ -218,6 +219,7 @@ async function routedModels(): Promise<Model[]> {
   return Promise.all(
     openrouterModels().map(async name => ({
       id: prefixed(name),
+      place: 'openrouter' as const,
       ...(await listed(name).then(
         model => ({ name: model.name, efforts: model.efforts }),
         () => ({ name, efforts: null }),

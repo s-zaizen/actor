@@ -1,16 +1,16 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import { effortsOf, effortsOfTask, listedAs, takes } from "../src/lib/models.ts"
+import { effortsOf, effortsOfTask, harnessFits, listedAs, placeOf, takes } from "../src/lib/models.ts"
 import type { ListedModel } from "../src/lib/types.ts"
 
 /** The list as the server gives it: the local model's, OpenRouter's, then the account's, newest first. */
 const MODELS: ListedModel[] = [
-  { id: "local-coder", name: "local-coder", efforts: null },
-  { id: "openrouter/acme/coder-1", name: "Acme: Coder 1", efforts: ["low", "medium", "high"] },
-  { id: "claude-opus-9", name: "Claude Opus 9", efforts: ["low", "medium", "high", "xhigh", "max"] },
-  { id: "claude-opus-8", name: "Claude Opus 8", efforts: ["low", "medium", "high", "max"] },
-  { id: "claude-haiku-9", name: "Claude Haiku 9", efforts: [] },
+  { id: "local-coder", name: "local-coder", place: "own", efforts: null },
+  { id: "openrouter/acme/coder-1", name: "Acme: Coder 1", place: "openrouter", efforts: ["low", "medium", "high"] },
+  { id: "claude-opus-9", name: "Claude Opus 9", place: "claude", efforts: ["low", "medium", "high", "xhigh", "max"] },
+  { id: "claude-opus-8", name: "Claude Opus 8", place: "claude", efforts: ["low", "medium", "high", "max"] },
+  { id: "claude-haiku-9", name: "Claude Haiku 9", place: "claude", efforts: [] },
 ]
 
 describe("listedAs", () => {
@@ -48,5 +48,31 @@ describe("effortsOfTask", () => {
   it("lets any effort be chosen where no model says", () => {
     assert.equal(effortsOfTask([{}, {}], undefined, null, MODELS), null)
     assert.equal(effortsOfTask([], "local-coder", null, MODELS), null)
+  })
+})
+
+describe("harnessFits", () => {
+  it("lets Claude Code alone run Claude's models, anything but Codex the local model, and anything OpenRouter's", () => {
+    assert.deepEqual(
+      (["pi", "claude-code", "codex"] as const).map(harness => [
+        harnessFits("opus", MODELS, harness),
+        harnessFits("local-coder", MODELS, harness),
+        harnessFits("openrouter/acme/coder-1", MODELS, harness),
+      ]),
+      [
+        [false, true, true],
+        [true, true, true],
+        [false, false, true],
+      ],
+    )
+    // The agent's default model is Claude's; a provider chosen for OpenRouter's model leaves it to pi.
+    assert.equal(placeOf(null, MODELS), "claude")
+    assert.equal(harnessFits("openrouter/acme/coder-1@swift", MODELS, "claude-code"), false)
+    assert.equal(harnessFits("openrouter/acme/coder-1@swift", MODELS, "pi"), true)
+  })
+
+  it("lets any agent be chosen while the list has not come", () => {
+    assert.equal(placeOf("opus", undefined), undefined)
+    assert.equal(harnessFits("opus", undefined, "codex"), true)
   })
 })

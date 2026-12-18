@@ -2,8 +2,15 @@ import { useId } from "react"
 
 import { useModels } from "@/hooks/use-models"
 import { t } from "@/i18n"
-import { ALIASES, effortsOf, listedAs, takes } from "@/lib/models"
+import { ALIASES, effortsOf, harnessFits, HARNESSES, listedAs, takes } from "@/lib/models"
 import { EFFORTS } from "@/lib/types"
+import type { Harness, ListedModel } from "@/lib/types"
+
+/** The places a model is asked at, in the order the page lists them. */
+const PLACES: ListedModel["place"][] = ["claude", "own", "openrouter"]
+
+/** An agent by the name the connections give it. */
+export const harnessName = (harness: Harness) => t(`shell.connections.harness.${harness === "claude-code" ? "claude" : harness}`)
 
 /**
  * A choice of the definition, as a native select under its label: customizable where the browser has it
@@ -144,15 +151,64 @@ export function ModelPicker({
           ))}
         </optgroup>
       )}
-      {models && models.length > 0 && (
-        <optgroup label={t("definition.model.pinGroup")}>
-          {models.map(model => (
-            <option key={model.id} value={model.id}>
-              {t("definition.model.named", { name: model.name, id: model.id })}
-            </option>
-          ))}
-        </optgroup>
-      )}
+      {/* The models of each place under its own name: Claude's, the local model, OpenRouter's. */}
+      {PLACES.map(place => {
+        const here = models?.filter(model => model.place === place) ?? []
+        return (
+          here.length > 0 && (
+            <optgroup key={place} label={t(`definition.model.places.${place}`)}>
+              {here.map(model => (
+                <option key={model.id} value={model.id}>
+                  {t("definition.model.named", { name: model.name, id: model.id })}
+                </option>
+              ))}
+            </optgroup>
+          )
+        )
+      })}
+    </Choice>
+  )
+}
+
+/**
+ * Which agent runs the model: the ones that cannot run a model of its place are listed but cannot be chosen. Left
+ * empty, the definition's for a workflow (`inherited` given), and the one chosen for the place in the connections
+ * for the definition.
+ */
+export function HarnessPicker({
+  value,
+  onChange,
+  model,
+  inherited,
+}: {
+  value: Harness | null
+  onChange: (next: Harness | null) => void
+  /** The model it runs, by name or alias; null for the agent's default. */
+  model: string | null
+  inherited?: { harness: Harness | null }
+}) {
+  const { models } = useModels()
+  const fits = (harness: Harness) => harnessFits(model, models, harness)
+  const connections = t("definition.harness.asConnections")
+  const unset = inherited ? t("definition.harness.asDefinition", { value: inherited.harness ? harnessName(inherited.harness) : connections }) : connections
+  return (
+    <Choice
+      label={inherited ? t("definition.harness.labelStage") : t("definition.harness.label")}
+      help={inherited ? t("definition.harness.helpStage") : t("definition.harness.help")}
+      warning={
+        value && !fits(value)
+          ? t("definition.harness.notTaken", { harness: harnessName(value), model: listedAs(model, models)?.name ?? model ?? t("definition.model.default") })
+          : undefined
+      }
+      value={value}
+      onChange={next => onChange(next as Harness | null)}
+    >
+      <option value="">{unset}</option>
+      {HARNESSES.map(harness => (
+        <option key={harness} value={harness} disabled={!fits(harness)}>
+          {fits(harness) ? harnessName(harness) : `${harnessName(harness)} — ${t("definition.harness.notHere")}`}
+        </option>
+      ))}
     </Choice>
   )
 }

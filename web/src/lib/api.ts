@@ -60,6 +60,7 @@ export const api = {
     stages: FactoryConfig["stages"]
     model: string | null
     effort: string | null
+    harness: string | null
     subagents: string | null
   }) => request<{ ok: true }>("/api/factory", definition),
   /** A repository's own pull request template, read from GitHub. */

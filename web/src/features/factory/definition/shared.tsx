@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react"
 import { cn } from "cn"
 
-import type { FactoryConfig } from "@/lib/types"
+import type { FactoryConfig, Harness } from "@/lib/types"
 
 /** What "Save definition" saves. A repository's recipe is not part of it: Claude Code writes that, and it is saved on its own. */
 export interface Definition {
@@ -10,6 +10,7 @@ export interface Definition {
   stages: FactoryConfig["stages"]
   model: string | null
   effort: string | null
+  harness: Harness | null
   subagents: string | null
 }
 

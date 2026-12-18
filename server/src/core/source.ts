@@ -1,4 +1,5 @@
 import { ownModel } from './credentials.ts'
+import type { Harness } from './credentials.ts'
 import { parts, routed } from './openrouter.ts'
 
 /**
@@ -23,4 +24,14 @@ export function sourceOf(model: string | undefined): ModelSource {
   const name = routed(model)
   if (name) return { kind: 'openrouter', name, ...parts(name) }
   return { kind: 'claude', ...(model ? { model } : {}) }
+}
+
+/**
+ * Whether an agent can run a model where it is asked: Claude's only Claude Code; the operator's own any but Codex,
+ * which speaks only the Responses API; one of OpenRouter's any, but only pi where a provider is chosen for it.
+ */
+export function harnessFits(source: ModelSource, harness: Harness): boolean {
+  if (source.kind === 'claude') return harness === 'claude-code'
+  if (source.kind === 'own') return harness !== 'codex'
+  return !source.provider || harness === 'pi'
 }

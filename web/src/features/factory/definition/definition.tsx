@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { EffortPicker, ModelPicker } from "@/features/factory/definition/model"
+import { EffortPicker, harnessName, HarnessPicker, ModelPicker } from "@/features/factory/definition/model"
 import { Repositories } from "@/features/factory/definition/repositories"
 import type { Definition } from "@/features/factory/definition/shared"
 import { AddStage, StageParts } from "@/features/factory/definition/stages"
@@ -12,8 +12,8 @@ import { useFactory } from "@/hooks/use-factory"
 import { useModels } from "@/hooks/use-models"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
-import { effortsOf, listedAs, takes } from "@/lib/models"
-import type { FactoryConfig } from "@/lib/types"
+import { effortsOf, harnessFits, listedAs, takes } from "@/lib/models"
+import type { FactoryConfig, Harness } from "@/lib/types"
 
 const pick = (config: FactoryConfig): Definition => ({
   repositories: config.repositories.map(({ name, github, base, pr_template, pr_title, pr_branch, pr_label }) => ({
@@ -28,6 +28,7 @@ const pick = (config: FactoryConfig): Definition => ({
   stages: config.stages,
   model: config.model,
   effort: config.effort,
+  harness: config.harness,
   subagents: config.subagents,
 })
 
@@ -136,17 +137,17 @@ export function LinePanel() {
   if (!editing) return null
   const { draft, change } = editing
   const named = (model: string | null) => listedAs(model, models)?.name ?? model ?? t("definition.model.default")
-  /** What a stage runs with, in short, and whether the model takes the effort. */
-  const standing = (model: string | null, effort: string | null) => ({
-    status: `${named(model)} · ${effort ?? t("definition.model.default")}`,
-    ok: !effort || takes(effortsOf(model, models), effort),
+  /** What a workflow runs with, in short (the agent where one is named), and whether the agent and the effort fit the model. */
+  const standing = (model: string | null, harness: Harness | null, effort: string | null) => ({
+    status: [named(model), harness && harnessName(harness), effort ?? t("definition.model.default")].filter(Boolean).join(" · "),
+    ok: (!effort || takes(effortsOf(model, models), effort)) && (!harness || harnessFits(model, models, harness)),
   })
   const entries: Entry[] = [
-    { key: MODEL, title: t("definition.section.rows.model"), ...standing(draft.model, draft.effort) },
+    { key: MODEL, title: t("definition.section.rows.model"), ...standing(draft.model, draft.harness, draft.effort) },
     ...draft.stages.map((stage, at) => ({
       key: stage.id,
       title: `${String(at + 1).padStart(2, "0")} ${localize(stage.title) || t("definition.stages.unnamed")}`,
-      ...standing(stage.model ?? draft.model, stage.effort ?? draft.effort),
+      ...standing(stage.model ?? draft.model, stage.harness ?? draft.harness, stage.effort ?? draft.effort),
     })),
   ]
   const current = entries.find(entry => entry.key === chosen) ?? entries[0]
@@ -178,6 +179,9 @@ export function LinePanel() {
               <ModelPicker value={draft.model} onChange={model => change({ model })} />
             </Part>
             <Part>
+              <HarnessPicker value={draft.harness} model={draft.model} onChange={harness => change({ harness })} />
+            </Part>
+            <Part>
               <EffortPicker value={draft.effort} model={draft.model} onChange={effort => change({ effort })} />
             </Part>
             <Part>
@@ -191,6 +195,7 @@ export function LinePanel() {
             onChange={stages => change({ stages })}
             onChoose={setChosen}
             model={draft.model}
+            harness={draft.harness}
             effort={draft.effort}
           />
         )}
