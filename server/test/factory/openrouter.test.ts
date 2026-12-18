@@ -84,10 +84,11 @@ describe('OpenRouter', () => {
     const wrong = await post('/api/connections/openrouter', { key: 'sk-or-v1-another' })
     assert.deepEqual(wrong.body.openrouter, {
       models: [],
+      harness: 'pi',
       error: { ja: 'OpenRouter がこの API キーを受け付けません', en: 'OpenRouter does not take this key' },
     })
     const saved = await post('/api/connections/openrouter', { key: ` ${KEY} ` })
-    assert.deepEqual(saved.body.openrouter, { models: [], error: null })
+    assert.deepEqual(saved.body.openrouter, { models: [], harness: 'pi', error: null })
     assert.ok(!JSON.stringify(saved.body).includes(KEY))
     assert.equal(JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8')).openrouterKey, KEY)
   })
@@ -113,7 +114,7 @@ describe('OpenRouter', () => {
 
     // Written with actor's prefix or without it, with spaces or commas, once or twice: saved as OpenRouter names them.
     const saved = await post('/api/connections/openrouter', { models: ' openrouter/acme/coder-1,acme/plain-1:free  acme/coder-1 ' })
-    assert.deepEqual(saved.body.openrouter, { models: ['acme/coder-1', 'acme/plain-1:free'], error: null })
+    assert.deepEqual(saved.body.openrouter, { models: ['acme/coder-1', 'acme/plain-1:free'], harness: 'pi', error: null })
     assert.deepEqual((await get('/api/models')).body.models, [
       { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1' },
       { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)' },
@@ -137,7 +138,7 @@ describe('OpenRouter', () => {
 
     // The same model may be offered as OpenRouter routes it and as one provider serves it.
     const saved = await post('/api/connections/openrouter', { models: 'acme/coder-1 acme/plain-1:free openrouter/acme/coder-1@swift/fast' })
-    assert.deepEqual(saved.body.openrouter, { models: ['acme/coder-1', 'acme/plain-1:free', 'acme/coder-1@swift/fast'], error: null })
+    assert.deepEqual(saved.body.openrouter, { models: ['acme/coder-1', 'acme/plain-1:free', 'acme/coder-1@swift/fast'], harness: 'pi', error: null })
     assert.deepEqual((await get('/api/models')).body.models, [
       { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1' },
       { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)' },
@@ -319,10 +320,59 @@ describe('OpenRouter', () => {
     for (const call of asked('claude', task.id)) assert.equal(call.args[call.args.indexOf('--model') + 1], MODEL)
   })
 
+  describe('with Claude Code chosen as its agent', () => {
+    let id: string
+
+    before(async () => {
+      assert.equal((await post('/api/connections/openrouter', { harness: 'claude-code' })).body.openrouter.harness, 'claude-code')
+      id = (await factory.until((await factory.request('app', 'Say it in other words.', { model: 'openrouter/acme/coder-1' })).id, 'review')).id
+    })
+
+    it("is run by Claude Code, pointed at OpenRouter's Messages API with actor's key, and pi is not called for it", () => {
+      assert.deepEqual(all('pi', id), [])
+      const calls = asked('claude', id)
+      assert.ok(calls.length >= 3)
+      for (const call of calls) {
+        assert.equal(modelOf(call), 'acme/coder-1')
+        const env = envOf(call)
+        assert.deepEqual([env.ANTHROPIC_BASE_URL, env.ANTHROPIC_AUTH_TOKEN, env.ANTHROPIC_API_KEY], ['https://openrouter.ai/api', KEY, ''])
+        assert.deepEqual([env.ANTHROPIC_DEFAULT_HAIKU_MODEL, env.CLAUDE_CODE_SUBAGENT_MODEL], ['acme/coder-1', 'acme/coder-1'])
+        assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, undefined)
+        // The key reaches Claude Code from the environment, and is on no command line.
+        assert.ok(!call.args.join(' ').includes(KEY))
+      }
+    })
+
+    it("counts the tokens Claude Code reports at OpenRouter's prices for the model, not at Anthropic's", async () => {
+      // The stand-in's conversation, after its first, second and third call: tokens as it reports them, each kind at
+      // the model's price for a million (1 in, 5 out, 0.1 read from the cache, 1.25 written to it).
+      const after = (calls: number) => (calls * 10 * 1 + calls * 100 * 5 + 1000 * calls * (calls - 1) * 0.1 + calls * 2000 * 1.25) / 1e6
+      assert.deepEqual(
+        results(id).map(result => result.total_cost_usd.toFixed(6)),
+        [1, 2, 3].map(calls => after(calls).toFixed(6)),
+      )
+      const task = (await get(`/api/tasks/${id}`)).body
+      assert.deepEqual([task.status, task.cost_usd.toFixed(6)], ['review', after(3).toFixed(6)])
+    })
+
+    it('leaves a model held to one provider to pi: Claude Code cannot say which provider is to serve it', async () => {
+      await post('/api/connections/openrouter', { models: 'acme/coder-1@swift' })
+      const held = await factory.until((await factory.request('app', 'Say it faster.', { model: 'openrouter/acme/coder-1@swift' })).id, 'review')
+      assert.deepEqual(asked('claude', held.id), [])
+      assert.ok(asked('pi', held.id).length >= 3)
+    })
+
+    it('goes back to pi when pi is chosen again', async () => {
+      assert.equal((await post('/api/connections/openrouter', { harness: 'pi' })).body.openrouter.harness, 'pi')
+      assert.equal(JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8')).openrouterHarness, undefined)
+    })
+  })
+
   it('is taken away, its models with it, when the key is emptied', async () => {
+    await post('/api/connections/openrouter', { harness: 'claude-code' })
     assert.equal((await post('/api/connections/openrouter', { key: '' })).body.openrouter, null)
     const secrets = JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8'))
-    assert.deepEqual([secrets.openrouterKey, secrets.openrouterModels], [undefined, undefined])
+    assert.deepEqual([secrets.openrouterKey, secrets.openrouterModels, secrets.openrouterHarness], [undefined, undefined, undefined])
     assert.equal((await get('/api/models')).status, 502)
     const task = await factory.until((await factory.request('app', 'Say it once more.', { model: 'openrouter/acme/coder-1' })).id, 'failed')
     assert.match(JSON.stringify(task.error), /Save a key for OpenRouter in the factory settings\./)

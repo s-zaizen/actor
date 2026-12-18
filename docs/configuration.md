@@ -24,11 +24,11 @@ Most of actor is configured on its settings page: the definition, the credential
 
 ## A model of your own
 
-The settings page takes, under "Your own model", the address of an API that speaks Anthropic's Messages (`/v1/messages`) and the name the model has there, for a model you serve yourself. The address has to be one every node's task containers reach: not `localhost`. A stage, or a task, whose model is that name is not run by Claude Code: [pi](https://pi.dev) runs it, on your model, and neither Claude Code nor the Claude account has a part in such a call. Everything else stays on Claude Code. The page shows whether the API answers and lists the model.
+The settings page takes, under "Your own model", the address of an API that speaks Anthropic's Messages (`/v1/messages`) and the name the model has there, for a model you serve yourself. The address has to be one every node's task containers reach: not `localhost`. A stage, or a task, whose model is that name is run on your model by the harness chosen there ([below](#the-harness-of-a-model-elsewhere)), [pi](https://pi.dev) unless it is Claude Code, and the Claude account has no part in such a call. Everything else stays on Claude Code and Claude. The page shows whether the API answers and lists the model.
 
 pi is not part of actor and is not shipped with it. An environment that has a `pi` command uses it; one that has none gets a fixed release from npm at the first such call, into `~/.actor-pi` in the environment's home, with a Node.js of its own beside it (checked against its published checksum) where the environment's is older than pi needs. The project's own Node.js stays the one its commands find. pi is MIT-licensed.
 
-What differs from a stage on Claude Code:
+What differs on pi from a stage on Claude Code:
 
 - pi has its seven tools (read, bash, edit, write, grep, find, ls) and no subagents. It reads `AGENTS.md` and `CLAUDE.md`, and the skills actor puts in the environment; a repository's own extensions for pi are not loaded.
 - pi has no report form of its own, so the stage is asked to end with the form as a JSON object, and asked again, twice at most, when it does not. A model that cannot do that fails the stage.
@@ -42,7 +42,7 @@ The settings page takes, under "OpenRouter", an API key of [OpenRouter](https://
 
 OpenRouter has most models from several providers, which differ in price, speed, limits and in how far the weights were rounded, and it chooses one for each call. To have one provider serve a model, choose it beside the model on the settings page: the page offers the providers OpenRouter lists for the model, by OpenRouter's slugs for their endpoints (`provider`, or `provider/variant`). The model's name then ends in `@` and the slug, `openrouter/author/model@provider`. OpenRouter asks that provider and no other for such a model, and a call fails where the provider does. The same model can be offered more than once, as OpenRouter routes it and with one provider or another.
 
-A stage on such a model is run by pi too, and what is said above of pi holds, with these differences:
+A stage on such a model is run by the harness chosen under "OpenRouter", pi unless it is Claude Code. On pi, what is said above of pi holds, with these differences:
 
 - pi asks OpenRouter from inside the task's environment, so the environment has to reach `openrouter.ai`, and it holds the key, as it holds the Claude token. The key is there as `ACTOR_OPENROUTER_KEY`; an `OPENROUTER_API_KEY` of the project's own is left as it is.
 - What OpenRouter says each call cost is counted as the task's cost, and OpenRouter charges the key for it.
@@ -51,6 +51,16 @@ A stage on such a model is run by pi too, and what is said above of pi holds, wi
 - The server's own questions go to OpenRouter when the definition's model is one of its.
 
 The server and the nodes ask OpenRouter what a model is, which providers serve it, and whether it takes the key, through OpenRouter's own SDK (`@openrouter/sdk`, Apache-2.0), at the version `server/package.json` names. What OpenRouter lists of a model is kept for ten minutes, by the server and by each run of a task for itself, so a task's run asks when it starts. When OpenRouter has too many requests, fails or is not reached, it is asked again with growing pauses for a quarter of a minute; after that the server goes on with what it was told before, where it was told anything, and a task's run stops and says so. The settings page asks which providers a model has when the model is named there, not while it is typed.
+
+## The harness of a model elsewhere
+
+"Your own model" and "OpenRouter" each have a choice of the harness, the agent that runs a stage on one of their models: pi, or Claude Code. With Claude Code, the Claude Code each environment has (`claude -p`, as for Claude's models) is pointed at the place in place of Claude, by the CLI's own variables: `ANTHROPIC_BASE_URL` is the place's Messages API (your address, or `https://openrouter.ai/api`), `ANTHROPIC_AUTH_TOKEN` its key (`ACTOR_OPENROUTER_KEY` for OpenRouter, a placeholder for your own), `--model` the model's name there, and the models of its side calls, web searches and subagents are the same one (`ANTHROPIC_DEFAULT_*_MODEL`, `CLAUDE_CODE_WEB_SEARCH_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL` with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`). The Claude token is taken out of the environment of such a call, so neither Claude Code nor the commands it runs have it, and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` keeps Claude Code from sending anything else to Anthropic.
+
+- Claude Code is Anthropic's software, under [Anthropic's terms](https://www.anthropic.com/legal/commercial-terms), and not open source. actor neither carries nor changes it: each environment installs it from Anthropic (`https://claude.ai/install.sh`), once, when the repository's environment is first made and saved, and actor runs it with flags and variables of its own. Whether those terms let you use it with models that are not Anthropic's is for you to read.
+- The report form, the session that the stages of a task share, subagents and skills are Claude Code's own, as on Claude.
+- The cost is counted from the tokens Claude Code reports for the model, at OpenRouter's prices for it, and as nothing on your own model: Claude Code prices tokens by Anthropic's list, which knows nothing of the place.
+- An OpenRouter model with a provider chosen stays on pi: Claude Code has no way to say which provider is to serve it. OpenRouter says Claude Code is only sure to work with Anthropic's models through it; another model may not answer the way Claude Code expects.
+- Your own model has to speak Anthropic's Messages as Claude Code uses them: tools, and the `output_config.effort` the effort goes as.
 
 ## A node's agent
 

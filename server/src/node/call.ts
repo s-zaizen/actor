@@ -2,6 +2,7 @@ import type { Factory } from '../core/factory.ts'
 import { Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import type { Recipe } from '../core/recipe.ts'
+import { harnessOf } from '../core/credentials.ts'
 import { sourceOf } from '../core/source.ts'
 import type { ModelSource } from '../core/source.ts'
 import type { Result } from '../core/stream.ts'
@@ -14,8 +15,8 @@ import { pi } from './pi.ts'
 
 /**
  * A call of a coding agent in the task's environment: a stage, or the writing of a recipe. Which agent makes it
- * follows from where the model is asked: Claude Code runs Claude's (`claude.ts`), pi the operator's own and
- * OpenRouter's (`pi.ts`). What an agent has to be for actor is `Agent`. Everything else about a call is the same
+ * follows from where the model is asked: Claude Code runs Claude's (`claude.ts`), and the operator's own and
+ * OpenRouter's are run by the agent the operator chose for each, pi (`pi.ts`) unless it was Claude Code. What an agent has to be for actor is `Agent`. Everything else about a call is the same
  * whichever agent makes it, and is done here: what it is told of the environment, how long it may take, what is
  * known of the commands it runs, what it cost, and what is said when it ends without a word.
  */
@@ -67,15 +68,20 @@ export interface Agent {
   spent?(task: Task, result: Result): number
 }
 
-/** The agent that runs a call on a model asked there. */
+/**
+ * The agent that runs a call on a model asked there. Claude's models are Claude Code's. The operator's own and
+ * OpenRouter's are pi's, or Claude Code's pointed at that place where the operator chose it for the place; the
+ * Claude account has no part in such a call either way. A model of OpenRouter's held to one provider stays pi's:
+ * Claude Code has no way to say which provider is to serve it.
+ */
 function agentFor(source: ModelSource): Agent {
   switch (source.kind) {
     case 'claude':
       return claudeCode
-    // The Claude account has no part in such a call.
     case 'own':
+      return harnessOf('own') === 'claude-code' ? claudeCode : pi
     case 'openrouter':
-      return pi
+      return !source.provider && harnessOf('openrouter') === 'claude-code' ? claudeCode : pi
   }
 }
 

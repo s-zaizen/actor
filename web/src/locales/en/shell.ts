@@ -135,7 +135,17 @@ export const shell: typeof ja.shell = {
       title: "Your own model",
       url: "Address of its API",
       model: "Model name",
-      hint: "An API that speaks Anthropic's Messages (/v1/messages), reachable from every node. A stage or task whose model is this name is run on it by pi, in place of Claude Code on Claude.",
+      hint: "An API that speaks Anthropic's Messages (/v1/messages), reachable from every node. A stage or task whose model is this name is run on it by the harness chosen below, without the Claude account.",
+    },
+    harness: {
+      title: "Harness",
+      pi: "pi",
+      claude: "Claude Code",
+      hint: "The agent that runs the stages. With Claude Code, the Claude Code each environment has is pointed at this place in place of Claude. Claude Code is Anthropic's software, not part of actor, and used under ",
+      terms: "Anthropic's terms",
+      after: ".",
+      held: "A model with a provider chosen is run by pi: Claude Code has no way to name a provider. OpenRouter says Claude Code is only sure to work with Anthropic's models.",
+      saved: "The harness is now {{harness}}.",
     },
     openrouter: {
       key: "API key",
@@ -149,7 +159,7 @@ export const shell: typeof ja.shell = {
       add: "Add a model",
       remove: "Remove {{model}}",
       removeEmpty: "Remove this row",
-      hint: "A model goes by OpenRouter's name for it. With a provider chosen, OpenRouter asks that provider and no other, and the call fails where the provider does; with none, OpenRouter chooses. Each model can then be chosen as openrouter/author/model (openrouter/author/model@provider with a provider) for the definition, a stage or a task, and is run by pi in place of Claude Code on Claude. OpenRouter charges the key for it.",
+      hint: "A model goes by OpenRouter's name for it. With a provider chosen, OpenRouter asks that provider and no other, and the call fails where the provider does; with none, OpenRouter chooses. Each model can then be chosen as openrouter/author/model (openrouter/author/model@provider with a provider) for the definition, a stage or a task, and is run by the harness chosen below. OpenRouter charges the key for it.",
     },
   },
   equipment: {

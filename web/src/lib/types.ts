@@ -384,6 +384,9 @@ export interface Equipment {
 /** Where a credential in use comes from. */
 type Source = "saved" | "env"
 
+/** The agent that runs the stages on a model asked elsewhere than Claude: pi, or Claude Code pointed at that place. */
+export type Harness = "pi" | "claude-code"
+
 /** What actor is signed in to, as checked by the server. No secret ever comes back. */
 export interface Connections {
   claude: { connected: boolean; source: Source | null; lastSuccess: string | null }
@@ -396,12 +399,12 @@ export interface Connections {
   }
   git: { name: string | null; email: string | null; source: Source | "gitconfig" | null }
   /** The operator's own model, when one is set; `error` is why its API did not answer with it. */
-  local: { url: string; model: string; error: Localized | null } | null
+  local: { url: string; model: string; harness: Harness; error: Localized | null } | null
   /**
    * OpenRouter, when a key is saved: the models chosen from it, by OpenRouter's names for them (`author/model`, or
    * `author/model@provider` where one provider is to serve the model), and why OpenRouter did not take the key.
    */
-  openrouter: { models: string[]; error: Localized | null } | null
+  openrouter: { models: string[]; harness: Harness; error: Localized | null } | null
 }
 
 /** A provider that serves one of OpenRouter's models: its slug there, and what a million tokens read and answered cost, in USD. */

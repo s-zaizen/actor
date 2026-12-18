@@ -1,6 +1,6 @@
-import { OPENROUTER_KEY, openrouterKey } from '../core/credentials.ts'
+import { OPENROUTER_KEY } from '../core/credentials.ts'
 import { Problem } from '../core/i18n.ts'
-import { listed, prefixed } from '../core/openrouter.ts'
+import { listedForStage, prefixed } from '../core/openrouter.ts'
 import type { Listed } from '../core/openrouter.ts'
 import type { ModelSource } from '../core/source.ts'
 import type { Answer, Began, Result, Returned } from '../core/stream.ts'
@@ -143,16 +143,8 @@ async function described(source: ModelSource): Promise<Model> {
   switch (source.kind) {
     case 'own':
       return own(source)
-    case 'openrouter': {
-      if (!openrouterKey()) {
-        const model = prefixed(source.name)
-        throw new Problem({
-          ja: `${model} は OpenRouter のモデルです。工場の設定で OpenRouter の API キーを保存してください。`,
-          en: `${model} is one of OpenRouter's models. Save a key for OpenRouter in the factory settings.`,
-        })
-      }
-      return onOpenRouter(await listed(source.name))
-    }
+    case 'openrouter':
+      return onOpenRouter(await listedForStage(source.name))
     case 'claude':
       throw new Error("pi is not given Claude's models: Claude Code runs those.")
   }

@@ -1,7 +1,8 @@
 import { lastAgentSuccess } from './db.ts'
 import { loadFactory } from './definition.ts'
 import { openrouter, own } from './models.ts'
-import { claudeSource, ghEnv, gitIdentity, githubSource, localModel, openrouterKey, openrouterModels } from '../core/credentials.ts'
+import { claudeSource, ghEnv, gitIdentity, githubSource, harnessOf, localModel, openrouterKey, openrouterModels } from '../core/credentials.ts'
+import type { Harness } from '../core/credentials.ts'
 import { run } from '../core/exec.ts'
 import type { Localized } from '../core/i18n.ts'
 
@@ -17,9 +18,10 @@ export interface Connections {
   }
   git: { name: string | null; email: string | null; source: 'saved' | 'env' | 'gitconfig' | null }
   /** The operator's own model, when one is set; `error` is why its API did not answer with it. */
-  local: { url: string; model: string; error: Localized | null } | null
+  /** The operator's own model, with the agent its stages run on. */
+  local: { url: string; model: string; harness: Harness; error: Localized | null } | null
   /** OpenRouter, when a key is saved: the models chosen from it, and why OpenRouter did not take the key. */
-  openrouter: { models: string[]; error: Localized | null } | null
+  openrouter: { models: string[]; harness: Harness; error: Localized | null } | null
 }
 
 const lastLine = (text: string) => text.trim().split('\n').pop() ?? ''
@@ -77,8 +79,8 @@ async function check(): Promise<Connections> {
       repositories,
     },
     git: identity ? { name: identity.name, email: identity.email, source: identity.source } : { name, email, source: name && email ? 'gitconfig' : null },
-    local: local ? { ...local, error: localError } : null,
-    openrouter: routed ? { models: openrouterModels(), error: keyError } : null,
+    local: local ? { ...local, harness: harnessOf('own'), error: localError } : null,
+    openrouter: routed ? { models: openrouterModels(), harness: harnessOf('openrouter'), error: keyError } : null,
   }
 }
 

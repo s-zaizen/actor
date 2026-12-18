@@ -38,7 +38,7 @@ The pictures show the factory `npm run demo` starts: stand-ins for Docker, Claud
 
 ## What it is
 
-- **The agent is Claude Code itself**: the unmodified CLI (`claude -p`), signed in with your Claude account. actor does not call model APIs to do the work. A stage can run on a model you serve yourself, or on one of [OpenRouter](https://openrouter.ai)'s, instead, with [pi](https://pi.dev) as its agent ([configuration](docs/configuration.md#a-model-of-your-own)).
+- **The agent is Claude Code itself**: the unmodified CLI (`claude -p`), signed in with your Claude account. actor does not call model APIs to do the work. A stage can run on a model you serve yourself, or on one of [OpenRouter](https://openrouter.ai)'s, instead, with [pi](https://pi.dev) or Claude Code pointed at it as its agent ([configuration](docs/configuration.md#a-model-of-your-own)).
 - **The environment is the repository's own**: its devcontainer, Compose file or Dockerfile, else a standard image. What has to run beside it (a database, a backend from another repository) and how the project is set up and checked is worked out once, by Claude Code, as the repository's recipe.
 - **Reports, not chatter**: every stage ends in a report of fixed sections (the plan, the changes, the checks with their results, screenshots of what changed) that the review and the pull request show the same way.
 - **You decide**: a task can wait for you after a stage, a stage can hold it for you when a condition you wrote holds, and you approve the result or send it back with what to change.

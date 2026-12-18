@@ -57,6 +57,17 @@ export interface Result {
   duration_ms?: number
   num_turns?: number
   usage?: Usage
+  /** Claude Code's: the tokens and cost of each model the conversation has asked so far. */
+  modelUsage?: Record<string, ModelTokens>
+}
+
+/** What one model of a conversation has used, as Claude Code counts it: tokens, and in USD what they cost by Anthropic's list. */
+export interface ModelTokens {
+  inputTokens?: number
+  outputTokens?: number
+  cacheReadInputTokens?: number
+  cacheCreationInputTokens?: number
+  costUSD?: number
 }
 
 export type AgentEvent = Began | Answer | Returned | Result

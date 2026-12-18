@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { connections } from '../connections.ts'
-import { openrouterKey, saveSecrets } from '../../core/credentials.ts'
+import { HARNESSES, openrouterKey, saveSecrets } from '../../core/credentials.ts'
+import type { Harness } from '../../core/credentials.ts'
 import { said } from '../../core/i18n.ts'
 import { listed, parts, providers, routed } from '../../core/openrouter.ts'
 
@@ -42,30 +43,49 @@ routes.post('/api/connections/git', async c => {
   return c.json(await connections(true))
 })
 
-/** The operator's own model: the address of an API that speaks Anthropic's Messages, and the model's name there. Both empty takes it away. */
+/** The agent of a place as it is saved: Claude Code by its name, and pi as no entry, which is what none means. */
+const harnessField = (harness: Harness) => (harness === 'claude-code' ? harness : '')
+
+const NO_HARNESS = { ja: 'ハーネスは pi か Claude Code です。', en: 'The harness is pi or Claude Code.' }
+
+/**
+ * The operator's own model: the address of an API that speaks Anthropic's Messages, and the model's name there.
+ * Both empty takes it away, and the choice of its agent with it. `harness` alone changes the agent its stages
+ * run on.
+ */
 routes.post('/api/connections/local', async c => {
-  const { url = '', model = '' } = (await c.req.json()) as { url?: string; model?: string }
-  const address = url.trim().replace(/\/+$/, '').replace(/\/v1$/, '')
-  if (Boolean(address) !== Boolean(model.trim()))
-    return c.json({ error: { ja: 'アドレスとモデル名は両方入れてください。', en: 'Enter both the address and the model name.' } }, 400)
-  if (address && !/^https?:\/\/[^\s/]+(\/\S*)?$/.test(address))
-    return c.json({ error: { ja: 'アドレスは http:// か https:// で始めてください。', en: 'The address starts with http:// or https://.' } }, 400)
-  if (/\s/.test(model.trim())) return c.json({ error: { ja: 'モデル名に空白は使えません。', en: 'A model name cannot have spaces.' } }, 400)
-  saveSecrets({ localUrl: address, localModel: model })
+  const { url, model, harness } = (await c.req.json()) as { url?: string; model?: string; harness?: Harness }
+  if (harness !== undefined && !HARNESSES.includes(harness)) return c.json({ error: NO_HARNESS }, 400)
+  if (url !== undefined || model !== undefined) {
+    const address = (url ?? '').trim().replace(/\/+$/, '').replace(/\/v1$/, '')
+    const name = (model ?? '').trim()
+    if (Boolean(address) !== Boolean(name))
+      return c.json({ error: { ja: 'アドレスとモデル名は両方入れてください。', en: 'Enter both the address and the model name.' } }, 400)
+    if (address && !/^https?:\/\/[^\s/]+(\/\S*)?$/.test(address))
+      return c.json({ error: { ja: 'アドレスは http:// か https:// で始めてください。', en: 'The address starts with http:// or https://.' } }, 400)
+    if (/\s/.test(name)) return c.json({ error: { ja: 'モデル名に空白は使えません。', en: 'A model name cannot have spaces.' } }, 400)
+    saveSecrets({ localUrl: address, localModel: name, ...(address ? {} : { localHarness: '' }) })
+  }
+  if (harness !== undefined) saveSecrets({ localHarness: harnessField(harness) })
   return c.json(await connections(true))
 })
 
 /**
- * OpenRouter: its key, or the models to offer from it, by OpenRouter's names for them with a space or a comma
- * between two. A name may end in `@` and OpenRouter's slug for the one provider that is to serve the model. An
- * empty key takes both away. A model has to be one OpenRouter has, and one that calls tools, at that provider
+ * OpenRouter: its key, the models to offer from it, or the agent its stages run on. The models are OpenRouter's
+ * names for them with a space or a comma between two; a name may end in `@` and OpenRouter's slug for the one
+ * provider that is to serve the model. An empty key takes all three away. A model has to be one OpenRouter has, and one that calls tools, at that provider
  * where one is named.
  */
 routes.post('/api/connections/openrouter', async c => {
-  const { key, models } = (await c.req.json()) as { key?: string; models?: string }
+  const { key, models, harness } = (await c.req.json()) as { key?: string; models?: string; harness?: Harness }
+  if (harness !== undefined && !HARNESSES.includes(harness)) return c.json({ error: NO_HARNESS }, 400)
   if (key !== undefined) {
     if (/\s/.test(key.trim())) return c.json({ error: { ja: 'API キーに空白が入っています。', en: 'The key has a space in it.' } }, 400)
-    saveSecrets(key.trim() ? { openrouterKey: key } : { openrouterKey: '', openrouterModels: '' })
+    saveSecrets(key.trim() ? { openrouterKey: key } : { openrouterKey: '', openrouterModels: '', openrouterHarness: '' })
+  }
+  if (harness !== undefined) {
+    if (!openrouterKey()) return c.json({ error: { ja: '先に OpenRouter の API キーを保存してください。', en: 'Save a key for OpenRouter first.' } }, 400)
+    saveSecrets({ openrouterHarness: harnessField(harness) })
   }
   if (models !== undefined) {
     if (!openrouterKey()) return c.json({ error: { ja: '先に OpenRouter の API キーを保存してください。', en: 'Save a key for OpenRouter first.' } }, 400)

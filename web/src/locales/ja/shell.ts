@@ -133,7 +133,17 @@ export const shell = {
       title: "自前のモデル",
       url: "API のアドレス",
       model: "モデル名",
-      hint: "Anthropic の Messages（/v1/messages）で応答する API で、すべてのノードから届くアドレスを入れます。モデルにこの名前を選んだ段階やタスクは、Claude Code と Claude の代わりに、pi がこのモデルで動かします。",
+      hint: "Anthropic の Messages（/v1/messages）で応答する API で、すべてのノードから届くアドレスを入れます。モデルにこの名前を選んだ段階やタスクは、下で選んだハーネスがこのモデルで動かします。Claude のアカウントは使いません。",
+    },
+    harness: {
+      title: "ハーネス",
+      pi: "pi",
+      claude: "Claude Code",
+      hint: "段階を動かすエージェントです。Claude Code を選ぶと、各環境に入っている Claude Code を、Claude の代わりにこの接続先に向けて動かします。Claude Code は Anthropic のソフトウェアで、actor には含まれず、",
+      terms: "Anthropic の利用規約",
+      after: "に従って使います。",
+      held: "プロバイダーを選んだモデルは、Claude Code からはプロバイダーを指定できないので、pi が動かします。OpenRouter は、Claude Code で動作を保証しているのは Anthropic のモデルだけとしています。",
+      saved: "ハーネスを {{harness}} にしました。",
     },
     openrouter: {
       key: "API キー",
@@ -147,7 +157,7 @@ export const shell = {
       add: "モデルを足す",
       remove: "{{model}} を外す",
       removeEmpty: "この行を外す",
-      hint: "モデルは OpenRouter での名前で入れます。プロバイダーを選ぶと、OpenRouter はそのプロバイダーだけに頼み、そこが応じなければ呼び出しは失敗します。空のままなら OpenRouter が選びます。入れたモデルは openrouter/author/model（プロバイダーを選んだものは openrouter/author/model@provider）という名前で、定義・段階・タスクのモデルに選べます。選んだ段階やタスクは、Claude Code と Claude の代わりに pi が動かし、料金は OpenRouter がこの API キーに請求します。",
+      hint: "モデルは OpenRouter での名前で入れます。プロバイダーを選ぶと、OpenRouter はそのプロバイダーだけに頼み、そこが応じなければ呼び出しは失敗します。空のままなら OpenRouter が選びます。入れたモデルは openrouter/author/model（プロバイダーを選んだものは openrouter/author/model@provider）という名前で、定義・段階・タスクのモデルに選べます。選んだ段階やタスクは、下で選んだハーネスが動かし、料金は OpenRouter がこの API キーに請求します。",
     },
   },
   equipment: {

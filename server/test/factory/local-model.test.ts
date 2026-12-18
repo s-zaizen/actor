@@ -57,7 +57,7 @@ describe("the operator's own model", () => {
   it('is saved without the end of the address that every call adds, and says when its API does not answer', async () => {
     const saved = await post('/api/connections/local', { url: ' http://127.0.0.1:9/v1/ ', model: ' own-35b ' })
     assert.equal(saved.status, 200)
-    assert.deepEqual(saved.body.local, { url: 'http://127.0.0.1:9', model: 'own-35b', error: { ja: '応答がありません', en: 'No answer' } })
+    assert.deepEqual(saved.body.local, { url: 'http://127.0.0.1:9', model: 'own-35b', harness: 'pi', error: { ja: '応答がありません', en: 'No answer' } })
     const secrets = JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8'))
     assert.deepEqual([secrets.localUrl, secrets.localModel], ['http://127.0.0.1:9', 'own-35b'])
   })
@@ -158,7 +158,61 @@ describe("the operator's own model", () => {
     }
   })
 
-  it('is taken away when both are emptied', async () => {
+  describe('with Claude Code chosen as its agent', () => {
+    let id: string
+
+    before(async () => {
+      const wrong = await post('/api/connections/local', { harness: 'codex' })
+      assert.deepEqual([wrong.status, wrong.body.error.en], [400, 'The harness is pi or Claude Code.'])
+      assert.equal((await post('/api/connections/local', { harness: 'claude-code' })).body.local.harness, 'claude-code')
+      id = (await factory.until((await factory.request('app', 'Say it in other words.', { model: 'own-35b', effort: 'high' })).id, 'review')).id
+    })
+
+    it("is run by Claude Code, pointed at the model's address under the model's name, and pi is not called for it", () => {
+      assert.deepEqual(asked('pi', id), [])
+      const calls = asked('claude', id)
+      assert.ok(calls.length >= 3)
+      for (const call of calls) {
+        assert.deepEqual([call.args[call.args.indexOf('--model') + 1], call.effort], ['own-35b', 'high'])
+        const env = envOf(call)
+        assert.deepEqual([env.ANTHROPIC_BASE_URL, env.ANTHROPIC_AUTH_TOKEN, env.ANTHROPIC_API_KEY], ['http://127.0.0.1:9', 'local', ''])
+        // Its side calls and its subagents are on the same model, and nothing else goes to Anthropic.
+        for (const name of [
+          'ANTHROPIC_DEFAULT_OPUS_MODEL',
+          'ANTHROPIC_DEFAULT_SONNET_MODEL',
+          'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+          'CLAUDE_CODE_WEB_SEARCH_MODEL',
+          'CLAUDE_CODE_SUBAGENT_MODEL',
+        ])
+          assert.equal(env[name], 'own-35b', name)
+        assert.deepEqual([env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE, env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC], ['1', '1'])
+      }
+    })
+
+    it('has no part of the Claude account: its token is not in the environment Claude Code and its commands run in', () => {
+      for (const call of asked('claude', id)) assert.equal(envOf(call).CLAUDE_CODE_OAUTH_TOKEN, undefined)
+    })
+
+    it('keeps the stages in one conversation of Claude Code, and costs nothing, whatever Claude Code reckons the tokens at', async () => {
+      const [plan, ...later] = asked('claude', id)
+      assert.equal(plan.resumed, null)
+      for (const call of later) assert.equal(call.resumed, plan.session)
+      const results = events(id, 'result')
+      assert.ok(results.length >= 3)
+      for (const result of results) assert.equal(result.total_cost_usd, 0)
+      const task = (await get(`/api/tasks/${id}`)).body
+      assert.deepEqual([task.status, task.cost_usd], ['review', 0])
+    })
+
+    it('goes back to pi when pi is chosen again, and the choice is not kept as an entry of its own', async () => {
+      assert.equal((await post('/api/connections/local', { harness: 'pi' })).body.local.harness, 'pi')
+      assert.equal(JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8')).localHarness, undefined)
+    })
+  })
+
+  it('is taken away when both are emptied, and the choice of its agent with it', async () => {
+    await post('/api/connections/local', { harness: 'claude-code' })
     assert.equal((await post('/api/connections/local', { url: '', model: '' })).body.local, null)
+    assert.equal(JSON.parse(readFileSync(join(factory.data, 'secrets.json'), 'utf8')).localHarness, undefined)
   })
 })

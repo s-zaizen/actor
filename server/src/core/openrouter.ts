@@ -172,6 +172,18 @@ export async function listed(name: string): Promise<Listed> {
   }
 }
 
+/** What OpenRouter lists of a model a stage is run on, once there is a key to ask it with: without one, the stage cannot be. */
+export async function listedForStage(name: string): Promise<Listed> {
+  if (!openrouterKey()) {
+    const model = prefixed(name)
+    throw new Problem({
+      ja: `${model} は OpenRouter のモデルです。工場の設定で OpenRouter の API キーを保存してください。`,
+      en: `${model} is one of OpenRouter's models. Save a key for OpenRouter in the factory settings.`,
+    })
+  }
+  return listed(name)
+}
+
 /** The providers that serve a model, in the order OpenRouter lists them. */
 export async function providers(id: string): Promise<Provider[]> {
   const { data } = await endpoints(id)

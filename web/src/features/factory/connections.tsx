@@ -9,7 +9,7 @@ import { Row } from "@/features/factory/setting-row"
 import { useFactory } from "@/hooks/use-factory"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
-import type { Connections, RoutedProvider } from "@/lib/types"
+import type { Connections, Harness, RoutedProvider } from "@/lib/types"
 import { timeAgo } from "@/lib/format"
 
 /** The page a fine-grained GitHub token is made on. */
@@ -18,6 +18,9 @@ const NEW_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new"
 /** Where OpenRouter's keys are made, and where its models are listed with their names. */
 const ROUTER_KEYS_URL = "https://openrouter.ai/settings/keys"
 const ROUTER_MODELS_URL = "https://openrouter.ai/models"
+
+/** The terms Claude Code is used under, which are Anthropic's. */
+const CLAUDE_CODE_TERMS_URL = "https://www.anthropic.com/legal/commercial-terms"
 
 const SOURCE = {
   saved: () => t("shell.connections.source.saved"),
@@ -196,6 +199,60 @@ function LocalModel({ local, onSave }: { local: Connections["local"]; onSave: (u
         </p>
       )}
     </form>
+  )
+}
+
+const HARNESSES: Harness[] = ["pi", "claude-code"]
+
+const harnessName = (harness: Harness) => t(harness === "pi" ? "shell.connections.harness.pi" : "shell.connections.harness.claude")
+
+/**
+ * Which agent runs the stages on a model of a place: pi, or Claude Code pointed at the place. Native radio buttons
+ * in a group named by its legend; a choice is saved as it is made, and the group waits until it is.
+ */
+function HarnessChoice({ harness, note, onSave }: { harness: Harness; note?: string; onSave: (harness: Harness) => Promise<void> }) {
+  const name = useId()
+  const [busy, setBusy] = useState(false)
+  return (
+    <fieldset disabled={busy} className="flex flex-col gap-1.5">
+      <legend className="text-sm">{t("shell.connections.harness.title")}</legend>
+      <div className="flex flex-wrap gap-x-5 gap-y-1">
+        {HARNESSES.map(option => (
+          <label key={option} className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name={name}
+              value={option}
+              checked={harness === option}
+              onChange={() => {
+                setBusy(true)
+                onSave(option)
+                  .then(
+                    () => void toast.success(t("shell.connections.harness.saved", { harness: harnessName(option) })),
+                    cause => void toast.error((cause as Error).message),
+                  )
+                  .finally(() => setBusy(false))
+              }}
+              className="size-4 accent-foreground"
+            />
+            {harnessName(option)}
+          </label>
+        ))}
+      </div>
+      <p className="text-xs text-pretty text-muted-foreground">
+        {t("shell.connections.harness.hint")}
+        <a
+          href={CLAUDE_CODE_TERMS_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
+        >
+          {t("shell.connections.harness.terms")} <ExternalLinkIcon className="size-3" />
+        </a>
+        {t("shell.connections.harness.after")}
+        {note && ` ${note}`}
+      </p>
+    </fieldset>
   )
 }
 
@@ -524,11 +581,18 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
           group="connection"
           title={t("shell.connections.local.title")}
           ok={local ? !local.error : undefined}
-          status={local ? (local.error ? `${local.model} · ${localize(local.error)}` : `${local.model} · ${local.url}`) : t("shell.connections.unset")}
+          status={
+            local
+              ? local.error
+                ? `${local.model} · ${localize(local.error)}`
+                : `${local.model} · ${local.url} · ${harnessName(local.harness)}`
+              : t("shell.connections.unset")
+          }
         >
           {close => (
             <>
               <LocalModel key={`${local?.url}/${local?.model}`} local={local} onSave={(url, model) => save("local", { url, model }).then(close)} />
+              {local && <HarnessChoice harness={local.harness} onSave={harness => save("local", { harness })} />}
               {local && (
                 <p className="text-xs text-muted-foreground">
                   <button
@@ -553,7 +617,7 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
               : openrouter.error
                 ? localize(openrouter.error)
                 : openrouter.models.length
-                  ? openrouter.models.join(t("common.list.separator"))
+                  ? `${openrouter.models.join(t("common.list.separator"))} · ${harnessName(openrouter.harness)}`
                   : t("shell.connections.openrouter.noModels")
           }
         >
@@ -581,6 +645,7 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
               {openrouter && (
                 <>
                   <RoutedModels key={openrouter.models.join(" ")} models={openrouter.models} onSave={models => save("openrouter", { models }).then(close)} />
+                  <HarnessChoice harness={openrouter.harness} note={t("shell.connections.harness.held")} onSave={harness => save("openrouter", { harness })} />
                   <InUse source="saved" onClear={() => void save("openrouter", { key: "" })} />
                 </>
               )}

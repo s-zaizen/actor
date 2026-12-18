@@ -34,3 +34,10 @@ SOFTWARE.
 ## Fonts
 
 The page is built with Geist, Azeret Mono and DotGothic16, each under the SIL Open Font License 1.1, from the `@fontsource` packages named in `web/package.json`. Each package carries its licence.
+
+## Not included
+
+actor runs these agents and installs them where it runs them, from their publishers, but contains no part of them and does not distribute them:
+
+- Claude Code (`@anthropic-ai/claude-code`), Anthropic's software, not open source: all rights reserved by Anthropic PBC, and its use is subject to [Anthropic's Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms). Each task environment installs it with Anthropic's installer, and the server's image (`Dockerfile`), built on your own machine, from npm.
+- pi (`@earendil-works/pi-coding-agent`), MIT-licensed, installed from npm in a task environment at its first call.

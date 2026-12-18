@@ -17,12 +17,29 @@ export interface Secrets {
   githubToken?: string
   gitName?: string
   gitEmail?: string
-  /** A model served on the operator's own machines: where its API is, and the name it is asked for by. */
+  /** A model served on the operator's own machines: where its API is, the name it is asked for by, and the agent that runs a stage on it. */
   localUrl?: string
   localModel?: string
-  /** OpenRouter: the key, and the models the pages offer from it, by OpenRouter's names for them (`author/model`, or `author/model@provider`) with a space between two. */
+  localHarness?: string
+  /** OpenRouter: the key, the models the pages offer from it, by OpenRouter's names for them (`author/model`, or `author/model@provider`) with a space between two, and the agent that runs a stage on one. */
   openrouterKey?: string
   openrouterModels?: string
+  openrouterHarness?: string
+}
+
+/**
+ * The coding agent that runs a stage on a model asked elsewhere than Claude: pi, or Claude Code pointed at that
+ * place's Messages API. Claude Code is Anthropic's, installed from Anthropic in each environment and never part of
+ * actor; it is asked there as it would ask Claude, with that place's address and key in place of the Claude account.
+ */
+export const HARNESSES = ['pi', 'claude-code'] as const
+
+export type Harness = (typeof HARNESSES)[number]
+
+/** The agent chosen for the stages on the operator's own model, or on OpenRouter's; pi where none was. */
+export function harnessOf(place: 'own' | 'openrouter'): Harness {
+  const saved = place === 'own' ? readSecrets().localHarness : readSecrets().openrouterHarness
+  return saved === 'claude-code' ? 'claude-code' : 'pi'
 }
 
 const SECRETS = join(DATA, 'secrets.json')
@@ -59,13 +76,14 @@ export function credentials(): Secrets {
   const identity = gitIdentity()
   const local = localModel()
   const key = openrouterKey()
+  const saved = readSecrets()
   return {
     claudeToken: claudeToken(),
     githubToken: githubToken(),
     gitName: identity?.name,
     gitEmail: identity?.email,
-    ...(local ? { localUrl: local.url, localModel: local.model } : {}),
-    ...(key ? { openrouterKey: key } : {}),
+    ...(local ? { localUrl: local.url, localModel: local.model, ...(saved.localHarness ? { localHarness: saved.localHarness } : {}) } : {}),
+    ...(key ? { openrouterKey: key, ...(saved.openrouterHarness ? { openrouterHarness: saved.openrouterHarness } : {}) } : {}),
   }
 }
 

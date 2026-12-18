@@ -98,11 +98,11 @@ A model is named by one string, in the definition, on a stage or on a task, and 
 | --- | --- | --- | --- |
 | Named | by Anthropic's name | by the name saved with its address | `openrouter/<name>`, with `@<provider>` to choose one |
 | On the server: a `Connection` (`control/models.ts`) | the Claude account | its API | the key and the chosen models |
-| On a node: an `Agent` (`node/call.ts`) | Claude Code | pi | pi |
+| On a node: an `Agent` (`node/call.ts`) | Claude Code | pi, or Claude Code pointed at its API | pi, or Claude Code pointed at OpenRouter (not for a model with a provider chosen) |
 
 A `Connection` is what the server does with the models of one place: say which there are to choose, say why the place does not answer, and ask a model one question without tools (Self Improvement and the scorers). An `Agent` is a coding agent that runs a stage in a task's environment. `call` chooses it and does once what is the same for every agent: what the stage is told of its environment, its time limit, the commands underway, what it cost, and what is said of a run that ends without a word. The agent itself knows only how it is started, how its conversation goes on, how it is asked for the report form and how its cost is counted, and it turns what it prints into the events the record is read by (`core/stream.ts`, the lines Claude Code prints).
 
-Another place to ask models is a third kind in `sourceOf`, a `Connection`, and an agent to run it: pi, where pi can be told of it.
+Which agent runs the operator's own model or OpenRouter's is chosen on the settings page for each place, and kept with the place's credentials; Claude Code there is the same `claudeCode`, given the place's address and key and pricing its tokens by the place (`pointed` and `repriced` in `node/claude.ts`). Another place to ask models is a third kind in `sourceOf`, a `Connection`, and an agent to run it: pi, where pi can be told of it, or Claude Code, where the place speaks Anthropic's Messages.
 
 ## What is kept where
 
