@@ -43,6 +43,9 @@ import { fetchSnapshot, sendSnapshot } from './snapshots.ts'
  * after the folder and attach to the operator's own devcontainer of the same
  * repository), no host network and no published ports (tasks would collide
  * with each other and with the host), and the Claude login, with the key for OpenRouter when there is one.
+ * The container gets an init as its first process unless the repository's devcontainer says it has one of its
+ * own (`init: false`): what is left behind by a process whose parent ended first is reaped, where a command
+ * such as `sleep infinity` in its place keeps every one as a zombie for the task's whole life.
  */
 function writeOverride(task: Task, environment: Environment, caches: Mount[], snapshot?: string): void {
   const folder = join(workDir(task), '.devcontainer')
@@ -68,6 +71,7 @@ function writeOverride(task: Task, environment: Environment, caches: Mount[], sn
     const service = String(config.service)
     const compose = join(folder, '.actor.compose.yml')
     const lines = [`name: ${projectName(task)}`, 'services:', `  ${service}:`, '    network_mode: !reset null', '    ports: !override []']
+    if (config.init !== false) lines.push('    init: true')
     if (limits) lines.push(`    mem_limit: ${megabytes()}m`, `    cpu_shares: ${shares(limits)}`)
     if (pool) lines.push(`    cgroup_parent: ${pool.parent}`)
     if (runtime) lines.push(`    runtime: ${runtime}`)
@@ -89,6 +93,7 @@ function writeOverride(task: Task, environment: Environment, caches: Mount[], sn
     writeFileSync(compose, `${lines.join('\n')}\n`)
     config.dockerComposeFile = [...(config.dockerComposeFile as string[]), compose]
   } else {
+    config.init ??= true
     config.mounts = [...((config.mounts as unknown[] | undefined) ?? []), ...mounts.map(mount => `source=${mount.volume},target=${mount.target},type=volume`)]
     config.runArgs = [
       ...((config.runArgs as string[] | undefined) ?? []),

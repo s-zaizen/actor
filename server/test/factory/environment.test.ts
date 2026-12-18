@@ -42,6 +42,8 @@ describe("a task's environment", () => {
           Dockerfile: 'FROM node:22\n',
         },
         'acme/built': { Dockerfile: 'FROM rust:1\n', 'Cargo.toml': '[package]\nname = "built"\n' },
+        // An image whose first process is systemd, which an init in front of it would displace.
+        'acme/initless': { '.devcontainer/devcontainer.json': JSON.stringify({ image: 'ghcr.io/acme/systemd:1', init: false }) },
         'acme/tooled': { 'README.md': '# tooled\n' },
         'acme/fresh': { 'README.md': '# fresh\n' },
       },
@@ -58,16 +60,25 @@ describe("a task's environment", () => {
       assert.equal(config.forwardPorts, undefined)
       assert.equal(config.remoteEnv.EDITOR, 'vi')
       assert.deepEqual(config.runArgs.slice(0, 2), ['--name', `actor-${task.id}-own`])
+      // With an init first, which reaps what a process whose parent ended first leaves behind.
+      assert.equal(config.init, true)
       const notes = factory.notes(task.id)
       assert.ok(notes.includes("info prepare: Starting the environment: the repository's devcontainer"))
       assert.ok(notes.includes('info prepare: Running the creation script of the environment: postCreateCommand'))
       assert.equal(readFileSync(join(home(task), 'created'), 'utf8'), 'created\n')
     })
 
+    it('without an init where the repository says it brings its own', async () => {
+      const task = await reviewed('initless', 'Add a unit.')
+      const [config] = started(task)
+      assert.equal(config.init, false)
+    })
+
     it('started from the saved environment the next time, with the creation scripts not run again', async () => {
       const task = await reviewed('own', 'Add another script.')
       const [config] = started(task)
       assert.match(config.image, /^actor-env-acme-own:[0-9a-f]{12}$/)
+      assert.equal(config.init, true)
       assert.equal(config.postCreateCommand, undefined)
       assert.ok(!existsSync(join(home(task), 'created')))
       // The saved environment does not say that its creation scripts are still to run.
@@ -84,7 +95,7 @@ describe("a task's environment", () => {
       assert.equal(own, join(clone(task), 'compose.yaml'))
       const written = readFileSync(override, 'utf8')
       assert.match(written, new RegExp(`^name: actor-${task.id}-composed\n`))
-      assert.match(written, /\n {2}web:\n {4}network_mode: !reset null\n {4}ports: !override \[\]\n {4}mem_limit: 8192m\n/)
+      assert.match(written, /\n {2}web:\n {4}network_mode: !reset null\n {4}ports: !override \[\]\n {4}init: true\n {4}mem_limit: 8192m\n/)
       assert.ok(written.includes(`      - "${clone(task)}:/workspace"`))
       // The other services of the project lose their ports and fixed names as well.
       assert.match(written, /\n {2}db:\n {4}ports: !override \[\]\n {4}container_name: !reset null\n/)

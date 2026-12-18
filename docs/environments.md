@@ -17,6 +17,7 @@ actor starts an environment with changes of its own, written to `.devcontainer/.
 
 - a Compose project name of its own, so that a clone named like the operator's own checkout does not attach to the operator's devcontainer;
 - no host network and no published ports, so that tasks running side by side cannot collide;
+- an init as the container's first process (`init`), unless the repository's devcontainer sets `init: false`: a process whose parent ended first is handed to the first process, and a `sleep infinity` there never reaps it, so every such process stayed a zombie for the task's whole life and made the task's process count grow by hundreds;
 - the task's limits on memory and CPU, and its node's shared pool and container runtime where the node has them ([nodes](nodes.md));
 - `CLAUDE_CODE_OAUTH_TOKEN` and the repository's variables in the container's environment, passed through the CLI's own environment rather than written to a file.
 
