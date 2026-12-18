@@ -96,6 +96,9 @@ export interface Ran {
 export async function runStage(task: Task, factory: Factory, stage: Stage, feedback: string, recipe: Recipe): Promise<Ran> {
   set(task.id, { status: 'running', stage: stage.id })
   let prompt = stage.prompt.replaceAll('{{task}}', requestOf(task)).replaceAll('{{feedback}}', feedback)
+  // The first stage starts the conversation, and is told the request at the end where its instructions do not place it:
+  // a stage written to come later can be put first.
+  if (factory.stages[0]?.id === stage.id && !stage.prompt.includes('{{task}}')) prompt += `\n\n# Request\n\n${requestOf(task)}`
   if (feedback && !stage.prompt.includes('{{feedback}}')) prompt += `\n\n${feedback}`
   // A stage the line can end with also writes the pull request, into the repository's template or, without one, actor's.
   const template = mayEnd(factory.stages, stage) ? templateOf(factory.repositories[task.repo]) : undefined

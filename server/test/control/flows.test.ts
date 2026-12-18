@@ -590,19 +590,21 @@ describe('estimate', () => {
     ran('estimate-other', 'plan', 31 * 24 * 60 + 210, 31 * 24 * 60 + 215, 0.2)
     at(31 * 24 * 60 + 300)
     // The plan took 10 and 20 minutes for $1 and $1.5, the implementation 30 and 20 for $2 and $2.5; verifying never ran.
-    assert.deepEqual(estimate(factory, 'app', { model: null, effort: null }), { cost: 4, seconds: 3000, runs: 4, missing: [TITLES.verify] })
+    // The shipped line has a triage before the plan and a code review after verifying, which never ran here either.
+    const never = factory.stages.filter(stage => !['plan', 'implement'].includes(stage.id)).map(stage => stage.title)
+    assert.deepEqual(estimate(factory, 'app', { model: null, effort: null }), { cost: 4, seconds: 3000, runs: 4, missing: never })
     assert.deepEqual(estimate(factory, 'app', { model: 'claude-sonnet', effort: null }), {
       cost: 0.2,
       seconds: 300,
       runs: 1,
-      missing: [TITLES.implement, TITLES.verify],
+      missing: factory.stages.filter(stage => stage.id !== 'plan').map(stage => stage.title),
     })
     // An effort of the task's own replaces the stages' own, and none ran with it.
     assert.deepEqual(estimate(factory, 'app', { model: null, effort: 'max' }), {
       cost: 0,
       seconds: 0,
       runs: 0,
-      missing: [TITLES.plan, TITLES.implement, TITLES.verify],
+      missing: factory.stages.map(stage => stage.title),
     })
   })
 })

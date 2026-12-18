@@ -620,11 +620,24 @@ export class Factory extends Machine {
 export const MODEL = 'the-usual-model'
 
 /**
- * The shipped definition (its stages, with their instructions and report forms) for other repositories than its
- * own: each by the name the definition gives it, as `owner/repo` or with more of what a repository can have.
+ * The shipped stages most tests run: the work itself, without the triage before it and the code review after it.
+ * The whole shipped line is run in `line.test.ts`.
  */
-export function shippedFor(repositories: Record<string, string | Record<string, unknown>>): string {
+export const WORK = ['plan', 'implement', 'verify']
+
+/** Every shipped stage, in the shipped order. */
+export const WHOLE = (parse(readFileSync(join(SERVER, '..', 'factory.yaml'), 'utf8')) as { stages: { id: string }[] }).stages.map(stage => stage.id)
+
+/**
+ * The shipped definition (its stages, with their instructions and report forms) for other repositories than its
+ * own: each by the name the definition gives it, as `owner/repo` or with more of what a repository can have. Of
+ * its stages, those of `line`, in the shipped order; the first of them without the `skip` only a stage before it
+ * could judge.
+ */
+export function shippedFor(repositories: Record<string, string | Record<string, unknown>>, line: string[] = WORK): string {
   const shipped = parse(readFileSync(join(SERVER, '..', 'factory.yaml'), 'utf8')) as Record<string, unknown>
   const written = Object.entries(repositories).map(([name, repo]) => [name, typeof repo === 'string' ? { github: repo, base: 'main' } : repo])
-  return stringify({ ...shipped, repositories: Object.fromEntries(written), agent: { model: MODEL } }, { lineWidth: 0 })
+  const stages = (shipped.stages as { id: string; skip?: string }[]).filter(stage => line.includes(stage.id))
+  if (stages[0]) delete stages[0].skip
+  return stringify({ ...shipped, repositories: Object.fromEntries(written), agent: { model: MODEL }, stages }, { lineWidth: 0 })
 }

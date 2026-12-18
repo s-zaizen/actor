@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { Factory } from './factory.ts'
+import { Factory, WHOLE, shippedFor } from './factory.ts'
 import type { Task } from '../../src/core/task.ts'
 
 /**
@@ -39,6 +39,8 @@ const factory = await Factory.start({
     'acme/app': { 'README.md': '# app\n\nA greeting.\n', 'greet.js': greet('Hello, ${name}'), 'package.json': '{ "name": "app", "type": "module" }\n' },
     'acme/skills': { 'writing/SKILL.md': '---\nname: writing\ndescription: Write plainly.\n---\n\nSay it in plain words.\n' },
   },
+  // The line as it is shipped, from the triage to the code review.
+  definition: shippedFor({ app: 'acme/app', skills: 'acme/skills' }, WHOLE),
   port: (await taken(12000)) || (await taken(12001)) ? undefined : 12000,
 })
 const post = (path: string, body: unknown = {}) => factory.api(path, { method: 'POST', body })

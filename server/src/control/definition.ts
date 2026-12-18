@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { stringify } from 'yaml'
+import { parse, stringify } from 'yaml'
 import { listTasks } from './db.ts'
-import { factoryProblem, parseFactory, repositoryOf } from '../core/factory.ts'
+import { factoryProblem, parseFactory, readStage, repositoryOf } from '../core/factory.ts'
 import type { Factory, Stage } from '../core/factory.ts'
 import type { Localized } from '../core/i18n.ts'
 import { DATA, ROOT, save } from '../core/paths.ts'
@@ -20,6 +20,19 @@ export const factoryIsCustom = () => existsSync(SAVED_FACTORY)
 /** Read on every use, so an edit applies to the next task without a restart. */
 export function loadFactory(): Factory {
   return parseFactory(readFileSync(factoryIsCustom() ? SAVED_FACTORY : join(ROOT, 'factory.yaml'), 'utf8'))
+}
+
+/** More stages to start from on the settings page, beside the shipped line: written as the stages of `factory.yaml` are. */
+const TEMPLATES = join(ROOT, 'stages', 'templates.yaml')
+
+/**
+ * The stages a stage added on the settings page can start from, each with its instructions read from its file: the
+ * shipped line's, then the others that ship.
+ */
+export function shippedStages(): Stage[] {
+  const line = parseFactory(readFileSync(join(ROOT, 'factory.yaml'), 'utf8')).stages
+  const more = existsSync(TEMPLATES) ? ((parse(readFileSync(TEMPLATES, 'utf8')) as unknown[] | null) ?? []) : []
+  return [...line, ...more.map(entry => readStage(entry as Parameters<typeof readStage>[0]))]
 }
 
 const written = (stage: Stage) => ({

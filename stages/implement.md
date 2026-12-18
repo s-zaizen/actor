@@ -1,9 +1,9 @@
 # This stage: implement
 
-Carry out the plan.
+Carry out the plan, or, where the line went past planning, the change the triage found.
 
 - Change only what the request needs.
-- Add or update the tests that cover the change.
+- Add or update the tests that cover the change, and run them. The project's whole suite and its CI are run in the last stage.
 - Format and lint the code the way the repository does.
 - Leave the changes uncommitted. actor commits the diff after the operator has reviewed and approved it.
 

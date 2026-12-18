@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { definitionProblem, factoryIsCustom, factoryText, loadFactory, resetFactory, saveFactory, saveFactoryText } from '../definition.ts'
+import { definitionProblem, factoryIsCustom, factoryText, loadFactory, resetFactory, saveFactory, saveFactoryText, shippedStages } from '../definition.ts'
 import { listModels } from '../models.ts'
 import { readRecipe, removeRecipe, saveRecipe } from '../recipes.ts'
 import { claudeToken, ghEnv, repositoryEnv, saveRepositoryEnv } from '../../core/credentials.ts'
@@ -179,6 +179,9 @@ routes.get('/api/models', async c => {
 
 /** The definition as YAML, for editing it whole. */
 routes.get('/api/factory/yaml', c => c.json({ text: factoryText() }))
+
+/** The shipped stages, whatever the definition in use has: a stage added on the settings page starts from one of them, or from nothing. */
+routes.get('/api/stage-templates', c => c.json({ stages: shippedStages() }))
 
 routes.post('/api/factory/yaml', async c => {
   const { text = '' } = (await c.req.json()) as { text?: string }

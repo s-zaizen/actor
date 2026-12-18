@@ -1,11 +1,10 @@
 import { createContext, useContext, useMemo, useState } from "react"
-import { PlusIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { EffortPicker, ModelPicker } from "@/features/factory/definition/model"
 import { Repositories } from "@/features/factory/definition/repositories"
 import type { Definition } from "@/features/factory/definition/shared"
-import { newStageId, StageParts } from "@/features/factory/definition/stages"
+import { AddStage, StageParts } from "@/features/factory/definition/stages"
 import { Yaml } from "@/features/factory/definition/yaml"
 import { ListAndPanel, Panel, Part } from "@/features/factory/settings"
 import type { Entry } from "@/features/factory/settings"
@@ -159,22 +158,16 @@ export function LinePanel() {
       current={current.key}
       onChoose={setChosen}
       below={
-        <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 self-start border-dashed"
-            onClick={() => {
-              const stageId = newStageId(draft.stages.map(stage => stage.id))
-              change({ stages: [...draft.stages, { id: stageId, title: "", prompt: "{{task}}\n\n{{feedback}}" }] })
-              setChosen(stageId)
-            }}
-          >
-            <PlusIcon /> {t("definition.stages.add")}
-          </Button>
+        <div className="flex flex-col gap-4">
           {/* What follows the last stage: the operator's review, then the pull request. */}
           <p className="label">{`→ [ ${t("common.steps.review")} ] → ${t("common.steps.publish")}`}</p>
+          <AddStage
+            taken={draft.stages.map(stage => stage.id)}
+            onAdd={stage => {
+              change({ stages: [...draft.stages, stage] })
+              setChosen(stage.id)
+            }}
+          />
         </div>
       }
     >

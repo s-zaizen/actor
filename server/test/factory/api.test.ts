@@ -249,6 +249,18 @@ describe("the page's API", () => {
       assert.match(body.prTemplateDefault, /^## Summary/)
     })
 
+    it('offers every shipped stage, whatever the definition in use has, for a stage added on the page to start from', async () => {
+      const { body } = await get('/api/stage-templates')
+      // The shipped line's, then the others that ship.
+      assert.deepEqual(
+        body.stages.map((stage: { id: string }) => stage.id),
+        ['triage', 'plan', 'implement', 'verify', 'ready', 'code-review'],
+      )
+      // Each with its instructions read from its file and its report items, ready to be saved inline.
+      assert.match(body.stages[5].prompt, /# This stage: code review/)
+      assert.ok(body.stages.every((stage: { report?: unknown[] }) => stage.report?.length))
+    })
+
     it('is saved as it is written, comments and all, when it reads as a definition', async () => {
       const text = `# Ours.\n${(await get('/api/factory/yaml')).body.text}`
       assert.equal((await post('/api/factory/yaml', { text })).status, 200)

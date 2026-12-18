@@ -112,7 +112,7 @@ type StageEntry = {
 }
 
 /** A stage as it is written: its instructions inline, or `prompt` naming a file of this installation that holds them. */
-function readStage(stage: Partial<StageEntry> | undefined): Stage {
+export function readStage(stage: Partial<StageEntry> | undefined): Stage {
   const file = resolve(ROOT, String(stage?.prompt ?? ''))
   if (stage?.instructions === undefined && !stage?.prompt) throw new Error(`stage ${stage?.id} needs \`instructions\``)
   if (stage?.instructions === undefined && !file.startsWith(ROOT + sep)) throw new Error(`stage ${stage?.id}: \`prompt\` must name a file under ${ROOT}`)

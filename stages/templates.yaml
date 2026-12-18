@@ -1,0 +1,16 @@
+# More stages to start from when a stage is added on the settings page, beside the ones of factory.yaml. Each is
+# written as a stage of factory.yaml is; none of them is in the shipped line.
+- id: code-review
+  title: { ja: コードレビュー, en: Code review }
+  prompt: stages/code-review.md
+  effort: high
+  skip: "The change touches only documentation or comments: there is no code to review."
+  log:
+    - { key: step, title: { ja: 読む所, en: Reading }, description: "What you are about to read or check, in one short line, before its first tool call." }
+    - { key: found, title: { ja: 指摘, en: Finding }, description: "What it showed, in one line: a finding with where it is, or that the part is sound." }
+  report:
+    - { key: summary, title: { ja: 判定, en: Verdict }, type: text, description: "Whether the change is ready for the operator, in one or two sentences: ready, ready after the fixes made in this stage, or waiting for a decision." }
+    - { key: fixed, title: { ja: 直したこと, en: Fixed here }, type: list, description: "Each finding fixed in this stage: where, what was wrong, and what was changed. Empty when there was none." }
+    - { key: open, title: { ja: 判断が要ること, en: Needs a decision }, type: list, attention: true, description: "Each finding left for the operator: where, what is wrong, what it would do, and the fix you would make. Empty when there is none." }
+    - { key: checks, title: { ja: 再検査, en: Checks again }, type: checks, description: "The checks run again after the fixes, with their real results. Empty when nothing was fixed." }
+    - { key: read, title: { ja: 読んだ範囲, en: What was read }, type: text, description: "How much of the diff was read, and how it was chosen when not all of it." }

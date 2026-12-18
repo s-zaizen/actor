@@ -75,7 +75,7 @@ This starts the server and, beside it, the machine's agent as its first node. Th
 
 1. **Environment**: a clone of the repository on a branch of its own, and its development environment started with the devcontainer CLI, with nothing published on the host and nothing shared with other tasks but the caches the recipe names. ([Environments and recipes](docs/environments.md))
 2. **Recipe**: the services that run beside the repository are started on the task's own network, and the project's setup runs. In a repository's first task, Claude Code works the recipe out, and corrects it when a start fails.
-3. **Stages**: one `claude -p` call per stage, all in one Claude Code session. The shipped line is plan, implement and verify; each ends in a report of fixed sections. A message you send while a stage runs reaches the next stage. ([The definition](docs/definition.md))
+3. **Stages**: one `claude -p` call per stage, all in one Claude Code session. The shipped line goes from the request to the pull request: triage, plan, implement, verify, and the preparation of the pull request, which runs what the CI runs; each ends in a report of fixed sections. A message you send while a stage runs reaches the next stage. ([The definition](docs/definition.md))
 4. **Review**: the task waits with its reports and its diff. Approve it, or write what to fix and send it back: the stages run again from the second one.
 5. **Pull request**: on approval actor commits, pushes the branch, opens a draft pull request written into the repository's template, and removes the task's containers and clone.
 

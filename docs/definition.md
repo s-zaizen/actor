@@ -1,6 +1,6 @@
 # The definition
 
-The definition says which repositories the factory works on and what a task goes through. It is one YAML document: `factory.yaml` and the files under `stages/` as shipped, or the copy saved from the settings page (`data/factory.yaml`), which replaces them until it is reset. The settings page edits the repositories, the model and the stages in its rows, and the whole document as YAML; it also imports and exports it. Every change applies to the next task, without a restart.
+The definition says which repositories the factory works on and what a task goes through. It is one YAML document: `factory.yaml` and the files under `stages/` as shipped, or the copy saved from the settings page (`data/factory.yaml`), which replaces them until it is reset. The settings page edits the repositories, the model and the stages in its rows, and the whole document as YAML; it also imports and exports it. A stage is added there from one of the shipped stages as a template (its instructions, report items and conditions copied, to change once added) or empty, and each stage's report items are edited in its panel: name, kind, description, and whether the review points the item out. Every change applies to the next task, without a restart.
 
 ```yaml
 repositories:
@@ -59,11 +59,25 @@ Each stage is one `claude -p` call in the task's environment. All the stages of 
 | `instructions` | The instructions themselves, in place of `prompt`. The settings page saves stages this way. |
 | `report` | The form the stage's final answer has to fit (below). Without one the stage ends in free text. |
 | `log` | The kinds of lines its running record is made of (below). |
-| `model`, `effort` | The stage's own, in place of the agent's. The settings page chooses them under the stage's instructions. |
+| `model`, `effort` | The stage's own, in place of the agent's. The settings page chooses them in the stage's panel. |
 | `skip` | A condition, in words, under which the task goes past this stage (below). |
 | `gate` | A condition, in words, under which the task waits for the operator after this stage (below). |
 
-In the instructions, `{{task}}` stands for the request and `{{feedback}}` for what the operator wrote when sending the task back. Feedback a stage's instructions do not place is added at their end.
+In the instructions, `{{task}}` stands for the request and `{{feedback}}` for what the operator wrote when sending the task back. Feedback a stage's instructions do not place is added at their end. The first stage starts the conversation, and is told the request at the end where its instructions do not place `{{task}}`: a stage written to come later can be put first.
+
+### The shipped line
+
+The shipped stages go from the request to the pull request, in one session, each with one job:
+
+| Stage | Its job | What it leaves to others | Its report |
+| --- | --- | --- | --- |
+| `triage` | Finds out what the request is about: work that already deals with it, the bug reproduced, the places concerned, how large the change is, and what the request leaves open. Its instructions also hold what every stage is told, and the request. It waits for the operator when the request can be read in ways that lead to different changes. | Changing files; deciding how | Existing work, reproduction, places concerned, scope, open decisions |
+| `plan` | Decides how, and how the result will be checked, down to the CI checks the change touches. Skipped when the triage finds a small change with nothing to choose; waits for the operator when the plan changes a database schema, a public API, or how people sign in. | Changing files | Approach, planned changes, how it will be checked, assumptions, left alone |
+| `implement` | Makes the change and its tests, runs those tests, and formats and lints what it touched. | The whole suite and the CI | What was done, changes, tests, deviations from the plan |
+| `verify` | Checks that the change does what was asked: runs the planned checks, looks at it running with screenshots of changed screens, reads the diff against the request, and fixes what does not match. | The whole CI | Summary, changes, checks, screens, not verified |
+| `ready` | Makes the change ready for a reviewer: runs what the repository's CI runs on a pull request, step by step, fixing what the change broke and showing what failed before it; reads the whole diff once more; updates the documentation; writes the pull request, ticking only what was seen. | Committing, pushing, opening the pull request | Summary, CI, fixed here, not verified, remaining |
+
+Planning and verifying run at effort `high`. After the line come the operator's review, the pull request actor opens, and its state until it is merged or closed. A code review stage (`stages/templates.yaml`) ships as well, outside the line: the settings page offers it, with the shipped stages, as a template for a stage added there.
 
 ### The report form
 

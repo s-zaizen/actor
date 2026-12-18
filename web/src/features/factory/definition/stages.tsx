@@ -1,22 +1,349 @@
-import { useId } from "react"
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
+import { useEffect, useId, useRef, useState } from "react"
+import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { EffortPicker, ModelPicker } from "@/features/factory/definition/model"
 import type { Definition } from "@/features/factory/definition/shared"
-import { Part } from "@/features/factory/settings"
+import { ACTION, Part } from "@/features/factory/settings"
 import { language, localize, t } from "@/i18n"
 import type { Localized } from "@/i18n"
+import { api } from "@/lib/api"
+import type { Stage } from "@/lib/types"
 
 /** A stage's ID never shows; it only has to be stable and unlike the others. */
 export const newStageId = (taken: string[]) => {
   for (let index = taken.length + 1; ; index++) if (!taken.includes(`stage-${index}`)) return `stage-${index}`
 }
 
+/** An ID for a stage made from a template: the template's own while it is free, else the first of it with a number. */
+const freeId = (base: string, taken: string[]) => {
+  if (!taken.includes(base)) return base
+  for (let index = 2; ; index++) if (!taken.includes(`${base}-${index}`)) return `${base}-${index}`
+}
+
 /** A title after an edit: a plain one stays plain, one with translations changes in the language in use only. */
 const retitle = (title: Localized, value: string): Localized => (typeof title === "string" ? value : { ...title, [language()]: value })
+
+/**
+ * Where a stage is added to the line: from one of the shipped stages as a template, its instructions, report items
+ * and conditions copied to be changed once added, or empty. Enter in the list adds, as the form's own submission.
+ */
+export function AddStage({ taken, onAdd }: { taken: string[]; onAdd: (stage: Stage) => void }) {
+  const id = useId()
+  const [templates, setTemplates] = useState<Stage[]>([])
+  const [chosen, setChosen] = useState("")
+  useEffect(() => {
+    // Without them an empty stage can still be added.
+    api.stageTemplates().then(
+      result => setTemplates(result.stages),
+      () => {},
+    )
+  }, [])
+  return (
+    <form
+      className="flex flex-col gap-1.5"
+      onSubmit={event => {
+        event.preventDefault()
+        const template = templates.find(entry => entry.id === chosen)
+        onAdd(
+          template
+            ? { ...structuredClone(template), id: freeId(template.id, taken) }
+            : { id: newStageId(taken), title: "", prompt: "{{task}}\n\n{{feedback}}" },
+        )
+      }}
+    >
+      <label htmlFor={id} className="text-sm">
+        {t("definition.stages.add")}
+      </label>
+      <div className="flex gap-2">
+        <select
+          id={id}
+          value={chosen}
+          onChange={event => setChosen(event.target.value)}
+          aria-describedby={`${id}-help`}
+          className="select-base h-8 min-w-0 flex-1 rounded-lg border border-field bg-transparent px-2.5 text-sm dark:bg-input/30"
+        >
+          <option value="">{t("definition.stages.blank")}</option>
+          {templates.map(template => (
+            <option key={template.id} value={template.id}>
+              {localize(template.title)}
+            </option>
+          ))}
+        </select>
+        <Button type="submit" variant="outline" size="sm" className={ACTION}>
+          <PlusIcon /> {t("definition.stages.addButton")}
+        </Button>
+      </div>
+      <p id={`${id}-help`} className="text-xs text-muted-foreground">
+        {t("definition.stages.templateHelp")}
+      </p>
+    </form>
+  )
+}
+
+type Item = NonNullable<Stage["report"]>[number]
+
+/** The kinds an item of a report can be, in the order the page offers them. */
+const KINDS: Item["type"][] = ["text", "list", "files", "checks", "images"]
+
+/** A key for a new item: the form needs one, unlike the others, and it never shows. */
+const newItemKey = (taken: string[]) => {
+  for (let index = taken.length + 1; ; index++) if (!taken.includes(`item_${index}`)) return `item_${index}`
+}
+
+/**
+ * The fields of one report item, for adding one under the list or changing one in its place: its name and kind,
+ * what the agent is told to put in it, and whether the review points it out. The form's own submission adds or
+ * saves, so an input method's Enter that confirms a word does not.
+ */
+function ItemForm({
+  item,
+  action,
+  onSubmit,
+  onCancel,
+}: {
+  item?: Item
+  action: string
+  onSubmit: (fields: Pick<Item, "title" | "type" | "description" | "attention">) => void
+  onCancel?: () => void
+}) {
+  const id = useId()
+  const nameInput = useRef<HTMLInputElement>(null)
+  const [name, setName] = useState(item ? localize(item.title) : "")
+  const [kind, setKind] = useState<Item["type"]>(item?.type ?? "text")
+  const [description, setDescription] = useState(item?.description ?? "")
+  const [attention, setAttention] = useState(Boolean(item?.attention))
+  const [error, setError] = useState<string>()
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={event => {
+        event.preventDefault()
+        if (!name.trim()) {
+          setError(t("definition.items.nameRequired"))
+          nameInput.current?.focus()
+          return
+        }
+        onSubmit({
+          title: item ? retitle(item.title, name.trim()) : name.trim(),
+          type: kind,
+          description: description.trim() || undefined,
+          attention: attention || undefined,
+        })
+        if (!item) {
+          setName("")
+          setKind("text")
+          setDescription("")
+          setAttention(false)
+          nameInput.current?.focus()
+        }
+      }}
+    >
+      <div className="flex items-end gap-2">
+        <div className="flex min-w-0 flex-[1.6] flex-col gap-1.5">
+          <label htmlFor={`${id}-name`} className="text-xs text-muted-foreground">
+            {t("definition.items.title")}
+          </label>
+          <Input
+            ref={nameInput}
+            id={`${id}-name`}
+            value={name}
+            onChange={event => (setName(event.target.value), setError(undefined))}
+            placeholder={t("definition.items.titlePlaceholder")}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
+            className="h-8 text-sm"
+          />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <label htmlFor={`${id}-kind`} className="text-xs text-muted-foreground">
+            {t("definition.items.kind")}
+          </label>
+          <select
+            id={`${id}-kind`}
+            value={kind}
+            onChange={event => setKind(event.target.value as Item["type"])}
+            className="select-base h-8 w-full min-w-0 rounded-lg border border-field bg-transparent px-2.5 text-sm dark:bg-input/30"
+          >
+            {KINDS.map(entry => (
+              <option key={entry} value={entry}>
+                {t(`definition.items.kinds.${entry}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex items-end gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <label htmlFor={`${id}-description`} className="text-xs text-muted-foreground">
+            {t("definition.items.description")}
+          </label>
+          <Input
+            id={`${id}-description`}
+            value={description}
+            onChange={event => setDescription(event.target.value)}
+            placeholder={t("definition.items.descriptionPlaceholder")}
+            className="h-8 text-sm"
+          />
+        </div>
+        <Button type="submit" variant="outline" size="sm" className={ACTION}>
+          {item ? (
+            action
+          ) : (
+            <>
+              <PlusIcon /> {action}
+            </>
+          )}
+        </Button>
+      </div>
+      <div className="flex items-center gap-2">
+        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            role="switch"
+            {...({ switch: "" } as Record<string, string>)}
+            checked={attention}
+            onChange={event => setAttention(event.target.checked)}
+            className="size-4 shrink-0 cursor-pointer accent-foreground"
+          />
+          {t("definition.items.attention")}
+        </label>
+        {onCancel && (
+          <Button type="button" variant="ghost" size="sm" className={`${ACTION} text-muted-foreground`} onClick={onCancel}>
+            {t("definition.items.cancel")}
+          </Button>
+        )}
+      </div>
+    </form>
+  )
+}
+
+/**
+ * The items of a stage's report, laid out as the other lists of the settings are: each a line of its own with its
+ * name, kind and description, moved, changed in its place or taken off with the buttons at its end, and a new one
+ * added with the form under the list.
+ */
+function ReportItems({ items, onChange }: { items: Item[]; onChange: (next: Item[]) => void }) {
+  const id = useId()
+  const list = useRef<HTMLOListElement>(null)
+  const [editing, setEditing] = useState<string>()
+  // Where the focus goes once an item taken off is gone: the next item's ×, or nowhere when none is left.
+  const refocus = useRef<number | null>(null)
+  useEffect(() => {
+    if (refocus.current === null) return
+    const buttons = list.current?.querySelectorAll<HTMLButtonElement>("[data-remove]")
+    buttons?.[Math.min(refocus.current, buttons.length - 1)]?.focus()
+    refocus.current = null
+  }, [items])
+  const move = (at: number, by: number) => {
+    const next = [...items]
+    ;[next[at], next[at + by]] = [next[at + by], next[at]]
+    onChange(next)
+  }
+  const named = (item: Item) => localize(item.title) || t("definition.items.unnamed")
+  return (
+    <div className="flex flex-col gap-2">
+      <span id={`${id}-title`} className="text-sm">
+        {t("definition.items.label")}
+      </span>
+      <p className="text-xs text-muted-foreground">{items.length ? t("definition.items.help") : t("definition.items.none")}</p>
+      {items.length > 0 && (
+        <ol ref={list} aria-labelledby={`${id}-title`} className="flex flex-col divide-y border">
+          {items.map((item, at) =>
+            editing === item.key ? (
+              <li key={item.key} className="py-2.5 pr-1.5 pl-3">
+                <ItemForm
+                  item={item}
+                  action={t("common.save")}
+                  onSubmit={fields => {
+                    onChange(items.map(entry => (entry.key === item.key ? { key: item.key, ...fields } : entry)))
+                    setEditing(undefined)
+                  }}
+                  onCancel={() => setEditing(undefined)}
+                />
+              </li>
+            ) : (
+              <li key={item.key} className="flex items-start gap-3 py-2.5 pr-1.5 pl-3">
+                <span aria-hidden className="label mt-0.5 w-5 shrink-0">
+                  {String(at + 1).padStart(2, "0")}
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+                    {named(item)}
+                    <span className="border px-1.5 py-0.5 text-xs font-normal">{t(`definition.items.kinds.${item.type}`)}</span>
+                    {item.attention && (
+                      <span className="bg-highlight px-1 text-xs font-normal text-highlight-foreground">{t("definition.items.pointedOut")}</span>
+                    )}
+                  </span>
+                  {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("definition.items.moveUp", { name: named(item) })}
+                    disabled={at === 0}
+                    onClick={() => move(at, -1)}
+                    className="text-muted-foreground"
+                  >
+                    <ArrowUpIcon />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("definition.items.moveDown", { name: named(item) })}
+                    disabled={at === items.length - 1}
+                    onClick={() => move(at, 1)}
+                    className="text-muted-foreground"
+                  >
+                    <ArrowDownIcon />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t("definition.items.editOne", { name: named(item) })}
+                    onClick={() => setEditing(item.key)}
+                    className="h-8 text-muted-foreground"
+                  >
+                    <PencilIcon /> {t("definition.items.edit")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    data-remove
+                    aria-label={t("definition.items.remove", { name: named(item) })}
+                    onClick={() => {
+                      refocus.current = at
+                      onChange(items.filter((_, index) => index !== at))
+                    }}
+                    className="text-muted-foreground"
+                  >
+                    <XIcon />
+                  </Button>
+                </div>
+              </li>
+            ),
+          )}
+        </ol>
+      )}
+      <ItemForm
+        action={t("definition.items.addButton")}
+        onSubmit={fields => onChange([...items, { key: newItemKey(items.map(item => item.key)), ...fields }])}
+      />
+    </div>
+  )
+}
 
 /**
  * The parts of one stage's panel: its name and place in the line, the model and effort it runs with, and its
@@ -119,17 +446,15 @@ export function StageParts({
           {t("definition.stages.feedbackIs")}
         </p>
         <p className="text-xs text-muted-foreground">
-          {stage.report?.length
-            ? t("definition.stages.reportFormat", { sections: stage.report.map(section => localize(section.title)).join(t("definition.listSeparator")) })
-            : t("definition.stages.reportNone")}
-        </p>
-        <p className="text-xs text-muted-foreground">
           {stage.log?.length
             ? t("definition.stages.logFormat", { lines: stage.log.map(line => localize(line.title)).join(t("definition.listSeparator")) })
             : t("definition.stages.logNone")}
         </p>
         {stage.skip && <p className="text-xs text-muted-foreground">{t("definition.stages.skip", { when: stage.skip })}</p>}
         {stage.gate && <p className="text-xs text-muted-foreground">{t("definition.stages.gate", { when: stage.gate })}</p>}
+      </Part>
+      <Part>
+        <ReportItems items={stage.report ?? []} onChange={report => set({ report: report.length ? report : undefined })} />
       </Part>
     </>
   )

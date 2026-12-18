@@ -29,16 +29,35 @@ agent:
 # of its own; a line of the first kind opens a step, and the page puts the tool calls that follow under it. Nothing
 # holds Claude Code to them: what else it says is shown as it is. Without `log` it comments as it likes.
 # A stage's own `model` and `effort` replace the ones under `agent` for that stage; a task's own choice comes before both.
-# Planning and verifying think harder here than implementing: a misread request or a missed failure costs more
+# Planning and verifying think harder here than the rest: a misread request or a missed failure costs more
 # than the thinking does.
+# The line goes from the request to the pull request, each stage with one job: triage finds out what the request
+# is about, plan decides how and how to check it, implement makes the change and its tests, verify checks that it
+# does what was asked, and ready runs what the CI runs, reads the diff once more and writes the pull request.
+# After it come the operator's review, the pull request actor opens, and its state until the merge. More stages
+# to start from on the settings page are in stages/templates.yaml.
 # The stages run in the order of the list. Two conditions, each a sentence, bend that:
 # `skip` is when the task goes past the stage (the stage before judges it, by what it found);
 # `gate` is when the task waits for the operator after the stage, as a task told to wait there does.
 stages:
+  - id: triage
+    title: { ja: 調査, en: Triage }
+    prompt: stages/triage.md
+    gate: "The request can be read in ways that would lead to different changes, and neither the request nor the code settles which."
+    log:
+      - { key: step, title: { ja: 手順, en: Step }, description: "What you are about to look into and what for, in one short line, before its first tool call. A step is one piece of work a person would name, not one command." }
+      - { key: found, title: { ja: 分かったこと, en: Found }, description: "What the step showed, in one line, once it is done: the fact itself, not that you looked." }
+    report:
+      - { key: existing, title: { ja: 既存の作業, en: Existing work }, type: list, description: "Branches, commits, pull requests and issues that already deal with this request, each with where to find it. Empty when there are none." }
+      - { key: reproduction, title: { ja: 再現, en: Reproduction }, type: checks, description: "For a bug: each command or step that shows it, with its result before any change. Empty when the request is not about a bug." }
+      - { key: places, title: { ja: 関係する場所, en: Places concerned }, type: files, description: "Each file the request concerns, and which part of it." }
+      - { key: scope, title: { ja: 規模, en: Scope }, type: text, description: "How large the change is (small, medium or large), and why, in one or two sentences." }
+      - { key: decisions, title: { ja: 決めること, en: Open decisions }, type: list, attention: true, description: "Choices the request leaves open that would change what gets built, each with the reading you would take and why. Empty when there are none." }
   - id: plan
     title: { ja: 計画, en: Plan }
     prompt: stages/plan.md
     effort: high
+    skip: "The change is small and in one place, with nothing to choose: the triage already says where and how."
     gate: "The plan changes a database schema, a public API, or how people sign in or what they may access."
     log:
       - { key: step, title: { ja: 手順, en: Step }, description: "What you are about to look into and what for, in one short line, before its first tool call. A step is one piece of work a person would name, not one command." }
@@ -68,9 +87,20 @@ stages:
       - { key: step, title: { ja: 検査, en: Check }, description: "What you are about to check and how, in one short line, before its first tool call. One step per check a reviewer would name." }
       - { key: found, title: { ja: 結果, en: Result }, description: "How it went, in one line: passed, failed with the cause, or why it could not be run." }
     report:
-      - { key: summary, title: { ja: 概要, en: Summary }, type: text, description: "What changed and why, in two or three sentences. This opens the pull request." }
+      - { key: summary, title: { ja: 概要, en: Summary }, type: text, description: "What changed and why, in two or three sentences." }
       - { key: changes, title: { ja: 変更, en: Changes }, type: list, description: "The changes, grouped the way a reviewer would want to read them." }
       - { key: checks, title: { ja: 検査, en: Checks }, type: checks, description: "Every check you ran in this stage and how it went." }
       - { key: screens, title: { ja: 画面, en: Screens }, type: images, description: "For a change that shows in a user interface: screenshots of the changed screens as you saw them running, each with what it shows. Empty when the change has no user interface, or when the application could not be run (say which under not_verified)." }
+      - { key: not_verified, title: { ja: 確かめられなかったこと, en: Not verified }, type: list, attention: true, description: "What you could not check, and why. Empty when there is nothing." }
+  - id: ready
+    title: { ja: PR の準備, en: Ready for the pull request }
+    prompt: stages/ready.md
+    log:
+      - { key: step, title: { ja: 手順, en: Step }, description: "What you are about to run or read, in one short line, before its first tool call." }
+      - { key: found, title: { ja: 結果, en: Result }, description: "How it went, in one line: passed, failed with the cause, or why it could not be run." }
+    report:
+      - { key: summary, title: { ja: 概要, en: Summary }, type: text, description: "Whether the change is ready for a reviewer, in two or three sentences, and what stands in the way when it is not." }
+      - { key: ci, title: { ja: CI の結果, en: CI }, type: checks, description: "Every step of the repository's CI run here, with its real result: a step that fails without the change as well says so, and a skipped one says why." }
+      - { key: fixed, title: { ja: 直したこと, en: Fixed here }, type: list, description: "What this stage fixed, in the change or in the diff, and why. Empty when there was nothing." }
       - { key: not_verified, title: { ja: 確かめられなかったこと, en: Not verified }, type: list, attention: true, description: "What you could not check, and why. Empty when there is nothing." }
       - { key: remaining, title: { ja: 残っていること, en: Remaining }, type: list, description: "What is left for the operator or a later task. Empty when there is nothing." }

@@ -71,6 +71,8 @@ export const api = {
     request<Estimate>(
       `/api/estimate?${new URLSearchParams({ repo, ...(choice.model ? { model: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}) })}`,
     ),
+  /** The shipped stages, for a stage added on the settings page to start from. */
+  stageTemplates: () => request<{ stages: Stage[] }>("/api/stage-templates"),
   /** The whole definition as YAML, and saving it as written. */
   factoryYaml: () => request<{ text: string }>("/api/factory/yaml"),
   saveFactoryYaml: (text: string) => request<{ ok: true }>("/api/factory/yaml", { text }),

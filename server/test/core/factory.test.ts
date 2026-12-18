@@ -36,11 +36,16 @@ const problemOf = (text: string) => {
 describe('the shipped definition', () => {
   it("reads, with each stage's instructions taken from its file", () => {
     const factory = parseFactory(shipped())
+    // From the request to the pull request: the triage before the work, and the preparation of the pull request after it.
     assert.deepEqual(
       factory.stages.map(entry => entry.id),
-      ['plan', 'implement', 'verify'],
+      ['triage', 'plan', 'implement', 'verify', 'ready'],
     )
-    assert.equal(factory.stages[0].prompt, readFileSync(join(ROOT, 'stages/plan.md'), 'utf8'))
+    assert.equal(factory.stages[0].prompt, readFileSync(join(ROOT, 'stages/triage.md'), 'utf8'))
+    // The first stage starts the conversation: it holds what every stage is told, and the request.
+    assert.match(factory.stages[0].prompt, /# How to work in every stage/)
+    assert.match(factory.stages[0].prompt, /\{\{task\}\}/)
+    assert.ok(factory.stages.slice(1).every(entry => !entry.prompt.includes('{{task}}')))
     assert.ok(factory.stages.every(entry => entry.report?.length && entry.log?.length))
     assert.equal(factory.repositories.app.github, 'owner/app')
   })
