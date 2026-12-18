@@ -138,7 +138,7 @@ export async function place(task: Task, request: Resources): Promise<Placement |
   if (nodes.length === 0)
     return {
       wait: {
-        ja: 'ノードがありません。工場の設定の「実行場所」でノードを足してください。',
+        ja: 'ノードがありません。工場設定の「実行場所」でノードを足してください。',
         en: 'There are no nodes. Add one under "Where tasks run" in the factory\'s settings.',
       },
     }

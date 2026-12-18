@@ -88,8 +88,7 @@ async function claudeModels(): Promise<Model[]> {
 /** Claude Code, once, without tools, on this machine. */
 async function askClaude<T>(source: From<'claude'>, text: string, schema: object, { effort, onStart }: Asking = {}): Promise<Answered<T>> {
   const token = claudeToken()
-  if (!token)
-    throw new Problem({ ja: 'Claude が未接続です。工場の設定で接続してください。', en: 'Claude is not connected. Connect it in the factory settings.' })
+  if (!token) throw new Problem({ ja: 'Claude が未接続です。工場設定で接続してください。', en: 'Claude is not connected. Connect it in the factory settings.' })
   // A folder of its own as home and as the place it starts in: it has nothing to read there, and keeps its own files there.
   const home = join(DATA, 'improve')
   mkdirSync(home, { recursive: true })
@@ -251,7 +250,7 @@ async function askRouted<T>({ name, id, provider }: From<'openrouter'>, text: st
     })
   if (!openrouterKey())
     throw new Problem({
-      ja: 'OpenRouter の API キーがありません。工場の設定で保存してください。',
+      ja: 'OpenRouter の API キーがありません。工場設定で保存してください。',
       en: 'There is no key for OpenRouter. Save one in the factory settings.',
     })
   const stop = new AbortController()

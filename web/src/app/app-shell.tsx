@@ -138,6 +138,9 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
           <NavLink to={{ page: "home" }} current={route.page === "home"} icon={InboxIcon} count={waiting}>
             {t("shell.frame.home")}
           </NavLink>
+          <NavLink to={{ page: "factory" }} current={route.page === "factory"} icon={FactoryIcon}>
+            {t("shell.frame.factory")}
+          </NavLink>
           <NavLink to={{ page: "board" }} current={route.page === "board"} icon={Columns3Icon}>
             {t("shell.frame.board")}
           </NavLink>
@@ -146,9 +149,6 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
           </NavLink>
           <NavLink to={{ page: "journal" }} current={route.page === "journal"} icon={ActivityIcon}>
             {t("shell.frame.journal")}
-          </NavLink>
-          <NavLink to={{ page: "factory" }} current={route.page === "factory"} icon={FactoryIcon}>
-            {t("shell.frame.factory")}
           </NavLink>
         </nav>
 

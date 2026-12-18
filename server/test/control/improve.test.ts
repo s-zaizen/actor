@@ -330,7 +330,7 @@ describe('stageLines', () => {
 describe('startLook', () => {
   /** Lets what was started run as far as it gets without waiting for anything. */
   const settled = () => new Promise(resolve => setImmediate(resolve))
-  const NOT_CONNECTED = { ja: 'Claude が未接続です。工場の設定で接続してください。', en: 'Claude is not connected. Connect it in the factory settings.' }
+  const NOT_CONNECTED = { ja: 'Claude が未接続です。工場設定で接続してください。', en: 'Claude is not connected. Connect it in the factory settings.' }
 
   it('answers that proposals are being made while a look is under way', async () => {
     // The test's environment has no token: a look cannot reach a real `claude`.

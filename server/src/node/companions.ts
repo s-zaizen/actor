@@ -318,7 +318,7 @@ export async function companions(task: Task, factory: Factory, repo: Repository)
       const unset = recipe.secrets.filter(secret => !(secret.name in given)).map(secret => secret.name)
       if (unset.length)
         note(task.id, 'prepare', {
-          ja: `設定されていない値: ${unset.join('、')}（工場の設定で入れられます）`,
+          ja: `設定されていない値: ${unset.join('、')}（工場設定で入れられます）`,
           en: `Values that are not set: ${unset.join(', ')} (they can be entered in the factory's settings)`,
         })
       return recipe

@@ -167,7 +167,7 @@ export const task = {
     intro: "同じ依頼を、このタスクが始まったのと同じコミットから、別のモデルや effort でやり直して比べます。やり直しは PR にならず、工場の集計にも数えません。",
     model: "モデル",
     effort: "effort",
-    asDefined: "工場の設定（{{value}}）",
+    asDefined: "工場設定（{{value}}）",
     claudeDefault: "Claude Code の既定",
     start: "やり直す",
     started: "やり直しを始めました",

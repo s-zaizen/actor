@@ -13,7 +13,7 @@ export const improve = {
   lookingNote: "記録を読んでいます。数分かかります。このページを離れても続きます。",
   looked: "最後に作ったのは{{when}}",
   found: "提案 {{count}} 件",
-  signedOut: "Claude が未接続です。工場の設定で接続してください。",
+  signedOut: "Claude が未接続です。工場設定で接続してください。",
   figures: "工場の数字はログで見られます",
   now: "いま",
   then: "承認すると",

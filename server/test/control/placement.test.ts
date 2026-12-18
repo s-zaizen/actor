@@ -110,7 +110,7 @@ describe('place', () => {
   it('makes a task wait when there is no node at all', async () => {
     assert.deepEqual(await place(task('app'), asks), {
       wait: {
-        ja: 'ノードがありません。工場の設定の「実行場所」でノードを足してください。',
+        ja: 'ノードがありません。工場設定の「実行場所」でノードを足してください。',
         en: 'There are no nodes. Add one under "Where tasks run" in the factory\'s settings.',
       },
     })

@@ -145,7 +145,7 @@ export const journal = {
     confirm: "{{count}} 件を採点します。数分かかり、利用枠を使います。",
     running: "採点しています…",
     runningNote: "タスクの記録を読んでいます。数分かかります。",
-    signedOut: "Claude が未接続です。工場の設定で接続してください。",
+    signedOut: "Claude が未接続です。工場設定で接続してください。",
     waiting: "未採点 {{count}} 件（1 回で {{most}} 件まで。利用枠を使います）",
     none: "未採点のタスクはありません。",
     last: "前回 {{count}} 件の採点",

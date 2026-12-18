@@ -196,7 +196,7 @@ export async function listedForStage(name: string): Promise<Listed> {
   if (!openrouterKey()) {
     const model = prefixed(name)
     throw new Problem({
-      ja: `${model} は OpenRouter のモデルです。工場の設定で OpenRouter の API キーを保存してください。`,
+      ja: `${model} は OpenRouter のモデルです。工場設定で OpenRouter の API キーを保存してください。`,
       en: `${model} is one of OpenRouter's models. Save a key for OpenRouter in the factory settings.`,
     })
   }

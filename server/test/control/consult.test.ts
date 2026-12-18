@@ -158,7 +158,7 @@ describe('consult', () => {
       (error: unknown) => {
         assert.ok(error instanceof Problem)
         assert.deepEqual(error.text, {
-          ja: 'Claude が未接続です。工場の設定で接続してください。',
+          ja: 'Claude が未接続です。工場設定で接続してください。',
           en: 'Claude is not connected. Connect it in the factory settings.',
         })
         return true

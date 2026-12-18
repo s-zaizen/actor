@@ -32,13 +32,13 @@ export async function memoryFailure(task: Task, before: { kills: number; own: nu
   if (now.kills <= before.kills) return undefined
   if (!pool) {
     return {
-      ja: `メモリの上限（${limits.memory} GiB）に達して、処理が止められました。工場の設定でこのリポジトリのメモリを増やしてから「もう一度実行」してください。`,
+      ja: `メモリの上限（${limits.memory} GiB）に達して、処理が止められました。工場設定でこのリポジトリのメモリを増やしてから「もう一度実行」してください。`,
       en: `A process was ended at the memory limit (${limits.memory} GiB). Give this repository more memory in the factory's settings, then "Run again".`,
     }
   }
   return now.own > before.own
     ? {
-        ja: `このタスクのコンテナ 1 つが ${pool.ceiling} GiB（1 タスクの上限）に達して、処理が止められました。工場の設定でこのリポジトリのメモリの見積もりを上げると上限も上がります。そのあと「もう一度実行」してください。`,
+        ja: `このタスクのコンテナ 1 つが ${pool.ceiling} GiB（1 タスクの上限）に達して、処理が止められました。工場設定でこのリポジトリのメモリの見積もりを上げると上限も上がります。そのあと「もう一度実行」してください。`,
         en: `A process was ended when one container of this task reached ${pool.ceiling} GiB (the limit of one task). Raising this repository's memory estimate in the factory's settings raises the limit too. Then "Run again".`,
       }
     : {

@@ -2,7 +2,7 @@
 export const definition = {
   page: {
     views: { connections: "接続", nodes: "実行場所", equipment: "スキルと道具", repositories: "リポジトリ", line: "モデルとワークフロー", yaml: "YAML" },
-    title: "工場の設定",
+    title: "工場設定",
   },
   /** Between the entries of a list written in one line. */
   listSeparator: "、",
