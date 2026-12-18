@@ -67,16 +67,16 @@ export function FactoryPage() {
           <TabsContent value="connections">
             <ConnectionsSection version={version} />
           </TabsContent>
-          <TabsContent value="nodes" className="max-w-3xl">
+          <TabsContent value="nodes">
             <NodesSection />
           </TabsContent>
-          <TabsContent value="equipment" className="max-w-3xl">
+          <TabsContent value="equipment">
             <EquipmentSection />
           </TabsContent>
           <TabsContent value="repositories">
             <RepositoriesPanel />
           </TabsContent>
-          <TabsContent value="line" className="max-w-3xl">
+          <TabsContent value="line">
             <LinePanel />
           </TabsContent>
           <TabsContent value="yaml">

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Code } from "@/features/factory/definition/shared"
 import { t } from "@/i18n"
 import { api } from "@/lib/api"
+import { ACTION } from "@/features/factory/settings"
 
 /** The whole definition as one YAML file, for editing it as text or pasting one in. */
 export function Yaml({ onSave }: { onSave: (text: string) => Promise<boolean> }) {
@@ -45,43 +46,44 @@ export function Yaml({ onSave }: { onSave: (text: string) => Promise<boolean> })
       <p id={`${id}-help`} className="text-xs text-muted-foreground">
         {t("definition.yaml.help")}
       </p>
+      {/* The file's ways in and out on the left; the edit kept or dropped on the right, its button in the column the other tabs' buttons stand in. */}
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={busy || text === saved}
-          onClick={() => {
-            setBusy(true)
-            void onSave(text).finally(() => setBusy(false))
+        {/* The file lands in the editor, to be looked over and saved like any other edit. */}
+        <input
+          ref={picker}
+          type="file"
+          accept=".yaml,.yml,application/yaml,text/yaml"
+          hidden
+          onChange={event => {
+            const file = event.target.files?.[0]
+            event.target.value = ""
+            if (!file) return
+            void file.text().then(content => (setText(content), setImported(file.name)))
           }}
-        >
-          {busy ? t("definition.yaml.saving") : t("definition.yaml.save")}
+        />
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => picker.current?.click()} className="h-8">
+          <UploadIcon /> {t("definition.yaml.import")}
         </Button>
-        {text !== saved && (
-          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => (setText(saved), setImported(undefined))}>
-            {t("definition.yaml.discard")}
-          </Button>
-        )}
+        <Button type="button" size="sm" variant="outline" onClick={exportFile} className="h-8">
+          <DownloadIcon /> {t("definition.yaml.export")}
+        </Button>
         <span className="ml-auto flex items-center gap-2">
-          {/* The file lands in the editor, to be looked over and saved like any other edit. */}
-          <input
-            ref={picker}
-            type="file"
-            accept=".yaml,.yml,application/yaml,text/yaml"
-            hidden
-            onChange={event => {
-              const file = event.target.files?.[0]
-              event.target.value = ""
-              if (!file) return
-              void file.text().then(content => (setText(content), setImported(file.name)))
+          {text !== saved && (
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => (setText(saved), setImported(undefined))} className="h-8">
+              {t("definition.yaml.discard")}
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy || text === saved}
+            onClick={() => {
+              setBusy(true)
+              void onSave(text).finally(() => setBusy(false))
             }}
-          />
-          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => picker.current?.click()}>
-            <UploadIcon /> {t("definition.yaml.import")}
-          </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={exportFile}>
-            <DownloadIcon /> {t("definition.yaml.export")}
+            className={ACTION}
+          >
+            {busy ? t("definition.yaml.saving") : t("definition.yaml.save")}
           </Button>
         </span>
       </div>

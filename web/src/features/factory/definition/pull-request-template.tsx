@@ -46,7 +46,7 @@ export function PullRequestTemplate({
       .finally(() => setReading(false))
   }
   return (
-    <div className="border-t px-3 py-2.5">
+    <div className="border-t px-4 py-3.5">
       <details>
         <summary className={FOLD}>
           {value.trim() || title.trim() || branch.trim() ? t("definition.prTemplate.summarySet") : t("definition.prTemplate.summaryNone")}

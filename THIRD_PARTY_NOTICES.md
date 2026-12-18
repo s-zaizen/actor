@@ -42,7 +42,7 @@ The settings page shows two services' marks beside their names, to say that acto
 - GitHub's Invertocat, `web/public/brands/github/` (`GitHub_Invertocat_Black.svg`, `GitHub_Invertocat_White.svg`), from the logo files at [GitHub's logo page](https://brand.github.com/foundations/logo), which allows a permitted logo to be used "to inform others that your project integrates with GitHub". GitHub and the Invertocat are trademarks of GitHub, Inc.
 - OpenRouter's glyph, `web/public/brands/openrouter/` (`glyph-grape.svg`, `glyph-volt.svg`), from [OpenRouter's brand page](https://openrouter.ai/brand), which asks that the marks not be stretched, recoloured or remixed. OpenRouter's name and marks are OpenRouter's.
 
-Anthropic allows its marks, Claude's among them, only in materials it has approved beforehand ([trademark guidelines](https://www.anthropic.com/legal/trademark-guidelines)), so actor shows none of them: Claude Code, the local model and the harness have icons of actor's own (`web/src/features/factory/connection-icons.tsx`), which take nothing from any of these marks. pi's logo is published without terms for its use, and is not shown either.
+Anthropic allows its marks, Claude's among them, only in materials it has approved beforehand ([trademark guidelines](https://www.anthropic.com/legal/trademark-guidelines)), so actor shows none of them: Claude Code, the local model and the harness have icons of actor's own (`web/src/features/factory/connection-icons.tsx`), which take nothing from any of these marks. pi's logo is published without terms for its use, and is not shown either: the harness choice shows pi by a letter π of actor's own drawing, which takes nothing from that logo.
 
 ## Not included
 

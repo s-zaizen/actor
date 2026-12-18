@@ -39,7 +39,7 @@ export function Companions({
     )
 
   return (
-    <div className="flex flex-col gap-2 border-t px-3 py-2.5">
+    <div className="flex flex-col gap-2.5 border-t px-4 py-3.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <span className="label">{t("definition.recipe.companions")}</span>
         {!recipe ? (
@@ -82,7 +82,7 @@ export function Companions({
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
-        <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>
+        <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)} className="h-8">
           <PencilIcon /> {t(recipe ? "definition.recipe.edit" : "definition.recipe.write")}
         </Button>
         {recipe &&
@@ -99,7 +99,7 @@ export function Companions({
               </Button>
             </>
           ) : (
-            <Button type="button" size="sm" variant="ghost" onClick={() => setResetting(true)}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setResetting(true)} className="h-8">
               {t("definition.recipe.reset")}
             </Button>
           ))}
@@ -112,7 +112,7 @@ export function Companions({
       {editing && (
         <RecipeEditor name={name} github={github} recipe={recipe} repositories={repositories} onSaved={onChanged} onClose={() => setEditing(false)} />
       )}
-      <div className="-mx-3 mt-0.5 border-t px-3 pt-2.5">
+      <div className="-mx-4 mt-1 border-t px-4 pt-3.5">
         <Variables repository={name} recipe={recipe} names={env} onChanged={onChanged} />
       </div>
     </div>

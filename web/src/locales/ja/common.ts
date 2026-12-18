@@ -32,6 +32,8 @@ export const common = {
   },
   save: "保存",
   copy: "コピー",
+  saved: "保存しました。",
+  attention: "設定が要ります",
   copied: "コピーしました",
   checking: "確認中…",
   recheck: "確認し直す",

@@ -1,6 +1,5 @@
 import { useEffect, useId, useState } from "react"
 
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { EFFORTS } from "@/lib/types"
@@ -8,35 +7,56 @@ import { EFFORTS } from "@/lib/types"
 /** Claude Code's own names for "the newest model of this family". */
 const ALIASES = ["fable", "opus", "sonnet", "haiku"]
 
-/** How much Claude Code thinks and does per turn. */
-export function EffortPicker({ value, onChange }: { value: string | null; onChange: (next: string | null) => void }) {
+/**
+ * A choice of the definition, as a native select under its label: customizable where the browser has it
+ * (`.select-base`), the system's own elsewhere. Each option is plain text that reads whole either way.
+ */
+function Choice({
+  label,
+  help,
+  value,
+  onChange,
+  children,
+}: {
+  label: string
+  help: string
+  value: string | null
+  onChange: (next: string | null) => void
+  children: React.ReactNode
+}) {
   const id = useId()
-  const items = [{ value: "", label: t("definition.model.default") }, ...EFFORTS.map(effort => ({ value: effort, label: effort }))]
   return (
     <div className="flex flex-col gap-1.5">
-      <span id={id} className="text-sm">
-        {t("definition.effort.label")}
-      </span>
-      <Select items={items} value={value ?? ""} onValueChange={next => onChange((next as string) || null)}>
-        <SelectTrigger aria-labelledby={id} aria-describedby={`${id}-help`} className="w-full max-w-md">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            <SelectItem value="">{t("definition.model.default")}</SelectItem>
-            {EFFORTS.map(effort => (
-              <SelectItem key={effort} value={effort}>
-                <span className="font-mono">{effort}</span>
-                <span className="text-xs text-muted-foreground">{t(`definition.effort.notes.${effort}`)}</span>
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+      <label htmlFor={id} className="text-sm">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value ?? ""}
+        onChange={event => onChange(event.target.value || null)}
+        aria-describedby={`${id}-help`}
+        className="select-base h-8 w-full max-w-md min-w-0 rounded-lg border border-field bg-transparent px-2.5 text-sm dark:bg-input/30"
+      >
+        {children}
+      </select>
       <p id={`${id}-help`} className="text-xs text-muted-foreground">
-        {t("definition.effort.help")}
+        {help}
       </p>
     </div>
+  )
+}
+
+/** How much Claude Code thinks and does per turn. */
+export function EffortPicker({ value, onChange }: { value: string | null; onChange: (next: string | null) => void }) {
+  return (
+    <Choice label={t("definition.effort.label")} help={t("definition.effort.help")} value={value} onChange={onChange}>
+      <option value="">{t("definition.model.default")}</option>
+      {EFFORTS.map(effort => (
+        <option key={effort} value={effort}>
+          {`${effort} — ${t(`definition.effort.notes.${effort}`)}`}
+        </option>
+      ))}
+    </Choice>
   )
 }
 
@@ -46,7 +66,6 @@ export function EffortPicker({ value, onChange }: { value: string | null; onChan
  */
 export function ModelPicker({ value, onChange, subagents = false }: { value: string | null; onChange: (next: string | null) => void; subagents?: boolean }) {
   const unset = subagents ? t("definition.model.sameAsStage") : t("definition.model.default")
-  const id = useId()
   const [models, setModels] = useState<{ id: string; name: string }[]>()
   const [error, setError] = useState<string>()
   useEffect(() => {
@@ -58,58 +77,41 @@ export function ModelPicker({ value, onChange, subagents = false }: { value: str
   // Only the families the account has; all of them while the list is not there. A name with a slash is OpenRouter's, not the account's.
   const aliases = ALIASES.filter(alias => !models || models.some(model => !model.id.includes("/") && model.id.includes(`-${alias}-`)))
   const listed = value === null || aliases.includes(value) || models?.some(model => model.id === value)
-  const items = [
-    { value: "", label: unset },
-    ...aliases.map(alias => ({ value: alias, label: t("definition.model.alias", { alias, family: `${alias[0].toUpperCase()}${alias.slice(1)}` }) })),
-    ...(models ?? []).map(model => ({ value: model.id, label: t("definition.model.named", { name: model.name, id: model.id }) })),
-    ...(listed ? [] : [{ value: value!, label: t("definition.model.unlisted", { model: value }) }]),
-  ]
   return (
-    <div className="flex flex-col gap-1.5">
-      <span id={id} className="text-sm">
-        {subagents ? t("definition.model.labelSubagents") : t("definition.model.label")}
-      </span>
-      <Select items={items} value={value ?? ""} onValueChange={next => onChange((next as string) || null)}>
-        <SelectTrigger aria-labelledby={id} aria-describedby={`${id}-help`} className="w-full max-w-md">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            <SelectItem value="">{unset}</SelectItem>
-            {!listed && <SelectItem value={value!}>{t("definition.model.unlisted", { model: value })}</SelectItem>}
-          </SelectGroup>
-          {aliases.length > 0 && (
-            <SelectGroup>
-              <SelectLabel>{t("definition.model.aliasesGroup")}</SelectLabel>
-              {aliases.map(alias => (
-                <SelectItem key={alias} value={alias}>
-                  <span className="font-mono">{alias}</span>
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          )}
-          {models && models.length > 0 && (
-            <SelectGroup>
-              <SelectLabel>{t("definition.model.pinGroup")}</SelectLabel>
-              {models.map(model => (
-                <SelectItem key={model.id} value={model.id}>
-                  {model.name}
-                  <span className="font-mono text-xs text-muted-foreground">{model.id}</span>
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          )}
-        </SelectContent>
-      </Select>
-      <p id={`${id}-help`} className="text-xs text-muted-foreground">
-        {subagents
+    <Choice
+      label={subagents ? t("definition.model.labelSubagents") : t("definition.model.label")}
+      help={
+        subagents
           ? t("definition.model.helpSubagents")
           : error
             ? t("definition.model.aliasesStill", { error })
             : models
               ? t("definition.model.helpListed")
-              : t("definition.model.helpLoading")}
-      </p>
-    </div>
+              : t("definition.model.helpLoading")
+      }
+      value={value}
+      onChange={onChange}
+    >
+      <option value="">{unset}</option>
+      {!listed && <option value={value!}>{t("definition.model.unlisted", { model: value })}</option>}
+      {aliases.length > 0 && (
+        <optgroup label={t("definition.model.aliasesGroup")}>
+          {aliases.map(alias => (
+            <option key={alias} value={alias}>
+              {t("definition.model.alias", { alias, family: `${alias[0].toUpperCase()}${alias.slice(1)}` })}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {models && models.length > 0 && (
+        <optgroup label={t("definition.model.pinGroup")}>
+          {models.map(model => (
+            <option key={model.id} value={model.id}>
+              {t("definition.model.named", { name: model.name, id: model.id })}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </Choice>
   )
 }

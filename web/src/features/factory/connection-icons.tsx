@@ -11,6 +11,7 @@ const INK: Record<string, string> = {
   d: "#33383d",
   r: "#ff6166",
   s: "#8a9092",
+  t: "#26a69a",
 }
 
 const ICONS = {
@@ -69,6 +70,25 @@ const ICONS = {
     "...gggggggggg...",
     ".....pp..pp.....",
     ".....pp..pp.....",
+    "................",
+  ],
+  // The letter pi, for the harness of that name: drawn here, not taken from its project's logo.
+  pi: [
+    "................",
+    "................",
+    "................",
+    "..tttttttttttt..",
+    "..tttttttttttt..",
+    ".....tt...tt....",
+    ".....tt...tt....",
+    ".....tt...tt....",
+    ".....tt...tt....",
+    ".....tt...tt....",
+    "....tt....tt....",
+    "....tt....tt.t..",
+    "...tt.....tttt..",
+    "................",
+    "................",
     "................",
   ],
   // A plug: what puts an agent to a model.

@@ -56,7 +56,7 @@ export function Stages({ value, onChange }: { value: Definition["stages"]; onCha
           type="button"
           variant="outline"
           size="xs"
-          className="h-7 border-dashed"
+          className="h-8 border-dashed"
           onClick={() => {
             const stageId = newStageId(value.map(entry => entry.id))
             onChange([...value, { id: stageId, title: "", prompt: "{{task}}\n\n{{feedback}}" }])
@@ -108,7 +108,7 @@ export function Stages({ value, onChange }: { value: Definition["stages"]; onCha
               type="button"
               variant="ghost"
               size="sm"
-              className="text-muted-foreground"
+              className="h-8 text-muted-foreground"
               disabled={value.length === 1}
               onClick={() => {
                 onChange(value.filter((_, at) => at !== index))

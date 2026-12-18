@@ -36,7 +36,7 @@ export const definition = {
     add: "足す",
     urlRequired: "GitHub の URL か owner/repo を入れてください。",
     duplicate: "{{github}} はもう入っています。",
-    help: "URL だけで使えます。環境、一緒に立ち上げるもの、セットアップ、テストは、最初のタスクで Claude Code がリポジトリを読んで手順書にします。人が入れるのは、キーなどの秘密の値だけです。",
+    help: "URL か owner/repo だけで使えます。環境・セットアップ・テストは、最初のタスクが読んで手順書にします。",
     base: "ベース",
     basePlaceholder: "既定のブランチ",
     remove: "{{github}} を外す",

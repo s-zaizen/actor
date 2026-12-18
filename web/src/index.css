@@ -334,6 +334,14 @@ main {
     background: var(--accent);
     font-weight: 600;
   }
+  .select-base optgroup {
+    padding-block-start: 0.25rem;
+    font-size: 0.6875rem;
+    color: var(--muted-foreground);
+  }
+  .select-base optgroup option {
+    color: var(--popover-foreground);
+  }
   /* A queued task's mark: hatched. */
   .hatch {
     background-image: repeating-linear-gradient(135deg, color-mix(in oklch, var(--foreground) 22%, transparent) 0 1px, transparent 1px 3px);

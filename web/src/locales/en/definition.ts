@@ -43,7 +43,7 @@ export const definition: typeof ja.definition = {
     add: "Add",
     urlRequired: "Enter a GitHub URL or owner/repo.",
     duplicate: "{{github}} is already in the list.",
-    help: "The URL is all it takes. On the first task, Claude Code reads the repository and writes its environment, what starts alongside it, its setup and its tests into a recipe. You only enter secrets such as keys.",
+    help: "A URL or owner/repo is all it takes. The first task reads the repository and writes its recipe: the environment, setup and tests.",
     base: "Base",
     basePlaceholder: "Default branch",
     remove: "Remove {{github}}",

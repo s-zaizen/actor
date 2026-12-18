@@ -93,16 +93,24 @@ export function Repositories({
                     type="button"
                     aria-current={at === index ? "true" : undefined}
                     onClick={() => setChosen(entry.github)}
-                    className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left hover:bg-muted/50 aria-[current]:bg-muted"
+                    className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-muted/50 aria-[current]:bg-muted"
                   >
-                    <span
-                      aria-hidden
-                      className={cn("size-2 shrink-0", waiting(entry.github) ? "border border-foreground/60 bg-highlight" : "border border-foreground/40")}
-                    />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-sm">{entry.name}</span>
                       <span className="truncate font-mono text-xs text-muted-foreground">{entry.github}</span>
                     </span>
+                    {/* How it stands, at the line's end as in the other tabs' lists: green once its recipe is written and wants nothing. */}
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "size-2 shrink-0",
+                        waiting(entry.github)
+                          ? "border border-foreground/60 bg-highlight"
+                          : known.find(candidate => candidate.github === entry.github)?.recipe
+                            ? "bg-added"
+                            : "border border-foreground/40",
+                      )}
+                    />
                     {waiting(entry.github) && <span className="sr-only">{t("definition.repositories.waiting")}</span>}
                   </button>
                 </li>
@@ -110,7 +118,14 @@ export function Repositories({
             </ul>
           </nav>
         )}
-        <div className="flex flex-col gap-1.5">
+        {/* Enter in the field adds, as the form's own submission: an input method's Enter that confirms a word does not. */}
+        <form
+          className="flex flex-col gap-1.5"
+          onSubmit={event => {
+            event.preventDefault()
+            add()
+          }}
+        >
           <label htmlFor={`${id}-url`} className="text-sm">
             {t("definition.repositories.url")}
           </label>
@@ -119,12 +134,7 @@ export function Repositories({
               id={`${id}-url`}
               value={url}
               onChange={event => (setUrl(event.target.value), setError(undefined))}
-              onKeyDown={event => {
-                if (event.key !== "Enter" || event.nativeEvent.isComposing) return
-                event.preventDefault()
-                add()
-              }}
-              placeholder="https://github.com/owner/repo"
+              placeholder="owner/repo"
               spellCheck={false}
               autoCapitalize="none"
               autoCorrect="off"
@@ -132,7 +142,7 @@ export function Repositories({
               aria-describedby={error ? `${id}-error` : `${id}-help`}
               className="h-8 min-w-0 flex-1 font-mono text-xs"
             />
-            <Button type="button" variant="outline" size="sm" onClick={add}>
+            <Button type="submit" variant="outline" size="sm" className="h-8 shrink-0">
               <PlusIcon /> {t("definition.repositories.add")}
             </Button>
           </div>
@@ -144,12 +154,12 @@ export function Repositories({
           <p id={`${id}-help`} className="text-xs leading-relaxed text-muted-foreground">
             {t("definition.repositories.help")}
           </p>
-        </div>
+        </form>
       </div>
       {repository && (
         // Drawn anew for each repository: what is folded open, typed or read into its parts belongs to that one.
         <section key={repository.github} aria-labelledby={`${id}-chosen`} className="min-w-0 border">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 pr-2 pl-3">
+          <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 py-2 pr-2 pl-3">
             <h2 id={`${id}-chosen`} className="min-w-0 flex-1 truncate font-mono text-sm">
               {repository.github}
             </h2>
@@ -164,13 +174,13 @@ export function Repositories({
               spellCheck={false}
               autoCapitalize="none"
               autoCorrect="off"
-              className="h-7 w-40 font-mono text-xs"
+              className="h-8 w-40 font-mono text-xs"
             />
-            <Button type="button" variant="ghost" size="sm" onClick={() => onChange(value.filter((_, at) => at !== index))}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onChange(value.filter((_, at) => at !== index))} className="h-8">
               <XIcon /> {t("definition.repositories.removeShort")}
             </Button>
           </div>
-          <div className="border-t px-3 py-2.5">
+          <div className="border-t px-4 py-3.5">
             <label className="flex w-fit cursor-pointer items-center gap-2 text-xs">
               <input
                 type="checkbox"
@@ -183,7 +193,7 @@ export function Repositories({
             </label>
           </div>
           {saved?.ownStages && (
-            <p className="border-t px-3 py-2.5 text-xs text-muted-foreground">
+            <p className="border-t px-4 py-3.5 text-xs text-muted-foreground">
               {t("definition.repositories.ownStages", { stages: saved.stages.map(stage => localize(stage.title)).join(" → ") })}
             </p>
           )}
@@ -210,7 +220,7 @@ export function Repositories({
               onChanged={onRecipeChanged}
             />
           ) : (
-            <p className="border-t px-3 py-2.5 text-xs text-muted-foreground">{t("definition.repositories.saveFirst")}</p>
+            <p className="border-t px-4 py-3.5 text-xs text-muted-foreground">{t("definition.repositories.saveFirst")}</p>
           )}
         </section>
       )}

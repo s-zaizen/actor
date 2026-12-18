@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PixelIcon } from "@/features/factory/connection-icons"
+import { ACTION, ListAndPanel, Panel, Part } from "@/features/factory/settings"
 import { useFactory } from "@/hooks/use-factory"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
@@ -19,9 +20,6 @@ const NEW_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new"
 /** Where OpenRouter's keys are made, and where its models are listed with their names. */
 const ROUTER_KEYS_URL = "https://openrouter.ai/settings/keys"
 const ROUTER_MODELS_URL = "https://openrouter.ai/models"
-
-/** A field's button, as high as the field and as wide as every other, so that the buttons stand in one column. */
-const ACTION = "h-8 w-24 shrink-0"
 
 /** The terms Claude Code is used under, which are Anthropic's. */
 const CLAUDE_CODE_TERMS_URL = "https://www.anthropic.com/legal/commercial-terms"
@@ -242,9 +240,13 @@ function HarnessChoice({ place, harness, note, onSave }: { place: string; harnes
   return (
     <fieldset disabled={busy} className="flex flex-col gap-1.5">
       <legend className="float-left mb-1.5 text-sm">{place}</legend>
-      <div className="clear-left flex flex-wrap gap-x-5 gap-y-1">
+      {/* Each choice a box with its icon, the native radio kept in it: the one chosen is marked by the radio and the box both. */}
+      <div className="clear-left flex flex-wrap gap-2">
         {HARNESSES.map(option => (
-          <label key={option} className="flex cursor-pointer items-center gap-2 text-sm">
+          <label
+            key={option}
+            className="flex h-9 cursor-pointer items-center gap-2.5 rounded-lg border px-3 text-sm hover:bg-muted/50 has-checked:border-foreground has-checked:bg-muted"
+          >
             <input
               type="radio"
               name={name}
@@ -261,6 +263,7 @@ function HarnessChoice({ place, harness, note, onSave }: { place: string; harnes
               }}
               className="size-4 accent-foreground"
             />
+            <PixelIcon name={option === "pi" ? "pi" : "claude"} className="size-4" />
             {harnessName(option)}
           </label>
         ))}
@@ -464,11 +467,6 @@ function RoutedModels({ models, onSave }: { models: string[]; onSave: (models: s
   )
 }
 
-/** One part of a connection's settings, under a line of its own, as a repository's parts are. */
-function Part({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-col gap-2.5 border-t px-4 py-4">{children}</div>
-}
-
 /** What the list holds: GitHub, the places models are asked, and the harness that runs the models of two of them. */
 type Entry = "github" | "models" | "harness"
 /** What has a mark or an icon of its own: the entries, and the three places under "models". */
@@ -523,7 +521,6 @@ function Place({ of, title, status, ok, children }: { of: Marked; title: string;
  * of the last two. The first that needs the operator is the one shown until another is chosen.
  */
 export function ConnectionsSection({ version = 0 }: { version?: number }) {
-  const id = useId()
   const { config, refreshConfig } = useFactory()
   const [state, setState] = useState<Connections>()
   const [chosen, setChosen] = useState<Entry>()
@@ -538,7 +535,7 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
     setState(await api.connect(kind, body))
     refreshConfig()
   }
-  const saved = () => void toast.success(t("shell.connections.saved"))
+  const saved = () => void toast.success(t("common.saved"))
 
   if (!state) return <Skeleton className="h-36" />
   const { claude, github, git, local, openrouter } = state
@@ -641,37 +638,12 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
           </>
         )}
       </p>
-      <div className="grid items-start gap-6 @3xl/page:grid-cols-[16rem_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-3">
-          <nav aria-label={t("shell.connections.list")}>
-            <ul className="flex flex-col border">
-              {entries.map(candidate => (
-                <li key={candidate.entry} className="border-b last:border-b-0">
-                  <button
-                    type="button"
-                    aria-current={candidate.entry === current.entry ? "true" : undefined}
-                    onClick={() => setChosen(candidate.entry)}
-                    className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-muted/50 aria-[current]:bg-muted"
-                  >
-                    <Mark of={candidate.entry} />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-sm">{candidate.title}</span>
-                      <span className="truncate text-xs text-muted-foreground">{candidate.status}</span>
-                    </span>
-                    {/* How it stands, apart from the mark: a mark is shown as its owner made it, with nothing laid on it. */}
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "size-2 shrink-0",
-                        candidate.ok === undefined ? "border border-foreground/40" : candidate.ok ? "bg-added" : "border border-foreground/60 bg-highlight",
-                      )}
-                    />
-                    {candidate.ok === false && <span className="sr-only">{t("shell.connections.attention")}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </nav>
+      <ListAndPanel
+        label={t("shell.connections.list")}
+        entries={entries.map(candidate => ({ ...candidate, key: candidate.entry, mark: <Mark of={candidate.entry} /> }))}
+        current={current.entry}
+        onChoose={key => setChosen(key as Entry)}
+        below={
           <button
             type="button"
             onClick={() => load(true)}
@@ -679,19 +651,10 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
           >
             {t("common.recheck")}
           </button>
-        </div>
-
+        }
+      >
         {/* Drawn anew for each entry: what is typed into its fields belongs to that one. */}
-        <section key={current.entry} aria-labelledby={`${id}-chosen`} className="min-w-0 border">
-          <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-2 pl-3">
-            <h2 id={`${id}-chosen`} className="text-sm font-medium">
-              {current.title}
-            </h2>
-            <span role="status" className={cn("min-w-0 flex-1 text-xs", current.ok === false ? "text-foreground" : "text-muted-foreground")}>
-              {current.status}
-            </span>
-          </div>
-
+        <Panel key={current.entry} entry={{ ...current, key: current.entry }}>
           {current.entry === "github" && (
             <>
               <Part>
@@ -812,8 +775,8 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
               </Part>
             </>
           )}
-        </section>
-      </div>
+        </Panel>
+      </ListAndPanel>
     </section>
   )
 }

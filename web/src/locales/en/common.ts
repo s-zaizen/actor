@@ -33,6 +33,8 @@ export const common: typeof ja.common = {
   },
   save: "Save",
   copy: "Copy",
+  saved: "Saved.",
+  attention: "needs setting",
   copied: "Copied",
   checking: "Checking…",
   recheck: "Check again",

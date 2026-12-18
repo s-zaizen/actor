@@ -1,6 +1,6 @@
 import { useId, useState } from "react"
 import { cn } from "cn"
-import { ClipboardPasteIcon, EyeIcon, EyeOffIcon, PlusIcon } from "lucide-react"
+import { ClipboardPasteIcon, EyeIcon, EyeOffIcon, PlusIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,6 +9,7 @@ import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { parseEnv } from "@/lib/recipe"
 import type { Recipe } from "@/lib/types"
+import { ACTION } from "@/features/factory/settings"
 
 const MONO = "font-mono text-xs md:text-xs"
 
@@ -83,16 +84,27 @@ function Variable({
             <Button
               type="button"
               size="sm"
+              className={ACTION}
               variant={state === "needed" ? "default" : "outline"}
               aria-label={t(set ? "definition.variables.replaceNamed" : "definition.variables.enterNamed", { name })}
               onClick={() => setDoing("entering")}
             >
               {t(set ? "definition.variables.replace" : "definition.variables.enter")}
             </Button>
-            {set && (
-              <Button type="button" size="sm" variant="ghost" aria-label={t("definition.variables.clear", { name })} onClick={() => setDoing("removing")}>
-                {t("definition.variables.remove")}
+            {set ? (
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("definition.variables.clear", { name })}
+                onClick={() => setDoing("removing")}
+                className="text-muted-foreground"
+              >
+                <XIcon />
               </Button>
+            ) : (
+              // Room for the ×, so that every line's buttons stand in one column.
+              <span aria-hidden className="size-7 shrink-0" />
             )}
           </div>
         )}
@@ -119,10 +131,10 @@ function Variable({
               aria-describedby={error ? `${id}-error` : undefined}
               className="min-w-48 flex-1"
             />
-            <Button type="submit" size="sm">
+            <Button type="submit" size="sm" className={ACTION}>
               {t("definition.variables.save")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => (setDoing(undefined), setValue(""), setError(undefined))}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => (setDoing(undefined), setValue(""), setError(undefined))} className="h-8">
               {t("definition.editor.cancel")}
             </Button>
           </div>
@@ -133,10 +145,10 @@ function Variable({
           <span role="status" id={`${id}-ask`} className="min-w-0 flex-1 text-xs text-muted-foreground">
             {t("definition.variables.removeAsk", { name })}
           </span>
-          <Button type="button" size="sm" variant="ghost" autoFocus aria-describedby={`${id}-ask`} onClick={() => setDoing(undefined)}>
+          <Button type="button" size="sm" variant="ghost" autoFocus aria-describedby={`${id}-ask`} onClick={() => setDoing(undefined)} className="h-8">
             {t("definition.editor.cancel")}
           </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => void save("")}>
+          <Button type="button" size="sm" variant="outline" onClick={() => void save("")} className={ACTION}>
             {t("definition.variables.removeConfirm")}
           </Button>
         </div>
@@ -263,10 +275,10 @@ function Adding({ repository, onChanged, onClose }: { repository: string; onChan
         {t("definition.variables.help")}
       </p>
       <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={busy}>
+        <Button type="submit" size="sm" disabled={busy} className={ACTION}>
           {t("definition.variables.save")}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+        <Button type="button" size="sm" variant="ghost" onClick={onClose} className="h-8">
           {t("definition.editor.cancel")}
         </Button>
       </div>
@@ -307,7 +319,7 @@ export function Variables({ repository, recipe, names, onChanged }: { repository
       {adding ? (
         <Adding repository={repository} onChanged={onChanged} onClose={() => setAdding(false)} />
       ) : (
-        <Button type="button" size="sm" variant="outline" className="mt-1 w-fit" onClick={() => setAdding(true)}>
+        <Button type="button" size="sm" variant="outline" className="mt-1 h-8 w-fit" onClick={() => setAdding(true)}>
           <PlusIcon /> {t("definition.variables.add")}
         </Button>
       )}

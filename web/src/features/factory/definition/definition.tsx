@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from "react"
+import { createContext, useContext, useId, useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { EffortPicker, ModelPicker } from "@/features/factory/definition/model"
@@ -10,6 +10,7 @@ import { useFactory } from "@/hooks/use-factory"
 import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import type { FactoryConfig } from "@/lib/types"
+import { Part } from "@/features/factory/settings"
 
 const pick = (config: FactoryConfig): Definition => ({
   repositories: config.repositories.map(({ name, github, base, pr_template, pr_title, pr_branch, pr_label }) => ({
@@ -119,20 +120,34 @@ export function RepositoriesPanel() {
 
 /** The model the stages run with, and the stages themselves. */
 export function LinePanel() {
+  const id = useId()
   const editing = useDefinition()
   if (!editing) return null
   const { draft, change } = editing
   return (
-    <div className="flex flex-col gap-8">
-      <section className="flex flex-col gap-4">
-        <h2 className="text-sm font-medium">{t("definition.section.rows.model")}</h2>
-        <ModelPicker value={draft.model} onChange={model => change({ model })} />
-        <EffortPicker value={draft.effort} onChange={effort => change({ effort })} />
-        <ModelPicker subagents value={draft.subagents} onChange={subagents => change({ subagents })} />
+    // Two boxes, as the other tabs' panels: the models, each choice a part of its own; and the stages.
+    <div className="flex flex-col gap-6">
+      <section aria-labelledby={`${id}-model`} className="border">
+        <h2 id={`${id}-model`} className="flex min-h-11 items-center px-3 text-sm font-medium">
+          {t("definition.section.rows.model")}
+        </h2>
+        <Part>
+          <ModelPicker value={draft.model} onChange={model => change({ model })} />
+        </Part>
+        <Part>
+          <EffortPicker value={draft.effort} onChange={effort => change({ effort })} />
+        </Part>
+        <Part>
+          <ModelPicker subagents value={draft.subagents} onChange={subagents => change({ subagents })} />
+        </Part>
       </section>
-      <section className="flex flex-col gap-4 border-t pt-6">
-        <h2 className="text-sm font-medium">{t("definition.section.rows.stages")}</h2>
-        <Stages value={draft.stages} onChange={stages => change({ stages })} />
+      <section aria-labelledby={`${id}-stages`} className="border">
+        <h2 id={`${id}-stages`} className="flex min-h-11 items-center px-3 text-sm font-medium">
+          {t("definition.section.rows.stages")}
+        </h2>
+        <Part>
+          <Stages value={draft.stages} onChange={stages => change({ stages })} />
+        </Part>
       </section>
     </div>
   )
