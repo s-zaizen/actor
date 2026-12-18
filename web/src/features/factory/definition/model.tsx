@@ -1,25 +1,26 @@
-import { useEffect, useId, useState } from "react"
+import { useId } from "react"
 
+import { useModels } from "@/hooks/use-models"
 import { t } from "@/i18n"
-import { api } from "@/lib/api"
+import { ALIASES, effortsOf, listedAs, takes } from "@/lib/models"
 import { EFFORTS } from "@/lib/types"
-
-/** Claude Code's own names for "the newest model of this family". */
-const ALIASES = ["fable", "opus", "sonnet", "haiku"]
 
 /**
  * A choice of the definition, as a native select under its label: customizable where the browser has it
- * (`.select-base`), the system's own elsewhere. Each option is plain text that reads whole either way.
+ * (`.select-base`), the system's own elsewhere. Each option is plain text that reads whole either way. A
+ * `warning` says what is wrong with the value chosen.
  */
 function Choice({
   label,
   help,
+  warning,
   value,
   onChange,
   children,
 }: {
   label: string
   help: string
+  warning?: string
   value: string | null
   onChange: (next: string | null) => void
   children: React.ReactNode
@@ -34,11 +35,17 @@ function Choice({
         id={id}
         value={value ?? ""}
         onChange={event => onChange(event.target.value || null)}
-        aria-describedby={`${id}-help`}
-        className="select-base h-8 w-full max-w-md min-w-0 rounded-lg border border-field bg-transparent px-2.5 text-sm dark:bg-input/30"
+        aria-invalid={warning ? true : undefined}
+        aria-describedby={warning ? `${id}-warning ${id}-help` : `${id}-help`}
+        className="select-base h-8 w-full max-w-md min-w-0 rounded-lg border border-field bg-transparent px-2.5 text-sm aria-invalid:border-destructive dark:bg-input/30"
       >
         {children}
       </select>
+      {warning && (
+        <p id={`${id}-warning`} className="text-xs text-destructive">
+          {warning}
+        </p>
+      )}
       <p id={`${id}-help`} className="text-xs text-muted-foreground">
         {help}
       </p>
@@ -46,14 +53,37 @@ function Choice({
   )
 }
 
-/** How much Claude Code thinks and does per turn. */
-export function EffortPicker({ value, onChange }: { value: string | null; onChange: (next: string | null) => void }) {
+/**
+ * How much the agent thinks and does per turn. The efforts the model does not take are listed but cannot be
+ * chosen. A stage's (`inherited` given) falls back on the definition's effort, which it names.
+ */
+export function EffortPicker({
+  value,
+  onChange,
+  model,
+  inherited,
+}: {
+  value: string | null
+  onChange: (next: string | null) => void
+  /** The model it is for, by name or alias; null for the agent's default. */
+  model: string | null
+  inherited?: { effort: string | null }
+}) {
+  const { models } = useModels()
+  const efforts = effortsOf(model, models)
+  const unset = inherited ? t("definition.effort.asDefinition", { value: inherited.effort ?? t("definition.model.default") }) : t("definition.model.default")
   return (
-    <Choice label={t("definition.effort.label")} help={t("definition.effort.help")} value={value} onChange={onChange}>
-      <option value="">{t("definition.model.default")}</option>
+    <Choice
+      label={inherited ? t("definition.effort.labelStage") : t("definition.effort.label")}
+      help={inherited ? t("definition.effort.helpStage") : t("definition.effort.help")}
+      warning={value && !takes(efforts, value) ? t("definition.effort.notTaken", { model: listedAs(model, models)?.name ?? model, effort: value }) : undefined}
+      value={value}
+      onChange={onChange}
+    >
+      <option value="">{unset}</option>
       {EFFORTS.map(effort => (
-        <option key={effort} value={effort}>
-          {`${effort} — ${t(`definition.effort.notes.${effort}`)}`}
+        <option key={effort} value={effort} disabled={!takes(efforts, effort)}>
+          {`${effort} — ${takes(efforts, effort) ? t(`definition.effort.notes.${effort}`) : t("definition.effort.notHere")}`}
         </option>
       ))}
     </Choice>
@@ -61,33 +91,44 @@ export function EffortPicker({ value, onChange }: { value: string | null; onChan
 }
 
 /**
- * Which model Claude Code runs: its default, the newest of a family, or one model the account can use.
- * With `subagents` it chooses the model of the subagents a stage starts, whose default is the stage's own model.
+ * Which model the agent runs: its default, the newest of a family, or one model there is to choose. With
+ * `subagents` it chooses the model of the subagents a stage starts, whose default is the stage's own model; with
+ * `stage` a stage's own, whose default is the definition's (`inherited`).
  */
-export function ModelPicker({ value, onChange, subagents = false }: { value: string | null; onChange: (next: string | null) => void; subagents?: boolean }) {
-  const unset = subagents ? t("definition.model.sameAsStage") : t("definition.model.default")
-  const [models, setModels] = useState<{ id: string; name: string }[]>()
-  const [error, setError] = useState<string>()
-  useEffect(() => {
-    api.models().then(
-      result => setModels(result.models),
-      cause => setError((cause as Error).message),
-    )
-  }, [])
-  // Only the families the account has; all of them while the list is not there. A name with a slash is OpenRouter's, not the account's.
-  const aliases = ALIASES.filter(alias => !models || models.some(model => !model.id.includes("/") && model.id.includes(`-${alias}-`)))
+export function ModelPicker({
+  value,
+  onChange,
+  kind = "definition",
+  inherited = null,
+}: {
+  value: string | null
+  onChange: (next: string | null) => void
+  kind?: "definition" | "subagents" | "stage"
+  inherited?: string | null
+}) {
+  const { models, error } = useModels()
+  const unset =
+    kind === "subagents"
+      ? t("definition.model.sameAsStage")
+      : kind === "stage"
+        ? t("definition.model.asDefinition", { value: inherited ?? t("definition.model.default") })
+        : t("definition.model.default")
+  // Only the families the account has; all of them while the list is not there.
+  const aliases = ALIASES.filter(alias => !models || listedAs(alias, models))
   const listed = value === null || aliases.includes(value) || models?.some(model => model.id === value)
   return (
     <Choice
-      label={subagents ? t("definition.model.labelSubagents") : t("definition.model.label")}
+      label={kind === "subagents" ? t("definition.model.labelSubagents") : kind === "stage" ? t("definition.model.labelStage") : t("definition.model.label")}
       help={
-        subagents
+        kind === "subagents"
           ? t("definition.model.helpSubagents")
-          : error
-            ? t("definition.model.aliasesStill", { error })
-            : models
-              ? t("definition.model.helpListed")
-              : t("definition.model.helpLoading")
+          : kind === "stage"
+            ? t("definition.model.helpStage")
+            : error
+              ? t("definition.model.aliasesStill", { error })
+              : models
+                ? t("definition.model.helpListed")
+                : t("definition.model.helpLoading")
       }
       value={value}
       onChange={onChange}

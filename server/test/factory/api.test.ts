@@ -73,6 +73,17 @@ describe("the page's API", () => {
       assert.deepEqual([model.status, model.body.error.en], [400, 'A model name cannot have spaces.'])
     })
 
+    it('is estimated by the runs of its stages before, with the model and effort it would be started with', async () => {
+      // No stage has run with this effort, and none of them is counted.
+      const answer = await get('/api/estimate?repo=app&effort=max')
+      assert.equal(answer.status, 200)
+      assert.deepEqual([answer.body.cost, answer.body.seconds, answer.body.runs], [0, 0, 0])
+      assert.ok(answer.body.missing.length > 0)
+      assert.equal((await get('/api/estimate?repo=nowhere')).status, 400)
+      const effort = await get('/api/estimate?repo=app&effort=enormous')
+      assert.deepEqual([effort.status, effort.body.error.en], [400, 'effort is one of low, medium, high, xhigh, max.'])
+    })
+
     it('comes with at most two hundred files', async () => {
       const form = new FormData()
       form.set('repo', 'app')

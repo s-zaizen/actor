@@ -91,6 +91,12 @@ export interface Factory {
   stages: Stage[]
 }
 
+/** The model and the effort a stage runs with, by name: a task's own choice, then the stage's, then the definition's; null for the agent's own default. */
+export const runsWith = (factory: Factory, stage: Pick<Stage, 'model' | 'effort'> | undefined, task?: { model: string | null; effort: string | null }) => ({
+  model: task?.model ?? stage?.model ?? factory.agent.model ?? null,
+  effort: task?.effort ?? stage?.effort ?? factory.agent.effort ?? null,
+})
+
 /** A stage as written in a file: its prompt inline, or the path of a file that holds it. */
 type StageEntry = {
   id: string

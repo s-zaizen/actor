@@ -7,6 +7,8 @@ import { run } from '../core/exec.ts'
 import { Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import { AGAIN, listed, openRouter, prefixed } from '../core/openrouter.ts'
+import { EFFORTS } from '../core/factory.ts'
+import type { Effort } from '../core/factory.ts'
 import { DATA } from '../core/paths.ts'
 import type { ModelSource } from '../core/source.ts'
 
@@ -21,6 +23,8 @@ import type { ModelSource } from '../core/source.ts'
 export interface Model {
   id: string
   name: string
+  /** The efforts it takes, for the page to offer no other; `null` where that is not known. */
+  efforts: Effort[] | null
 }
 
 /** What a question is asked with. */
@@ -57,6 +61,12 @@ const cut = (text: string) => (text.length > 600 ? `${text.slice(0, 600)}…` : 
 
 let cached: { token: string; at: number; models: Model[] } | undefined
 
+/** The efforts a Claude model takes, as Anthropic lists them: each level by itself, and none where it takes no effort at all. */
+export function claudeEfforts(effort: ({ supported: boolean } & Partial<Record<Effort, { supported: boolean } | null>>) | null | undefined): Effort[] | null {
+  if (!effort) return null
+  return effort.supported ? EFFORTS.filter(level => effort[level]?.supported) : []
+}
+
 /**
  * Claude's models, newest first. Asked of Anthropic with the same
  * token Claude Code runs on, and kept for ten minutes.
@@ -68,7 +78,8 @@ async function claudeModels(): Promise<Model[]> {
   // The token is an OAuth token, not an API key: it goes in the Authorization header, with this beta.
   const client = new Anthropic({ authToken: token, apiKey: null, defaultHeaders: { 'anthropic-beta': 'oauth-2025-04-20' } })
   const models: Model[] = []
-  for await (const model of client.models.list({ limit: 100 })) models.push({ id: model.id, name: model.display_name })
+  for await (const model of client.models.list({ limit: 100 }))
+    models.push({ id: model.id, name: model.display_name, efforts: claudeEfforts(model.capabilities?.effort) })
   cached = { token, at: Date.now(), models }
   return models
 }
@@ -188,11 +199,11 @@ async function askOwn<T>(local: From<'own'>, text: string, schema: object, { onS
   }
 }
 
-/** The model the operator serves themselves, when one is set: the one model its API is asked for. */
+/** The model the operator serves themselves, when one is set: the one model its API is asked for. What efforts it takes, it does not say. */
 export const own = {
   async models(): Promise<Model[]> {
     const local = localModel()
-    return local ? [{ id: local.model, name: local.model }] : []
+    return local ? [{ id: local.model, name: local.model, efforts: null }] : []
   },
   async status(): Promise<Localized | null> {
     const local = localModel()
@@ -201,16 +212,16 @@ export const own = {
   ask: askOwn,
 } satisfies Connection<From<'own'>>
 
-/** The models of OpenRouter's that were chosen on the settings page, by actor's names for them. One OpenRouter does not answer for keeps its name. */
+/** The models of OpenRouter's that were chosen on the settings page, by actor's names for them. One OpenRouter does not answer for keeps its name, and no word on its efforts. */
 async function routedModels(): Promise<Model[]> {
   if (!openrouterKey()) return []
   return Promise.all(
     openrouterModels().map(async name => ({
       id: prefixed(name),
-      name: await listed(name).then(
-        model => model.name,
-        () => name,
-      ),
+      ...(await listed(name).then(
+        model => ({ name: model.name, efforts: model.efforts }),
+        () => ({ name, efforts: null }),
+      )),
     })),
   )
 }

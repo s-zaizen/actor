@@ -10,6 +10,8 @@ export interface RouterModel {
   name: string
   tools?: boolean
   reasoning?: boolean
+  /** The efforts it takes when it thinks, highest first, in OpenRouter's words; every effort when left out. */
+  efforts?: string[]
   images?: boolean
   /** Tokens it reads, and tokens it answers with at most; `null` where OpenRouter does not say. */
   context?: number | null
@@ -85,6 +87,8 @@ function model(id: string, has: RouterModel) {
     top_provider: { context_length: has.context ?? null, max_completion_tokens: has.output === undefined ? 32_000 : has.output, is_moderated: false },
     per_request_limits: null,
     supported_parameters: parameters(has),
+    // A model that does not think has no word on efforts.
+    ...(has.reasoning === false ? {} : { reasoning: { mandatory: false, supported_efforts: has.efforts ?? null } }),
     default_parameters: null,
     supported_voices: null,
     knowledge_cutoff: null,

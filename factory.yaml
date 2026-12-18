@@ -11,8 +11,9 @@ repositories:
 agent:
   # A Claude Code model alias or full model name.
   model: opus
-  # low, medium, high, xhigh or max; Claude Code's own default when left out.
-  # effort: high
+  # low, medium, high, xhigh or max; Claude Code's own default when left out. The stages that read the
+  # request and judge the result have their own below.
+  effort: medium
   # The model the subagents of a stage run on; the stage's own model when left out.
   # subagents: sonnet
 
@@ -28,6 +29,8 @@ agent:
 # of its own; a line of the first kind opens a step, and the page puts the tool calls that follow under it. Nothing
 # holds Claude Code to them: what else it says is shown as it is. Without `log` it comments as it likes.
 # A stage's own `model` and `effort` replace the ones under `agent` for that stage; a task's own choice comes before both.
+# Planning and verifying think harder here than implementing: a misread request or a missed failure costs more
+# than the thinking does.
 # The stages run in the order of the list. Two conditions, each a sentence, bend that:
 # `skip` is when the task goes past the stage (the stage before judges it, by what it found);
 # `gate` is when the task waits for the operator after the stage, as a task told to wait there does.
@@ -35,6 +38,7 @@ stages:
   - id: plan
     title: { ja: 計画, en: Plan }
     prompt: stages/plan.md
+    effort: high
     gate: "The plan changes a database schema, a public API, or how people sign in or what they may access."
     log:
       - { key: step, title: { ja: 手順, en: Step }, description: "What you are about to look into and what for, in one short line, before its first tool call. A step is one piece of work a person would name, not one command." }
@@ -59,6 +63,7 @@ stages:
   - id: verify
     title: { ja: 検証, en: Verify }
     prompt: stages/verify.md
+    effort: high
     log:
       - { key: step, title: { ja: 検査, en: Check }, description: "What you are about to check and how, in one short line, before its first tool call. One step per check a reviewer would name." }
       - { key: found, title: { ja: 結果, en: Result }, description: "How it went, in one line: passed, failed with the cause, or why it could not be run." }

@@ -5,6 +5,7 @@ import { MAX_BYTES, MAX_FILES, cleanPath, copyAttachments, saveAttachment } from
 import { comparison, originalOf } from '../comparison.ts'
 import { createTask, eventsAfter, getDiff, getEvent, getTask, listTasks, updateTask } from '../db.ts'
 import { loadFactory } from '../definition.ts'
+import { estimate } from '../flows.ts'
 import { forPage } from '../record.ts'
 import { shotFile } from './agents.ts'
 import { bus } from '../events.ts'
@@ -86,6 +87,16 @@ routes.post('/api/tasks', async c => {
   }
   start(id)
   return c.json(task, 201)
+})
+
+/** What a task of a repository would cost and take, with the model and effort it would be started with, by what its stages took before. */
+routes.get('/api/estimate', c => {
+  const factory = loadFactory()
+  const repo = c.req.query('repo') ?? ''
+  if (!repositoryOf(factory, repo)) return c.json({ error: 'Choose a repository from factory.yaml.' }, 400)
+  const choice = chosen({ model: c.req.query('model'), effort: c.req.query('effort') })
+  if ('error' in choice) return c.json(choice, 400)
+  return c.json(estimate(factory, repo, choice))
 })
 
 routes.get('/api/tasks/:id', c => {

@@ -4,10 +4,12 @@ import type {
   Comparison,
   Connections,
   Equipment,
+  Estimate,
   FactoryAnalytics,
   FactoryConfig,
   FoundSkill,
   Improvements,
+  ListedModel,
   LlmMetrics,
   LogEntry,
   Nodes,
@@ -62,8 +64,13 @@ export const api = {
   }) => request<{ ok: true }>("/api/factory", definition),
   /** A repository's own pull request template, read from GitHub. */
   prTemplate: (github: string, base: string) => request<{ path: string; template: string }>("/api/github/pr-template", { github, base }),
-  /** The models the connected Claude account can use, newest first. */
-  models: () => request<{ models: { id: string; name: string }[] }>("/api/models"),
+  /** The models there are to choose: the local model's, OpenRouter's chosen ones, then the connected Claude account's, newest first. */
+  models: () => request<{ models: ListedModel[] }>("/api/models"),
+  /** What a task of a repository would cost and take, with a model and an effort of its own or the definition's. */
+  estimate: (repo: string, choice: { model?: string; effort?: string }) =>
+    request<Estimate>(
+      `/api/estimate?${new URLSearchParams({ repo, ...(choice.model ? { model: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}) })}`,
+    ),
   /** The whole definition as YAML, and saving it as written. */
   factoryYaml: () => request<{ text: string }>("/api/factory/yaml"),
   saveFactoryYaml: (text: string) => request<{ ok: true }>("/api/factory/yaml", { text }),

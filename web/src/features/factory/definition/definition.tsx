@@ -135,10 +135,10 @@ export function LinePanel() {
           <ModelPicker value={draft.model} onChange={model => change({ model })} />
         </Part>
         <Part>
-          <EffortPicker value={draft.effort} onChange={effort => change({ effort })} />
+          <EffortPicker value={draft.effort} model={draft.model} onChange={effort => change({ effort })} />
         </Part>
         <Part>
-          <ModelPicker subagents value={draft.subagents} onChange={subagents => change({ subagents })} />
+          <ModelPicker kind="subagents" value={draft.subagents} onChange={subagents => change({ subagents })} />
         </Part>
       </section>
       <section aria-labelledby={`${id}-stages`} className="border">
@@ -146,7 +146,7 @@ export function LinePanel() {
           {t("definition.section.rows.stages")}
         </h2>
         <Part>
-          <Stages value={draft.stages} onChange={stages => change({ stages })} />
+          <Stages value={draft.stages} onChange={stages => change({ stages })} model={draft.model} effort={draft.effort} />
         </Part>
       </section>
     </div>

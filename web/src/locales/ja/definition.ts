@@ -199,8 +199,10 @@ export const definition = {
   model: {
     label: "Claude Code のモデル",
     labelSubagents: "サブエージェントのモデル",
+    labelStage: "この段階のモデル",
     default: "Claude Code の既定",
     sameAsStage: "段階と同じモデル",
+    asDefinition: "定義のモデル（{{value}}）",
     alias: "{{alias}} — 最新の {{family}}",
     named: "{{name}}（{{id}}）",
     unlisted: "{{model}}（一覧にありません）",
@@ -210,9 +212,14 @@ export const definition = {
     aliasesStill: "{{error}} 別名は選べます。",
     helpListed: "接続中の Claude アカウントで使えるモデルを、Anthropic から取得しています。",
     helpLoading: "モデルの一覧を取得しています…",
+    helpStage: "空なら、上で選んだ定義のモデルを使います。タスクでモデルを選んだときは、そちらが先です。",
   },
   effort: {
     label: "effort（考える深さ）",
+    labelStage: "この段階の effort",
+    asDefinition: "定義の effort（{{value}}）",
+    notHere: "このモデルでは使えません",
+    notTaken: "{{model}} は {{effort}} を受け付けません。受け付ける段を選んでください。",
     notes: {
       low: "速くて安い。はっきりした小さな作業向け",
       medium: "ふだんのコーディング向け",
@@ -220,7 +227,9 @@ export const definition = {
       xhigh: "とくに難しい長時間の作業向け。トークンをかなり使う",
       max: "上限を試すとき向け。遅く、とても多く使う",
     },
-    help: "高いほどよく考え、道具を多く使い、時間とトークンがかかります。すべての段階に同じ値を使います。",
+    help: "高いほどよく考え、道具を多く使い、時間とトークンがかかります。effort を決めていない段階は、この値を使います。",
+    helpStage:
+      "空なら、上で選んだ定義の effort を使います。計画や検証のように、読み違いや見落としが高くつく段階では上げると効きます。タスクで effort を選んだときは、すべての段階がその値になります。",
   },
   stages: {
     label: "段階",
@@ -237,7 +246,6 @@ export const definition = {
     /** After the code `{{feedback}}`. */
     feedbackIs: " は差し戻しや途中の指示に置き換わります。",
     reportFormat: "報告の形式: {{sections}}。この段階の最後の報告は、この項目のとおりに出ます。項目は YAML の report で変えられます。",
-    ownModel: "この段階のモデル: {{model}}。タスクごとの指定があれば、そちらが先です。YAML の model と effort で変えられます。",
     skip: "次のときは、この段階を飛ばします: {{when}} 前の段階が、調べた結果から判断します。YAML の skip で変えられます。",
     gate: "確認: 次のときは、この段階のあとで確認を待ちます: {{when}} YAML の gate で変えられます。",
     logFormat: "途中の記録: {{lines}}。作業中はこの行を書き、画面は作業を手順ごとに表示します。行の種類は YAML の log で変えられます。",

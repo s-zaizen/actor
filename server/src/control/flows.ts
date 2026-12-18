@@ -2,6 +2,8 @@ import { eventsAfter, listTasks, logsSince } from './db.ts'
 import type { LogEntry } from './db.ts'
 import { median } from './metrics.ts'
 import { stageRuns } from './runs.ts'
+import { forRepository, runsWith } from '../core/factory.ts'
+import type { Factory } from '../core/factory.ts'
 import type { Localized } from '../core/i18n.ts'
 
 /**
@@ -246,9 +248,9 @@ export function reviewedRepeats(span: number): TaskFlow[] {
     .map(task => ({ ...flowOf(task, now), outcome: 'review' as const }))
 }
 
-/** `factoryAnalytics` over a span, with the versions of the stages that ran in it read from the journal. */
-export function analyticsOver(span: number): unknown {
-  const versions = logsSince('stage', new Date(Date.now() - span).toISOString())
+/** The runs of stages that ended in a span of time, as the journal has them: what each ran with, how long it took and what it cost. */
+function stageVersions(span: number) {
+  return logsSince('stage', new Date(Date.now() - span).toISOString())
     .map(
       entry =>
         entry.data as {
@@ -262,5 +264,43 @@ export function analyticsOver(span: number): unknown {
     )
     .filter(data => data.version && data.seconds !== null)
     .map(data => ({ stage: data.stage, repo: data.repo ?? '', title: data.title, version: data.version!, seconds: data.seconds!, cost: data.cost ?? 0 }))
-  return factoryAnalytics(span, versions)
+}
+
+/** `factoryAnalytics` over a span, with the versions of the stages that ran in it read from the journal. */
+export function analyticsOver(span: number): unknown {
+  return factoryAnalytics(span, stageVersions(span))
+}
+
+/** How far back the runs an estimate is made of go. */
+export const ESTIMATED_FROM = 30 * 86_400_000
+
+/** What a task would cost and take, by the runs of its stages before; the stages none of whose runs could be counted are named. */
+export interface Estimate {
+  cost: number
+  seconds: number
+  /** The runs of stages it was made of. */
+  runs: number
+  missing: Localized[]
+}
+
+/**
+ * What a task of a repository would cost and take, with a model and an effort of its own or the definition's: for
+ * each of its stages, the median of that stage's runs of the last thirty days on the same model and effort,
+ * whatever its instructions were then. A stage with no such run is left out of the sums, and named.
+ */
+export function estimate(factory: Factory, repo: string, choice: { model: string | null; effort: string | null }): Estimate {
+  const versions = stageVersions(ESTIMATED_FROM)
+  const result: Estimate = { cost: 0, seconds: 0, runs: 0, missing: [] }
+  for (const stage of forRepository(factory, repo).stages) {
+    const { model, effort } = runsWith(factory, stage, choice)
+    const runs = versions.filter(run => run.repo === repo && run.stage === stage.id && run.version.model === model && run.version.effort === effort)
+    if (!runs.length) {
+      result.missing.push(stage.title)
+      continue
+    }
+    result.cost += median(runs.map(run => run.cost))
+    result.seconds += median(runs.map(run => run.seconds))
+    result.runs += runs.length
+  }
+  return result
 }

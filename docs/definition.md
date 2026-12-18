@@ -10,12 +10,13 @@ repositories:
 
 agent:
   model: opus
-  effort: high
+  effort: medium
 
 stages:
   - id: plan
     title: { ja: 計画, en: Plan }
     prompt: stages/plan.md
+    effort: high
     report:
       - { key: approach, title: { ja: 方針, en: Approach }, type: text, description: "How you will do it, in two or three sentences." }
 ```
@@ -42,7 +43,9 @@ Each entry is named (`app` above) and the name is what the page shows.
 | `effort` | `low`, `medium`, `high`, `xhigh` or `max`. Claude Code's own default when left out. |
 | `subagents` | The model the subagents of a stage run on. The stage's own model when left out. |
 
-A stage can have a `model` and an `effort` of its own, and a task can be given its own in the composer. The task's choice comes first, then the stage's, then the agent's.
+A stage can have a `model` and an `effort` of its own, and a task can be given its own in the composer. The task's choice comes first, then the stage's, then the agent's. A task's effort replaces every stage's. The shipped definition plans and verifies at `high` and implements at the agent's `medium`.
+
+The settings page, the composer and the Compare tab offer only the efforts the model takes, as Anthropic and OpenRouter list them; the others are shown but cannot be chosen. Of your own model nothing is known, and every effort can be chosen. An effort written in the YAML, or the definition's where a task's model does not take it, goes to the agent as it is: Claude Code and pi take the nearest the model has, and OpenRouter gives a model the nearest one it has.
 
 ## Stages
 
@@ -56,7 +59,7 @@ Each stage is one `claude -p` call in the task's environment. All the stages of 
 | `instructions` | The instructions themselves, in place of `prompt`. The settings page saves stages this way. |
 | `report` | The form the stage's final answer has to fit (below). Without one the stage ends in free text. |
 | `log` | The kinds of lines its running record is made of (below). |
-| `model`, `effort` | The stage's own, in place of the agent's. |
+| `model`, `effort` | The stage's own, in place of the agent's. The settings page chooses them under the stage's instructions. |
 | `skip` | A condition, in words, under which the task goes past this stage (below). |
 | `gate` | A condition, in words, under which the task waits for the operator after this stage (below). |
 

@@ -6,11 +6,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
 import { useFactory } from "@/hooks/use-factory"
+import { useModels } from "@/hooks/use-models"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
+import { effortsOfTask, takes } from "@/lib/models"
 import { EFFORTS } from "@/lib/types"
-import { size } from "@/lib/format"
+import type { Estimate } from "@/lib/types"
+import { cost, duration, size } from "@/lib/format"
 
 const REPO_KEY = "actor.repo"
 const HOLD_KEY = "actor.hold"
@@ -57,7 +60,9 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   // A model and an effort for this task alone; the definition's when left as they are. Not remembered: the next task starts from the definition again.
   const [model, setModel] = useState<string>()
   const [effort, setEffort] = useState<string>()
-  const [models, setModels] = useState<{ id: string; name: string }[]>([])
+  // Without the list the definition's model is still there to run with.
+  const { models = [] } = useModels()
+  const [estimated, setEstimated] = useState<Estimate>()
   const [sending, setSending] = useState(false)
   const [files, setFiles] = useState<Attached[]>([])
   const [dragging, setDragging] = useState(false)
@@ -71,14 +76,33 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   // Waiting after the last stage is the review itself, so a line of one stage has nothing to hold at.
   const stages = selected?.stages ?? config?.stages ?? []
   const first = stages.length > 1 ? stages[0] : undefined
+  // The efforts every stage takes on the model it would run on; the others cannot be chosen.
+  const efforts = effortsOfTask(stages, model, config?.model, models)
+  const claudeDefault = t("shell.composer.claudeDefault")
+  // The definition's effort, or each stage's where a stage has its own.
+  const definedEffort = stages.some(stage => stage.effort)
+    ? stages.map(stage => `${localize(stage.title)} ${stage.effort ?? config?.effort ?? claudeDefault}`).join(t("common.list.separator"))
+    : (config?.effort ?? claudeDefault)
 
+  // What the task would cost and take, asked again whenever what it would run with changes.
+  const repoName = selected?.name
   useEffect(() => {
-    // Without the list the definition's model is still there to run with.
-    api.models().then(
-      result => setModels(result.models),
-      () => {},
+    if (!repoName) return
+    let live = true
+    api.estimate(repoName, { model, effort }).then(
+      found => live && setEstimated(found),
+      () => live && setEstimated(undefined),
     )
-  }, [])
+    return () => {
+      live = false
+    }
+  }, [repoName, model, effort])
+
+  /** A model for this task alone; an effort it does not take goes back to the definition's. */
+  const chooseModel = (next: string | undefined) => {
+    setModel(next)
+    if (effort && !takes(effortsOfTask(stages, next, config?.model, models), effort)) setEffort(undefined)
+  }
 
   // `c` anywhere outside a field starts a new request.
   useEffect(() => {
@@ -246,12 +270,12 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
             <DropdownMenuContent className="max-h-96 min-w-64">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{t("shell.composer.modelLabel")}</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => setModel(undefined)}>
-                  <span className="flex-1">{t("shell.composer.asDefined", { value: config?.model ?? t("shell.composer.claudeDefault") })}</span>
+                <DropdownMenuItem onClick={() => chooseModel(undefined)}>
+                  <span className="flex-1">{t("shell.composer.asDefined", { value: config?.model ?? claudeDefault })}</span>
                   {!model && <CheckIcon />}
                 </DropdownMenuItem>
                 {models.map(entry => (
-                  <DropdownMenuItem key={entry.id} onClick={() => setModel(entry.id)}>
+                  <DropdownMenuItem key={entry.id} onClick={() => chooseModel(entry.id)}>
                     <span className="flex-1">{entry.name}</span>
                     {entry.id === model && <CheckIcon />}
                   </DropdownMenuItem>
@@ -283,14 +307,16 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{t("definition.effort.label")}</DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => setEffort(undefined)}>
-                  <span className="flex-1">{t("shell.composer.asDefined", { value: config?.effort ?? t("shell.composer.claudeDefault") })}</span>
+                  <span className="flex-1 text-pretty">{t("shell.composer.asDefined", { value: definedEffort })}</span>
                   {!effort && <CheckIcon />}
                 </DropdownMenuItem>
                 {EFFORTS.map(level => (
-                  <DropdownMenuItem key={level} onClick={() => setEffort(level)}>
+                  <DropdownMenuItem key={level} disabled={!takes(efforts, level)} onClick={() => setEffort(level)}>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="font-mono">{level}</span>
-                      <span className="text-xs text-pretty text-muted-foreground">{t(`definition.effort.notes.${level}`)}</span>
+                      <span className="text-xs text-pretty text-muted-foreground">
+                        {takes(efforts, level) ? t(`definition.effort.notes.${level}`) : t("shell.composer.notTaken")}
+                      </span>
                     </span>
                     {level === effort && <CheckIcon />}
                   </DropdownMenuItem>
@@ -339,6 +365,18 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
           .join(" → ")}{" "}
         → [{t("common.steps.review")}] → {t("common.steps.publish")}
       </p>
+      {estimated && (
+        <p className="label mt-1 px-0.5">
+          {estimated.runs === 0
+            ? t("shell.composer.estimateNone")
+            : t(estimated.missing.length ? "shell.composer.estimatePart" : "shell.composer.estimate", {
+                cost: cost(estimated.cost),
+                time: duration(estimated.seconds * 1000),
+                runs: estimated.runs,
+                missing: estimated.missing.map(title => localize(title)).join(t("common.list.separator")),
+              })}
+        </p>
+      )}
     </form>
   )
 }

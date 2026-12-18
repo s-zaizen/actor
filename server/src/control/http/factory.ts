@@ -122,7 +122,7 @@ routes.post('/api/factory', async c => {
         ? { report: stage.report.map(section => ({ ...section, title: mapped(readLocalized(section?.title), text => text.trim()) })) }
         : {}),
       ...(stage.log?.length ? { log: stage.log.map(line => ({ ...line, title: mapped(readLocalized(line?.title), text => text.trim()) })) } : {}),
-      // The page's rows do not edit these; they come back as the page was given them.
+      // The stage's model and effort as the page chose them; its conditions as the page was given them.
       ...flowOf(stage),
     })),
   }

@@ -5,6 +5,7 @@ import { ArrowLeftIcon, ArrowRightIcon, PlusIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { EffortPicker, ModelPicker } from "@/features/factory/definition/model"
 import type { Definition } from "@/features/factory/definition/shared"
 import { language, localize, t } from "@/i18n"
 import type { Localized } from "@/i18n"
@@ -17,8 +18,18 @@ const newStageId = (taken: string[]) => {
 /** A title after an edit: a plain one stays plain, one with translations changes in the language in use only. */
 const retitle = (title: Localized, value: string): Localized => (typeof title === "string" ? value : { ...title, [language()]: value })
 
-/** The line's stages: their order, and the name and prompt of the one picked. */
-export function Stages({ value, onChange }: { value: Definition["stages"]; onChange: (next: Definition["stages"]) => void }) {
+/** The line's stages: their order, and the name, prompt, model and effort of the one picked. `model` and `effort` are the definition's. */
+export function Stages({
+  value,
+  onChange,
+  model,
+  effort,
+}: {
+  value: Definition["stages"]
+  onChange: (next: Definition["stages"]) => void
+  model: string | null
+  effort: string | null
+}) {
   const id = useId()
   const [selected, setSelected] = useState(value[0]?.id)
   const index = Math.max(
@@ -145,13 +156,18 @@ export function Stages({ value, onChange }: { value: Definition["stages"]; onCha
                 ? t("definition.stages.logFormat", { lines: stage.log.map(line => localize(line.title)).join(t("definition.listSeparator")) })
                 : t("definition.stages.logNone")}
             </p>
-            {(stage.model || stage.effort) && (
-              <p className="text-xs text-muted-foreground">
-                {t("definition.stages.ownModel", { model: [stage.model, stage.effort].filter(Boolean).join(" / ") })}
-              </p>
-            )}
             {stage.skip && <p className="text-xs text-muted-foreground">{t("definition.stages.skip", { when: stage.skip })}</p>}
             {stage.gate && <p className="text-xs text-muted-foreground">{t("definition.stages.gate", { when: stage.gate })}</p>}
+          </div>
+          {/* Left empty, the definition's; a task's own choice comes before both. */}
+          <div className="grid gap-3 @3xl/page:grid-cols-2">
+            <ModelPicker kind="stage" inherited={model} value={stage.model ?? null} onChange={next => set({ model: next ?? undefined })} />
+            <EffortPicker
+              inherited={{ effort }}
+              model={stage.model ?? model}
+              value={stage.effort ?? null}
+              onChange={next => set({ effort: next ?? undefined })}
+            />
           </div>
         </div>
       )}

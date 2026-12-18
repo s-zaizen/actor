@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { createTask, listLogs, updateTask } from '../../src/control/db.ts'
 import { loadFactory } from '../../src/control/definition.ts'
 import { emit, set } from '../../src/control/events.ts'
-import { analyticsOver, factoryAnalytics, isArrival, reviewedRepeats } from '../../src/control/flows.ts'
+import { analyticsOver, estimate, factoryAnalytics, isArrival, reviewedRepeats } from '../../src/control/flows.ts'
 import type { TaskFlow } from '../../src/control/flows.ts'
 import type { Localized } from '../../src/core/i18n.ts'
 import type { TaskPatch } from '../../src/core/task.ts'
@@ -538,7 +538,10 @@ describe('factoryAnalytics', () => {
 
 describe('analyticsOver', () => {
   it("reads the versions of the stages from the journal: each stage's runs in the span by the instructions, model and effort they ran with", () => {
-    const model = loadFactory().agent.model ?? null
+    const factory = loadFactory()
+    const model = factory.agent.model ?? null
+    // Each stage's own effort, else the definition's.
+    const effort = (stage: string) => factory.stages.find(entry => entry.id === stage)?.effort ?? factory.agent.effort ?? null
     asked('versions', 0)
     prepared('versions', 1, 9)
     ran('versions', 'plan', 10, 20, 1)
@@ -555,15 +558,52 @@ describe('analyticsOver', () => {
     assert.deepEqual(
       versions.map(entry => [entry.stage, entry.repo, entry.version.model, entry.version.effort, entry.runs, entry.seconds, entry.cost]),
       [
-        ['plan', 'app', model, null, 1, 600, 1],
-        ['implement', 'app', model, null, 1, 1800, 2],
-        ['plan', 'app', 'claude-sonnet', null, 1, 900, 0.4],
-        ['implement', 'app', 'claude-sonnet', null, 1, 1200, 0.6],
+        ['plan', 'app', model, effort('plan'), 1, 600, 1],
+        ['implement', 'app', model, effort('implement'), 1, 1800, 2],
+        ['plan', 'app', 'claude-sonnet', effort('plan'), 1, 900, 0.4],
+        ['implement', 'app', 'claude-sonnet', effort('implement'), 1, 1200, 0.6],
       ],
     )
     // The instructions are named by what they say: the same stage's are the same in both tasks.
     assert.equal(versions[0].version.instructions, versions[2].version.instructions)
     assert.notEqual(versions[0].version.instructions, versions[1].version.instructions)
+  })
+})
+
+describe('estimate', () => {
+  it("adds up the middle of each stage's runs of the last thirty days on the model and effort a task would run with, and names the stages with none", () => {
+    const factory = loadFactory()
+    // Older than thirty days, and so out of it.
+    asked('estimate-long-ago', 0)
+    ran('estimate-long-ago', 'plan', 1, 100, 50)
+    at(31 * 24 * 60)
+    asked('estimate-first', 31 * 24 * 60 + 1)
+    ran('estimate-first', 'plan', 31 * 24 * 60 + 10, 31 * 24 * 60 + 20, 1)
+    ran('estimate-first', 'implement', 31 * 24 * 60 + 20, 31 * 24 * 60 + 50, 3)
+    arrived('estimate-first', 31 * 24 * 60 + 50)
+    asked('estimate-second', 31 * 24 * 60 + 100)
+    ran('estimate-second', 'plan', 31 * 24 * 60 + 110, 31 * 24 * 60 + 130, 1.5)
+    ran('estimate-second', 'implement', 31 * 24 * 60 + 130, 31 * 24 * 60 + 150, 4)
+    arrived('estimate-second', 31 * 24 * 60 + 150)
+    // A model of the task's own: its runs count for that model alone.
+    asked('estimate-other', 31 * 24 * 60 + 200, { model: 'claude-sonnet' })
+    ran('estimate-other', 'plan', 31 * 24 * 60 + 210, 31 * 24 * 60 + 215, 0.2)
+    at(31 * 24 * 60 + 300)
+    // The plan took 10 and 20 minutes for $1 and $1.5, the implementation 30 and 20 for $2 and $2.5; verifying never ran.
+    assert.deepEqual(estimate(factory, 'app', { model: null, effort: null }), { cost: 4, seconds: 3000, runs: 4, missing: [TITLES.verify] })
+    assert.deepEqual(estimate(factory, 'app', { model: 'claude-sonnet', effort: null }), {
+      cost: 0.2,
+      seconds: 300,
+      runs: 1,
+      missing: [TITLES.implement, TITLES.verify],
+    })
+    // An effort of the task's own replaces the stages' own, and none ran with it.
+    assert.deepEqual(estimate(factory, 'app', { model: null, effort: 'max' }), {
+      cost: 0,
+      seconds: 0,
+      runs: 0,
+      missing: [TITLES.plan, TITLES.implement, TITLES.verify],
+    })
   })
 })
 

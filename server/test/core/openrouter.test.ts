@@ -48,7 +48,8 @@ describe("what OpenRouter lists of a model's providers", () => {
     assert.deepEqual([one, other], [swift, swift])
     assert.equal(model.name, 'Acme: shared (swift)')
     assert.deepEqual(await providers('acme/shared-1'), swift)
-    assert.deepEqual(requests, ['/models/acme/shared-1/endpoints'])
+    // The model itself is asked once too, for the efforts it takes, which its providers' endpoints do not say.
+    assert.deepEqual(requests, ['/models/acme/shared-1/endpoints', '/model/acme/shared-1'])
   })
 
   it('is asked for again after ten minutes', async () => {

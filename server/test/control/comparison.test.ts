@@ -138,7 +138,7 @@ describe('comparison', () => {
     )
   })
 
-  it('takes the model and effort chosen for a run, else what its last stage ran with by the journal, else the model of its last answer', () => {
+  it('takes the model and effort chosen for a run, else what its stages ran with by the journal, each in turn where they differ, else the model of its last answer', () => {
     saveFactoryText(
       [
         'repositories:',
@@ -178,7 +178,8 @@ describe('comparison', () => {
       }),
       [
         ['claude-haiku', 'low'],
-        ['claude-sonnet', 'high'],
+        // The plan ran on the definition's model and Claude Code's own effort, the verification on its own.
+        ['claude-opus · claude-sonnet', '— · high'],
         ['claude-opus-4', null],
       ],
     )

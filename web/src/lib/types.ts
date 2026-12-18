@@ -167,7 +167,7 @@ export interface Stage {
   report?: { key: string; title: Localized; type: "text" | "list" | "files" | "checks" | "images"; description?: string; attention?: boolean }[]
   /** The kinds of lines the stage's running record is made of; the first opens a step. Edited in the YAML. */
   log?: LogLine[]
-  /** The model and the effort this stage runs with, where they differ from the definition's. Edited in the YAML. */
+  /** The model and the effort this stage runs with, where they differ from the definition's. */
   model?: string
   effort?: string
   /** A condition, in words, under which the task goes past this stage. Edited in the YAML. */
@@ -466,3 +466,18 @@ export type Action = "approve" | "message" | "retry" | "stop" | "discard"
 
 /** The effort levels Claude Code takes; what each is for is in the texts, under its name. */
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const
+
+/** A model there is to choose, and the efforts it takes; `efforts` is null where that is not known, and then any may be chosen. */
+export interface ListedModel {
+  id: string
+  name: string
+  efforts: string[] | null
+}
+
+/** What a task would cost and take, by the runs of its stages before; `missing` names the stages with none to go by. */
+export interface Estimate {
+  cost: number
+  seconds: number
+  runs: number
+  missing: Localized[]
+}

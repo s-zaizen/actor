@@ -21,6 +21,8 @@ describe('OpenRouter', () => {
     models: {
       'acme/coder-1': {
         name: 'Acme: Coder 1',
+        // Two of actor's efforts are missing, and OpenRouter's lowest is none of actor's.
+        efforts: ['high', 'medium', 'low', 'minimal'],
         providers: {
           swift: { name: 'Swift' },
           // Dearer and with other limits than the model at large, as a provider's faster endpoint is.
@@ -116,9 +118,10 @@ describe('OpenRouter', () => {
     // Written with actor's prefix or without it, with spaces or commas, once or twice: saved as OpenRouter names them.
     const saved = await post('/api/connections/openrouter', { models: ' openrouter/acme/coder-1,acme/plain-1:free  acme/coder-1 ' })
     assert.deepEqual(saved.body.openrouter, { masked: 'sk-or-v1-••••', models: ['acme/coder-1', 'acme/plain-1:free'], harness: 'pi', error: null })
+    // With the efforts each takes: a model that does not think takes none.
     assert.deepEqual((await get('/api/models')).body.models, [
-      { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1' },
-      { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)' },
+      { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1', efforts: ['low', 'medium', 'high'] },
+      { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)', efforts: [] },
     ])
   })
 
@@ -145,10 +148,11 @@ describe('OpenRouter', () => {
       harness: 'pi',
       error: null,
     })
+    // The provider's endpoint takes the efforts the model takes.
     assert.deepEqual((await get('/api/models')).body.models, [
-      { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1' },
-      { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)' },
-      { id: 'openrouter/acme/coder-1@swift/fast', name: 'Acme: Coder 1 (swift/fast)' },
+      { id: 'openrouter/acme/coder-1', name: 'Acme: Coder 1', efforts: ['low', 'medium', 'high'] },
+      { id: 'openrouter/acme/plain-1:free', name: 'Acme: Plain 1 (free)', efforts: [] },
+      { id: 'openrouter/acme/coder-1@swift/fast', name: 'Acme: Coder 1 (swift/fast)', efforts: ['low', 'medium', 'high'] },
     ])
   })
 

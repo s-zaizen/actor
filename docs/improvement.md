@@ -6,7 +6,7 @@ actor keeps everything Claude Code did in a task. Four things are built on that 
 
 The Journal page has two views over the last 24 hours, 7 days or 14 days.
 
-- **The factory**: what came of the requests (asked, reviewed, published, merged), where the time went (Claude Code at work against the task waiting for the operator), what was done twice (work after the first review), what was lost (discarded, failed, closed), why tasks failed, and each version of a stage (its instructions, model and effort) with its runs, time and cost. A few findings at the top say what the figures point at.
+- **The factory**: what came of the requests (asked, reviewed, published, merged), where the time went (Claude Code at work against the task waiting for the operator), what was done twice (work after the first review), what was lost (discarded, failed, closed), why tasks failed, and each version of a stage (its instructions, model and effort) with its runs, time and cost. A few findings at the top say what the figures point at. The composer estimates a task from the same runs: for each of its stages, the middle of that stage's cost and time over the last 30 days on the model and effort the task would run with, and the stages with no such run are named.
 - **Claude Code**: cost and tokens over time and by stage, the cache's share of what was sent, the tool calls and the time they took, the cost by model, how much text each tool's results gave the model to read, how the context grew within a stage and the subagents' share of it, and every task with its figures.
 
 Under them, folded away, are the factory's journal (one line for each thing that happened: a status, a stage that ended, an error, a node that came or went, a pull request merged) and, per node, its memory and CPUs minute by minute. The journal keeps 90 days and the samples two weeks.
@@ -45,7 +45,7 @@ Self Improvement is the factory's own: what it proposes changes the definition, 
 
 Which model or effort a kind of work needs is settled by trying it. The Compare tab of a task's page runs the task's request again: the same request and attachments, from the commit the task started from, with the model and the effort chosen there. A repeat is a task like any other that names the task it repeats and the commit it starts from (`repeats` and `start_sha` in its row); nothing else is kept for a comparison.
 
-The tab shows the task and its repeats side by side, one row per run: model, effort, where it stands, cost, time at work, turns, tokens, how the checks went in its last report that listed any, and the scorers' labels once it has been scored. A repeat's page shows the same table.
+The tab shows the task and its repeats side by side, one row per run: model, effort (each stage's in turn where the stages ran with different ones), where it stands, cost, time at work, turns, tokens, how the checks went in its last report that listed any, and the scorers' labels once it has been scored. A repeat's page shows the same table.
 
 A repeat never becomes a pull request. Its review offers sending it back or discarding it, and the server refuses to publish one. Discarding removes its environment and its clone as for any task; its record, its figures and its scores stay, and the comparison goes on showing it. A repeat runs through to the review without the wait its original was asked for after a stage; a stage's `gate` still holds it.
 

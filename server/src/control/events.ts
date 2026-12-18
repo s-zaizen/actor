@@ -5,7 +5,7 @@ import { loadFactory } from './definition.ts'
 import { record } from './journal.ts'
 import { stageRuns } from './runs.ts'
 import { sendRun, tracing } from './traces.ts'
-import { forRepository } from '../core/factory.ts'
+import { forRepository, runsWith } from '../core/factory.ts'
 import { each, inLanguage } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import type { Task } from '../core/task.ts'
@@ -34,11 +34,7 @@ function versionOf(task: Task | undefined, stage: string) {
   const factory = loadFactory()
   const own = task ? forRepository(factory, task.repo).stages.find(entry => entry.id === stage) : undefined
   const prompt = own?.prompt ?? ''
-  return {
-    instructions: createHash('sha256').update(prompt).digest('hex').slice(0, 10),
-    model: task?.model ?? own?.model ?? factory.agent.model ?? null,
-    effort: task?.effort ?? own?.effort ?? factory.agent.effort ?? null,
-  }
+  return { instructions: createHash('sha256').update(prompt).digest('hex').slice(0, 10), ...runsWith(factory, own, task) }
 }
 
 /** Add an event to a task's record. actor's own notes about errors and about stages go to the journal as well. */

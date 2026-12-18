@@ -206,8 +206,10 @@ export const definition: typeof ja.definition = {
   model: {
     label: "Claude Code model",
     labelSubagents: "Subagent model",
+    labelStage: "Model of this stage",
     default: "Claude Code default",
     sameAsStage: "Same model as the stage",
+    asDefinition: "The definition's model ({{value}})",
     alias: "{{alias}} — latest {{family}}",
     named: "{{name}} ({{id}})",
     unlisted: "{{model}} (not in the list)",
@@ -217,9 +219,14 @@ export const definition: typeof ja.definition = {
     aliasesStill: "{{error}} Aliases can still be chosen.",
     helpListed: "The models available to the connected Claude account, fetched from Anthropic.",
     helpLoading: "Fetching the list of models…",
+    helpStage: "Left empty, the definition's model above. A model chosen for a task comes before it.",
   },
   effort: {
     label: "Effort (depth of thinking)",
+    labelStage: "Effort of this stage",
+    asDefinition: "The definition's effort ({{value}})",
+    notHere: "not taken by this model",
+    notTaken: "{{model}} does not take {{effort}}. Choose one it takes.",
     notes: {
       low: "Fast and cheap. For small, clear-cut work",
       medium: "For everyday coding",
@@ -227,7 +234,9 @@ export const definition: typeof ja.definition = {
       xhigh: "For especially hard, long-running work. Uses a lot of tokens",
       max: "For testing the limits. Slow, and uses a great many tokens",
     },
-    help: "The higher it is, the more Claude Code thinks and uses tools, and the more time and tokens it takes. The same value is used for every stage.",
+    help: "The higher it is, the more Claude Code thinks and uses tools, and the more time and tokens it takes. Every stage without an effort of its own uses it.",
+    helpStage:
+      "Left empty, the definition's effort above. Raising it pays off in stages where a misreading or an oversight costs much, such as planning and verifying. An effort chosen for a task replaces it in every stage.",
   },
   stages: {
     label: "Stages",
@@ -242,7 +251,6 @@ export const definition: typeof ja.definition = {
     taskIs: " is replaced by the text of the request, and ",
     feedbackIs: " by what was sent back or instructed along the way.",
     reportFormat: "Report format: {{sections}}. This stage's final report comes out in these sections. Change them under report in the YAML.",
-    ownModel: "Model of this stage: {{model}}. A task's own choice comes before it. Change it under model and effort in the YAML.",
     skip: "Skipped when this holds: {{when}} The stage before judges it by what it found. Change it under skip in the YAML.",
     gate: "Gate: the task waits for you after this stage when this holds: {{when}} Change it under gate in the YAML.",
     logFormat:

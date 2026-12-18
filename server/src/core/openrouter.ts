@@ -1,6 +1,9 @@
 import { OpenRouter } from '@openrouter/sdk'
 import { NotFoundResponseError } from '@openrouter/sdk/models/errors'
+import type { ModelReasoning } from '@openrouter/sdk/models'
 import { openrouterKey } from './credentials.ts'
+import { EFFORTS } from './factory.ts'
+import type { Effort } from './factory.ts'
 import { Problem } from './i18n.ts'
 
 /**
@@ -53,6 +56,8 @@ export interface Listed {
   /** Whether it calls tools: a stage is work with tools. */
   tools: boolean
   reasoning: boolean
+  /** The efforts it takes, in actor's levels: none for a model that does not think, `null` where OpenRouter takes every one. */
+  efforts: Effort[] | null
   images: boolean
   /** How many tokens it reads, and how many it answers with at most; `null` where OpenRouter does not say. */
   context: number | null
@@ -89,6 +94,17 @@ function prices(pricing: { prompt: string; completion: string; inputCacheRead?: 
     cacheRead: perMillion(pricing.inputCacheRead) ?? input,
     cacheWrite: perMillion(pricing.inputCacheWrite) ?? input,
   }
+}
+
+/**
+ * The efforts a model takes, from what can be asked of it and what OpenRouter says of its thinking: none where it
+ * cannot be asked to think, and every one where OpenRouter names none. OpenRouter's lowest two, `minimal` and
+ * `none`, are not actor's.
+ */
+function effortsOf(parameters: string[], reasoning: ModelReasoning | undefined): Effort[] | null {
+  if (!parameters.includes('reasoning')) return []
+  const supported = reasoning?.supportedEfforts
+  return supported ? EFFORTS.filter(level => supported.includes(level)) : null
 }
 
 /** How long what OpenRouter said is kept, and how long an older answer holds on when OpenRouter could not be asked again. */
@@ -145,14 +161,16 @@ export async function listed(name: string): Promise<Listed> {
       name: data.name,
       tools: data.supportedParameters.includes('tools'),
       reasoning: data.supportedParameters.includes('reasoning'),
+      efforts: effortsOf(data.supportedParameters, data.reasoning),
       images: data.architecture.inputModalities.includes('image'),
       context: data.contextLength,
       output: data.topProvider.maxCompletionTokens ?? null,
       price: prices(data.pricing),
     }
   }
-  // The limits, the prices and what can be asked for differ from one provider of a model to the next.
-  const { data } = await endpoints(id)
+  // The limits, the prices and what can be asked for differ from one provider of a model to the next. The efforts are
+  // the model's own, said of it alone.
+  const [{ data }, { data: whole }] = await Promise.all([endpoints(id), model(id)])
   const endpoint = data.endpoints.find(candidate => candidate.tag === provider)
   if (!endpoint)
     throw new Problem({
@@ -165,6 +183,7 @@ export async function listed(name: string): Promise<Listed> {
     name: `${data.name} (${provider})`,
     tools: endpoint.supportedParameters.includes('tools'),
     reasoning: endpoint.supportedParameters.includes('reasoning'),
+    efforts: effortsOf(endpoint.supportedParameters, whole.reasoning),
     images: data.architecture.inputModalities.includes('image'),
     context: endpoint.contextLength,
     output: endpoint.maxCompletionTokens,

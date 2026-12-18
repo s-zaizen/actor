@@ -23,7 +23,7 @@ export interface ComparedRun {
   pr_state: Task['pr_state']
   /** Whether it came before the operator with every stage done. A repeat is discarded afterwards whatever it was worth, so its status does not say. */
   reviewed: boolean
-  /** What it ran with: its own where one was chosen for it, else what its last stage is on record as having run with. */
+  /** What it ran with: its own where one was chosen for it, else what its stages are on record as having run with, each in turn where they differ. */
   model: string | null
   effort: string | null
   cost: number
@@ -49,10 +49,15 @@ function compared(task: Task, scores: ScoreRow[], titles: Record<string, Localiz
     .findLast(found => found.length > 0)
   // The journal has each change of the task's state and what each stage ran with, the newest first.
   const logs = listLogs({ task: task.id, limit: 1000 })
-  const version = logs
-    .filter(entry => entry.kind === 'stage')
-    .map(entry => (entry.data as { version?: { model: string | null; effort: string | null } | null }).version)
-    .find(Boolean)
+  // What each stage ran with the first time it ran, in the order the stages ran.
+  const first = new Map<string, { model: string | null; effort: string | null }>()
+  for (const entry of [...logs].reverse()) {
+    const data = entry.data as { stage?: string; version?: { model: string | null; effort: string | null } | null }
+    if (entry.kind === 'stage' && data.stage && data.version && !first.has(data.stage)) first.set(data.stage, data.version)
+  }
+  const versions = [...first.values()]
+  // One value where every stage ran with the same, else each stage's in turn; a stage on the agent's own default has none.
+  const byStage = (values: (string | null)[]) => (new Set(values).size <= 1 ? (values[0] ?? null) : values.map(value => value ?? '—').join(' · '))
   const count = (result: 'passed' | 'failed' | 'skipped') => checks!.filter(check => check.result === result).length
   const sum = (pick: (run: (typeof runs)[number]) => number) => runs.reduce((total, run) => total + pick(run), 0)
   return {
@@ -62,8 +67,8 @@ function compared(task: Task, scores: ScoreRow[], titles: Record<string, Localiz
     pr_url: task.pr_url,
     pr_state: task.pr_state,
     reviewed: task.status === 'done' || logs.some(isArrival),
-    model: task.model ?? version?.model ?? runs.findLast(run => run.model)?.model ?? null,
-    effort: task.effort ?? version?.effort ?? null,
+    model: task.model ?? byStage(versions.map(version => version.model)) ?? runs.findLast(run => run.model)?.model ?? null,
+    effort: task.effort ?? byStage(versions.map(version => version.effort)),
     cost: task.cost_usd,
     seconds: sum(run => run.seconds),
     turns: sum(run => run.turns),

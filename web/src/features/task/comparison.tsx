@@ -7,12 +7,14 @@ import { TableRegion } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useFactory } from "@/hooks/use-factory"
+import { useModels } from "@/hooks/use-models"
 import { href } from "@/hooks/use-route"
 import { language, localize, t } from "@/i18n"
-import { api } from "@/lib/api"
+import { api, stagesOf } from "@/lib/api"
 import type { ComparedRun, Comparison, Task } from "@/lib/types"
 import { EFFORTS } from "@/lib/types"
 import { cost, duration } from "@/lib/format"
+import { effortsOfTask, takes } from "@/lib/models"
 import { isActive, statusLabel } from "@/lib/status"
 
 /** One of the two choices a repeat is started with; the empty value leaves it to the definition. */
@@ -24,7 +26,7 @@ function Choice({
 }: {
   label: string
   value: string
-  items: { value: string; label: string }[]
+  items: { value: string; label: string; disabled?: boolean }[]
   onChange: (next: string) => void
 }) {
   const id = useId()
@@ -40,7 +42,7 @@ function Choice({
         <SelectContent>
           <SelectGroup>
             {items.map(item => (
-              <SelectItem key={item.value} value={item.value}>
+              <SelectItem key={item.value} value={item.value} disabled={item.disabled}>
                 {item.label}
               </SelectItem>
             ))}
@@ -61,7 +63,8 @@ const outcome = (run: ComparedRun) => (run.repeat && run.status === "discarded" 
 export function ComparisonPanel({ task }: { task: Task }) {
   const { config, refresh } = useFactory()
   const [comparison, setComparison] = useState<Comparison>()
-  const [models, setModels] = useState<{ id: string; name: string }[]>([])
+  // Without the list the definition's model is still there to run with.
+  const { models = [] } = useModels()
   const [model, setModel] = useState("")
   const [effort, setEffort] = useState("")
   const [starting, setStarting] = useState(false)
@@ -74,13 +77,12 @@ export function ComparisonPanel({ task }: { task: Task }) {
     const timer = setInterval(() => void load(), 10_000)
     return () => clearInterval(timer)
   }, [working, load])
-  useEffect(() => {
-    // Without the list the definition's model is still there to run with.
-    api.models().then(
-      result => setModels(result.models),
-      () => {},
-    )
-  }, [])
+  // The efforts every stage of the request takes on the model the repeat would run it on; an effort the model chosen does not take goes back to the definition's.
+  const effortsWith = (chosen: string) => effortsOfTask(stagesOf(config, task.repo), chosen || undefined, config?.model, models)
+  const chooseModel = (next: string) => {
+    setModel(next)
+    if (effort && !takes(effortsWith(next), effort)) setEffort("")
+  }
 
   async function start() {
     if (!comparison || starting) return
@@ -113,14 +115,17 @@ export function ComparisonPanel({ task }: { task: Task }) {
           <Choice
             label={t("task.compare.model")}
             value={model}
-            onChange={setModel}
+            onChange={chooseModel}
             items={[{ value: "", label: asDefined(config?.model) }, ...models.map(entry => ({ value: entry.id, label: entry.name }))]}
           />
           <Choice
             label={t("task.compare.effort")}
             value={effort}
             onChange={setEffort}
-            items={[{ value: "", label: asDefined(config?.effort) }, ...EFFORTS.map(level => ({ value: level, label: level }))]}
+            items={[
+              { value: "", label: asDefined(config?.effort) },
+              ...EFFORTS.map(level => ({ value: level, label: level, disabled: !takes(effortsWith(model), level) })),
+            ]}
           />
           <Button type="submit" size="sm" disabled={starting}>
             <RotateCwIcon /> {t("task.compare.start")}

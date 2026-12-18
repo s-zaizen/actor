@@ -84,7 +84,15 @@ describe('a request run again, to compare the runs', () => {
 
   it('runs under the model and the effort chosen for it', () => {
     for (const call of asked(repeat.id)) assert.deepEqual([call.model, call.effort], ['sonnet', 'low'])
-    for (const call of asked(original.id)) assert.deepEqual([call.model, call.effort], [MODEL, null])
+    // The original runs with the definition's: the shipped stages plan and verify with an effort of their own.
+    assert.deepEqual(
+      asked(original.id).map(call => [call.kind, call.model, call.effort]),
+      [
+        ['plan', MODEL, 'high'],
+        ['implement', MODEL, null],
+        ['verify', MODEL, 'high'],
+      ],
+    )
   })
 
   it('runs through to the review, whatever stage the original waited at', () => {
@@ -118,8 +126,9 @@ describe('a request run again, to compare the runs', () => {
       checks: run.checks,
     }))
     const checks = { passed: 1, failed: 1, skipped: 0 }
+    // The stages of the original ran with efforts that differ: each is named in turn.
     assert.deepEqual(runs, [
-      { id: original.id, repeat: false, reviewed: true, model: MODEL, effort: null, turns: 3, checks },
+      { id: original.id, repeat: false, reviewed: true, model: MODEL, effort: 'high · — · high', turns: 3, checks },
       { id: repeat.id, repeat: true, reviewed: true, model: 'sonnet', effort: 'low', turns: 3, checks },
     ])
     for (const run of body.runs) assert.ok(run.cost > 0.2 && run.tokens > 0, JSON.stringify(run))
