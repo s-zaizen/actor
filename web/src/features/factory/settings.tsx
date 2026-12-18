@@ -1,6 +1,8 @@
 import { useId } from "react"
+import { GripVerticalIcon } from "lucide-react"
 import { cn } from "cn"
 
+import { useReorder } from "@/features/factory/reorder"
 import { t } from "@/i18n"
 
 /**
@@ -25,18 +27,23 @@ export interface Entry {
   /** Green once set as it has to be, yellow where the operator is needed, hollow where there is nothing to set. */
   ok?: boolean
   mark?: React.ReactNode
+  /** Whether it moves in the list, among the entries next to it that do; with `name`, what it is called then. */
+  movable?: boolean
+  name?: string
 }
 
 /**
  * A list beside the panel of the entry chosen in it, as the repositories, the connections and the nodes are. An entry
  * shows its mark where it has one, its name and how it stands, and its state in a square at its end, apart from the
- * mark: a mark is shown as its owner made it, with nothing laid on it. `below` stands under the list.
+ * mark: a mark is shown as its owner made it, with nothing laid on it. With `onMove`, the entries that move have a
+ * handle at their start to drag them by or move them with the arrow keys (`reorder.ts`). `below` stands under the list.
  */
 export function ListAndPanel({
   label,
   entries,
   current,
   onChoose,
+  onMove,
   below,
   children,
 }: {
@@ -44,22 +51,65 @@ export function ListAndPanel({
   entries: Entry[]
   current: string
   onChoose: (key: string) => void
+  /** Moves the entry at `from` to `to`, both places in `entries`. */
+  onMove?: (from: number, to: number) => void
   below?: React.ReactNode
   children: React.ReactNode
 }) {
   const marked = entries.some(entry => entry.mark !== undefined)
+  const movable = entries.flatMap((entry, at) => (entry.movable ? [at] : []))
+  const handles = onMove !== undefined && movable.length > 1
+  const named = (key: string) => {
+    const entry = entries.find(candidate => candidate.key === key)
+    return entry?.name ?? entry?.title ?? key
+  }
+  const { list, status, handle } = useReorder({
+    keys: entries.map(entry => entry.key),
+    first: movable[0] ?? 0,
+    last: movable.at(-1) ?? -1,
+    nameOf: named,
+    onMove,
+  })
   return (
     <div className="grid items-start gap-6 @3xl/page:grid-cols-[16rem_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-3">
         <nav aria-label={label}>
-          <ul className="flex flex-col border">
-            {entries.map(entry => (
-              <li key={entry.key} className="border-b last:border-b-0">
+          <ul ref={list} className="reorder relative flex flex-col border">
+            {entries.map((entry, at) => (
+              <li
+                key={entry.key}
+                style={handles && entry.movable ? { viewTransitionName: `entry-${entry.key}` } : undefined}
+                className={cn(
+                  "relative flex scroll-m-4 border-b last:border-b-0 has-[[aria-current]]:bg-muted",
+                  // Lifted while it is dragged; its handle's focus ring goes round the whole entry.
+                  "data-lifted:pointer-events-none data-lifted:z-10 data-lifted:scale-[1.02] data-lifted:bg-background data-lifted:shadow-lg",
+                  "has-[[data-handle]:focus-visible]:outline-2 has-[[data-handle]:focus-visible]:-outline-offset-2 has-[[data-handle]:focus-visible]:outline-ring",
+                )}
+              >
+                {handles &&
+                  (entry.movable ? (
+                    <button
+                      type="button"
+                      data-handle
+                      aria-label={t("common.reorder.handle", { name: named(entry.key) })}
+                      aria-keyshortcuts="ArrowUp ArrowDown"
+                      title={t("common.reorder.how")}
+                      className="reorder-handle flex w-6 shrink-0 items-center justify-center text-muted-foreground/60 outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground"
+                      {...handle(at)}
+                    >
+                      <GripVerticalIcon aria-hidden className="size-3.5" />
+                    </button>
+                  ) : (
+                    <span aria-hidden className="w-6 shrink-0" />
+                  ))}
                 <button
                   type="button"
                   aria-current={entry.key === current ? "true" : undefined}
                   onClick={() => onChoose(entry.key)}
-                  className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-muted/50 aria-[current]:bg-muted"
+                  className={cn(
+                    "flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 pr-3 text-left hover:bg-muted/50 aria-[current]:bg-muted",
+                    handles ? "pl-1" : "pl-3",
+                  )}
                 >
                   {marked && (
                     <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
@@ -83,6 +133,11 @@ export function ListAndPanel({
             ))}
           </ul>
         </nav>
+        {onMove && (
+          <p role="status" className="sr-only">
+            {status}
+          </p>
+        )}
         {below}
       </div>
       {children}

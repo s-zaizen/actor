@@ -13,6 +13,7 @@ import { useModels } from "@/hooks/use-models"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
 import { effortsOf, harnessFits, listedAs, takes } from "@/lib/models"
+import { lined, moved } from "@/lib/order"
 import type { FactoryConfig, Harness } from "@/lib/types"
 
 const pick = (config: FactoryConfig): Definition => ({
@@ -144,11 +145,16 @@ export function LinePanel() {
   })
   const entries: Entry[] = [
     { key: MODEL, title: t("definition.section.rows.model"), ...standing(draft.model, draft.harness, draft.effort) },
-    ...draft.stages.map((stage, at) => ({
-      key: stage.id,
-      title: `${String(at + 1).padStart(2, "0")} ${localize(stage.title) || t("definition.stages.unnamed")}`,
-      ...standing(stage.model ?? draft.model, stage.harness ?? draft.harness, stage.effort ?? draft.effort),
-    })),
+    ...draft.stages.map((stage, at) => {
+      const name = localize(stage.title) || t("definition.stages.unnamed")
+      return {
+        key: stage.id,
+        title: `${String(at + 1).padStart(2, "0")} ${name}`,
+        name,
+        movable: true,
+        ...standing(stage.model ?? draft.model, stage.harness ?? draft.harness, stage.effort ?? draft.effort),
+      }
+    }),
   ]
   const current = entries.find(entry => entry.key === chosen) ?? entries[0]
   const index = draft.stages.findIndex(stage => stage.id === current.key)
@@ -158,18 +164,16 @@ export function LinePanel() {
       entries={entries}
       current={current.key}
       onChoose={setChosen}
+      // The model's entry comes first and stays there: a workflow's place in the list is one more than in the line.
+      onMove={(from, to) => change({ stages: lined(moved(draft.stages, from - 1, to - 1)) })}
       below={
-        <div className="flex flex-col gap-4">
-          {/* What follows the last stage: the operator's review, then the pull request. */}
-          <p className="label">{`→ [ ${t("common.steps.review")} ] → ${t("common.steps.publish")}`}</p>
-          <AddStage
-            taken={draft.stages.map(stage => stage.id)}
-            onAdd={stage => {
-              change({ stages: [...draft.stages, stage] })
-              setChosen(stage.id)
-            }}
-          />
-        </div>
+        <AddStage
+          taken={draft.stages.map(stage => stage.id)}
+          onAdd={stage => {
+            change({ stages: [...draft.stages, stage] })
+            setChosen(stage.id)
+          }}
+        />
       }
     >
       <Panel key={current.key} entry={current}>

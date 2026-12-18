@@ -1,6 +1,6 @@
 # The definition
 
-The definition says which repositories the factory works on and what a task goes through. It is one YAML document: `factory.yaml` and the files under `stages/` as shipped, or the copy saved from the settings page (`data/factory.yaml`), which replaces them until it is reset. The settings page edits the repositories, the model and the stages in its rows, and the whole document as YAML; it also imports and exports it. A stage is added there from one of the shipped stages as a template (its instructions, report items and conditions copied, to change once added) or empty, and each stage's report items are edited in its panel: name, kind, description, and whether the review points the item out. Every change applies to the next task, without a restart.
+The definition says which repositories the factory works on and what a task goes through. It is one YAML document: `factory.yaml` and the files under `stages/` as shipped, or the copy saved from the settings page (`data/factory.yaml`), which replaces them until it is reset. The settings page edits the repositories, the model and the stages in its rows, and the whole document as YAML; it also imports and exports it. The stages are put in order in its list, by dragging an entry's handle or with the up and down arrow keys on it. A stage is added there from one of the shipped stages as a template (its instructions, report items and conditions copied, to change once added) or empty, and each stage's report items are edited in its panel: name, kind, description, and whether the review points the item out. Every change applies to the next task, without a restart.
 
 ```yaml
 repositories:
@@ -117,7 +117,7 @@ log:
 
 The stages run in the order of the list. Two conditions, each a sentence in words, bend that.
 
-- A stage's `skip` says when the task goes past it. The stage before judges it, from what it found, in a part of the report form actor adds. The record says that the stage was skipped and why, and the task page strikes it through. The first stage cannot have one.
+- A stage's `skip` says when the task goes past it. The stage before judges it, from what it found, in a part of the report form actor adds. The record says that the stage was skipped and why, and the task page strikes it through. The first stage cannot have one; on the settings page, a stage moved to the front of the line, or left there when the one before it is removed, loses its own.
 - A stage's `gate` says when the task waits for the operator after it, the way a task told to wait in the composer does. The stage itself judges it.
 
 Left unanswered, a stage is not skipped and a gate counts as open. A condition is 500 characters at most.

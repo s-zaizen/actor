@@ -10,6 +10,7 @@ import { ACTION, Part } from "@/features/factory/settings"
 import { language, localize, t } from "@/i18n"
 import type { Localized } from "@/i18n"
 import { api } from "@/lib/api"
+import { lined, moved } from "@/lib/order"
 import type { Harness, Stage } from "@/lib/types"
 
 /** A stage's ID never shows; it only has to be stable and unlike the others. */
@@ -405,11 +406,7 @@ export function StageParts({
   const id = useId()
   const stage = stages[index]
   const set = (patch: Partial<Definition["stages"][number]>) => onChange(stages.map((entry, at) => (at === index ? { ...entry, ...patch } : entry)))
-  const move = (by: number) => {
-    const next = [...stages]
-    ;[next[index], next[index + by]] = [next[index + by], next[index]]
-    onChange(next)
-  }
+  const move = (by: number) => onChange(lined(moved(stages, index, index + by)))
   return (
     <>
       <Part>
@@ -445,7 +442,7 @@ export function StageParts({
             className="h-8 text-muted-foreground"
             disabled={stages.length === 1}
             onClick={() => {
-              onChange(stages.filter((_, at) => at !== index))
+              onChange(lined(stages.filter((_, at) => at !== index)))
               onChoose(stages[index === 0 ? 1 : index - 1].id)
             }}
           >

@@ -34,6 +34,12 @@ export const common = {
   copy: "コピー",
   saved: "保存しました。",
   attention: "設定が要ります",
+  reorder: {
+    handle: "「{{name}}」を動かす",
+    how: "ドラッグするか、↑ ↓ キーで動かします",
+    moved: "「{{name}}」を {{count}} 個のうち {{position}} 番目に動かしました。",
+    cancelled: "「{{name}}」を動かすのをやめました。",
+  },
   copied: "コピーしました",
   checking: "確認中…",
   recheck: "確認し直す",

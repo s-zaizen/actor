@@ -181,6 +181,17 @@ main {
 ::view-transition-new(session) {
   animation: 220ms cubic-bezier(0.2, 0, 0, 1) both vt-in;
 }
+/* A list reordered in a transition of the whole document (`reorder.ts`): its entries travel, and the page around
+   them changes at once. */
+:root.reordering::view-transition-old(page),
+:root.reordering::view-transition-old(session) {
+  animation: none;
+  opacity: 0;
+}
+:root.reordering::view-transition-new(page),
+:root.reordering::view-transition-new(session) {
+  animation: none;
+}
 @keyframes vt-out {
   to {
     opacity: 0;
@@ -299,6 +310,52 @@ main {
   .dots {
     background-image: radial-gradient(color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 1px);
     background-size: 16px 16px;
+  }
+  /* A list whose entries move by a handle (`reorder.ts`). The handle takes the pointer whole, so the rest of the
+     entry stays selectable and the page scrolls around it; the hand stays closed wherever the pointer goes. */
+  .reorder-handle {
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :root[data-dragging],
+  :root[data-dragging] * {
+    cursor: grabbing !important;
+    -webkit-user-select: none !important;
+    user-select: none !important;
+  }
+  /* Where the entry dragged will go: a line between two entries, from a ring at its start. It is drawn inside the
+     list, not fixed to the viewport: the page is a size container, which fixed boxes would be placed in. */
+  .reorder {
+    --drop-marker-color: var(--ring);
+  }
+  .reorder[data-drop]::before,
+  .reorder[data-drop]::after {
+    content: "";
+    position: absolute;
+    z-index: 20;
+    top: var(--drop-y);
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+  .reorder[data-drop]::after {
+    inset-inline: 0;
+    height: 2px;
+    background: var(--drop-marker-color);
+  }
+  .reorder[data-drop]::before {
+    inset-inline-start: -5px;
+    width: 8px;
+    height: 8px;
+    border: 2px solid var(--drop-marker-color);
+    border-radius: 50%;
+    background: var(--background);
+  }
+  @media (forced-colors: active) {
+    .reorder {
+      --drop-marker-color: Highlight;
+    }
   }
   /* A native select in the page's own look: customizable where the browser has it, the system's own elsewhere. Its
      options are plain text that reads whole either way; the one chosen is marked by more than its colour. */

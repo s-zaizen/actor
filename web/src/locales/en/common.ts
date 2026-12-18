@@ -35,6 +35,12 @@ export const common: typeof ja.common = {
   copy: "Copy",
   saved: "Saved.",
   attention: "needs setting",
+  reorder: {
+    handle: "Move {{name}}",
+    how: "Drag, or use the up and down arrow keys",
+    moved: "Moved {{name}} to {{position}} of {{count}}.",
+    cancelled: "Stopped moving {{name}}.",
+  },
   copied: "Copied",
   checking: "Checking…",
   recheck: "Check again",
