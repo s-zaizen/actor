@@ -14,7 +14,7 @@ Most of actor is configured on its settings page: the definition, the credential
 | `ACTOR_AGENT_ALLOW` | any | IPv4 ranges the agents' listener answers, separated by commas (`10.0.0.0/8,192.168.1.0/24`). |
 | `ACTOR_AGENT_IMAGE` | `actor` | The image a joining machine runs the agent from. |
 | `ACTOR_LOCAL_AGENT` | on | `0` keeps the server from running an agent for its own machine. |
-| `ACTOR_REVIEW_IDLE_MINUTES` | `30` | Minutes a task waits for review before its containers are stopped; `0` keeps them running. |
+| `ACTOR_REVIEW_IDLE_MINUTES` | `30` | Minutes a task waits for review, or stays failed, before its containers are stopped; `0` keeps them running. |
 | `ACTOR_OTLP_ENDPOINT` | none | An OTLP/HTTP address (ending in `/v1/traces`) to send each stage's run to as a trace. |
 | `ACTOR_LOG_LEVEL` | `info` | From which level on actor writes its own log ([below](#actors-own-log)): `debug`, `info`, `warn`, `error`, or `off`. |
 | `ACTOR_ROOT` | the folder above `server/` | Where the installation is: `factory.yaml`, `stages/`, `scorers/` and the built page. |

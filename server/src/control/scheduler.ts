@@ -283,22 +283,22 @@ function taskJob(task: Task, op: 'publish' | 'teardown' | 'diff' | 'pause'): Han
   return launch(nodeOf(task), { op, task, factory, credentials: credentials() }, message => relay(task.id, github, message))
 }
 
-/** Minutes a task waits for the operator before its containers are stopped; 0 keeps them running. */
+/** Minutes a task waits for the operator, or stays failed, before its containers are stopped; 0 keeps them running. */
 const REVIEW_IDLE = Number(process.env.ACTOR_REVIEW_IDLE_MINUTES ?? 30)
 
-/** The waiting tasks whose containers were stopped, and the stops under way. */
+/** The waiting and failed tasks whose containers were stopped, and the stops under way. */
 const rested = new Set<string>()
 
 const resting = new Map<string, Promise<void>>()
 
 /**
- * Stop the containers of the tasks that have waited for the operator long enough. Reading the report and
- * the changes, approving and publishing need none of them; sent back or let go on, the task starts them
- * again as its run prepares.
+ * Stop the containers of the tasks that have waited for the operator long enough, or that have stayed failed as
+ * long. Reading the report and the changes, approving and publishing need none of them; sent back, let go on or
+ * run again, the task starts them again as its run prepares.
  */
 function rest(): void {
   for (const listed of listTasks()) {
-    if (listed.status !== 'review') {
+    if (listed.status !== 'review' && listed.status !== 'failed') {
       rested.delete(listed.id)
       continue
     }
@@ -309,10 +309,19 @@ function rest(): void {
       .then(count => {
         rested.add(task.id)
         if (count === 0) return
-        note(task.id, task.stage, {
-          ja: `確認待ちが ${REVIEW_IDLE} 分続いたので、環境のコンテナを止めました（${count} 個）。変更の確認と承認はこのままできます。差し戻すか先へ進めると、もう一度起動します。`,
-          en: `The task waited ${REVIEW_IDLE} minutes for review, so the containers of its environment were stopped (${count}). The changes can be reviewed and approved as they are. Sent back or let go on, the task starts them again.`,
-        })
+        note(
+          task.id,
+          task.stage,
+          task.status === 'failed'
+            ? {
+                ja: `失敗したまま ${REVIEW_IDLE} 分たったので、環境のコンテナを止めました（${count} 個）。「もう一度実行」すると、もう一度起動します。`,
+                en: `The task stayed failed for ${REVIEW_IDLE} minutes, so the containers of its environment were stopped (${count}). Run again, the task starts them again.`,
+              }
+            : {
+                ja: `確認待ちが ${REVIEW_IDLE} 分続いたので、環境のコンテナを止めました（${count} 個）。変更の確認と承認はこのままできます。差し戻すか先へ進めると、もう一度起動します。`,
+                en: `The task waited ${REVIEW_IDLE} minutes for review, so the containers of its environment were stopped (${count}). The changes can be reviewed and approved as they are. Sent back or let go on, the task starts them again.`,
+              },
+        )
       })
       // Tried again on the next round.
       .catch(() => {})
@@ -424,5 +433,6 @@ export function resume(): void {
 export function startScheduler(): void {
   watch({ changed: () => (attendance(), replan()), adopt })
   setInterval(() => waiting.length && void pump(), 30_000).unref()
-  if (REVIEW_IDLE > 0) setInterval(rest, 60_000).unref()
+  // Every minute, or as often as the wait itself where that is shorter.
+  if (REVIEW_IDLE > 0) setInterval(rest, Math.min(60_000, REVIEW_IDLE * 60_000)).unref()
 }

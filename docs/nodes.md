@@ -42,7 +42,7 @@ A repository's saved environment ([environments](environments.md#caches-and-save
 
 ## Tasks that wait
 
-A task that waits for the operator needs its clone, which is on the node's disk, and no running process. After 30 minutes in review (`ACTOR_REVIEW_IDLE_MINUTES`; 0 keeps them running) actor stops the task's containers and keeps them. Reading the report and the changes, approving and publishing work as before; sent back or let go on, the task starts its containers again as it prepares.
+A task that waits for the operator needs its clone, which is on the node's disk, and no running process. After 30 minutes in review, or failed (`ACTOR_REVIEW_IDLE_MINUTES`; 0 keeps them running), actor stops the task's containers and keeps them. Reading the report and the changes, approving and publishing work as before; sent back, let go on or run again, the task starts its containers again as it prepares.
 
 ## Commands that wait
 
