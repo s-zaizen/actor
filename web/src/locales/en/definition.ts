@@ -239,7 +239,6 @@ export const definition: typeof ja.definition = {
       "Left empty, the definition's effort above. Raising it pays off in stages where a misreading or an oversight costs much, such as planning and verifying. An effort chosen for a task replaces it in every stage.",
   },
   stages: {
-    label: "Stages",
     unnamed: "Unnamed",
     add: "Add stage",
     name: "Name",

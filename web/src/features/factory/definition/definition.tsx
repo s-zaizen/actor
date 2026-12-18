@@ -1,16 +1,20 @@
-import { createContext, useContext, useId, useMemo, useState } from "react"
+import { createContext, useContext, useMemo, useState } from "react"
+import { PlusIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { EffortPicker, ModelPicker } from "@/features/factory/definition/model"
 import { Repositories } from "@/features/factory/definition/repositories"
 import type { Definition } from "@/features/factory/definition/shared"
-import { Stages } from "@/features/factory/definition/stages"
+import { newStageId, StageParts } from "@/features/factory/definition/stages"
 import { Yaml } from "@/features/factory/definition/yaml"
+import { ListAndPanel, Panel, Part } from "@/features/factory/settings"
+import type { Entry } from "@/features/factory/settings"
 import { useFactory } from "@/hooks/use-factory"
-import { t } from "@/i18n"
+import { useModels } from "@/hooks/use-models"
+import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
+import { effortsOf, listedAs, takes } from "@/lib/models"
 import type { FactoryConfig } from "@/lib/types"
-import { Part } from "@/features/factory/settings"
 
 const pick = (config: FactoryConfig): Definition => ({
   repositories: config.repositories.map(({ name, github, base, pr_template, pr_title, pr_branch, pr_label }) => ({
@@ -118,38 +122,87 @@ export function RepositoriesPanel() {
   )
 }
 
-/** The model the stages run with, and the stages themselves. */
+/** The entry of the definition's own model and effort; a stage's ID never begins with a sign. */
+const MODEL = "+model"
+
+/**
+ * The model the stages run with, and the stages themselves, as the other tabs are laid out: the list down the side,
+ * the definition's model first and then the stages in the order they run, each with the model and effort it runs
+ * with; the panel of the one chosen beside it.
+ */
 export function LinePanel() {
-  const id = useId()
   const editing = useDefinition()
+  const { models } = useModels()
+  const [chosen, setChosen] = useState(MODEL)
   if (!editing) return null
   const { draft, change } = editing
+  const named = (model: string | null) => listedAs(model, models)?.name ?? model ?? t("definition.model.default")
+  /** What a stage runs with, in short, and whether the model takes the effort. */
+  const standing = (model: string | null, effort: string | null) => ({
+    status: `${named(model)} · ${effort ?? t("definition.model.default")}`,
+    ok: !effort || takes(effortsOf(model, models), effort),
+  })
+  const entries: Entry[] = [
+    { key: MODEL, title: t("definition.section.rows.model"), ...standing(draft.model, draft.effort) },
+    ...draft.stages.map((stage, at) => ({
+      key: stage.id,
+      title: `${String(at + 1).padStart(2, "0")} ${localize(stage.title) || t("definition.stages.unnamed")}`,
+      ...standing(stage.model ?? draft.model, stage.effort ?? draft.effort),
+    })),
+  ]
+  const current = entries.find(entry => entry.key === chosen) ?? entries[0]
+  const index = draft.stages.findIndex(stage => stage.id === current.key)
   return (
-    // Two boxes, as the other tabs' panels: the models, each choice a part of its own; and the stages.
-    <div className="flex flex-col gap-6">
-      <section aria-labelledby={`${id}-model`} className="border">
-        <h2 id={`${id}-model`} className="flex min-h-11 items-center px-3 text-sm font-medium">
-          {t("definition.section.rows.model")}
-        </h2>
-        <Part>
-          <ModelPicker value={draft.model} onChange={model => change({ model })} />
-        </Part>
-        <Part>
-          <EffortPicker value={draft.effort} model={draft.model} onChange={effort => change({ effort })} />
-        </Part>
-        <Part>
-          <ModelPicker kind="subagents" value={draft.subagents} onChange={subagents => change({ subagents })} />
-        </Part>
-      </section>
-      <section aria-labelledby={`${id}-stages`} className="border">
-        <h2 id={`${id}-stages`} className="flex min-h-11 items-center px-3 text-sm font-medium">
-          {t("definition.section.rows.stages")}
-        </h2>
-        <Part>
-          <Stages value={draft.stages} onChange={stages => change({ stages })} model={draft.model} effort={draft.effort} />
-        </Part>
-      </section>
-    </div>
+    <ListAndPanel
+      label={t("definition.page.views.line")}
+      entries={entries}
+      current={current.key}
+      onChoose={setChosen}
+      below={
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 self-start border-dashed"
+            onClick={() => {
+              const stageId = newStageId(draft.stages.map(stage => stage.id))
+              change({ stages: [...draft.stages, { id: stageId, title: "", prompt: "{{task}}\n\n{{feedback}}" }] })
+              setChosen(stageId)
+            }}
+          >
+            <PlusIcon /> {t("definition.stages.add")}
+          </Button>
+          {/* What follows the last stage: the operator's review, then the pull request. */}
+          <p className="label">{`→ [ ${t("common.steps.review")} ] → ${t("common.steps.publish")}`}</p>
+        </div>
+      }
+    >
+      <Panel key={current.key} entry={current}>
+        {index < 0 ? (
+          <>
+            <Part>
+              <ModelPicker value={draft.model} onChange={model => change({ model })} />
+            </Part>
+            <Part>
+              <EffortPicker value={draft.effort} model={draft.model} onChange={effort => change({ effort })} />
+            </Part>
+            <Part>
+              <ModelPicker kind="subagents" value={draft.subagents} onChange={subagents => change({ subagents })} />
+            </Part>
+          </>
+        ) : (
+          <StageParts
+            stages={draft.stages}
+            index={index}
+            onChange={stages => change({ stages })}
+            onChoose={setChosen}
+            model={draft.model}
+            effort={draft.effort}
+          />
+        )}
+      </Panel>
+    </ListAndPanel>
   )
 }
 
