@@ -1,7 +1,7 @@
 /** The settings page: the factory's definition, its repositories, model and stages. */
 export const definition = {
   page: {
-    views: { connections: "接続", nodes: "実行場所", equipment: "スキルと道具", repositories: "リポジトリ", line: "モデルと段階", yaml: "YAML" },
+    views: { connections: "接続", nodes: "実行場所", equipment: "スキルと道具", repositories: "リポジトリ", line: "モデルとワークフロー", yaml: "YAML" },
     title: "工場の設定",
   },
   /** Between the entries of a list written in one line. */
@@ -13,7 +13,7 @@ export const definition = {
     rows: {
       repositories: "リポジトリ",
       model: "モデル",
-      stages: "段階",
+      stages: "ワークフロー",
       yaml: "YAML",
     },
     none: "なし",
@@ -41,14 +41,14 @@ export const definition = {
     basePlaceholder: "既定のブランチ",
     remove: "{{github}} を外す",
     saveFirst: "定義を保存すると使えるようになります。",
-    ownStages: "このリポジトリの段階: {{stages}}（YAML で編集）",
+    ownStages: "このリポジトリのワークフロー: {{stages}}（YAML で編集）",
     label: "PR の本文の末尾にラベルを入れる",
   },
   prTemplate: {
     summarySet: "PR のタイトル・ブランチ・本文（設定済み）",
     summaryNone: "PR のタイトル・ブランチ・本文（actor の既定）",
     branchHelp:
-      "ブランチ名の決まり。最後の段階がこの決まりに沿ってブランチに名前を付け、PR を作るときにその名前になります。空のときは、リポジトリ自身の決まり（CONTRIBUTING など）に従います。それもなければ actor/<タスク ID> のままです。",
+      "ブランチ名の決まり。最後のワークフローがこの決まりに沿ってブランチに名前を付け、PR を作るときにその名前になります。空のときは、リポジトリ自身の決まり（CONTRIBUTING など）に従います。それもなければ actor/<タスク ID> のままです。",
     titleHelp:
       "タイトルの決まり。リポジトリが人向けに書いている決まり（CONTRIBUTING など）を、そのまま貼れます。Claude Code はこれに沿ってタイトルを書き、同じ文がコミットの 1 行目になります。空のときは、薄く表示されている actor の既定を使います。",
     help: "本文のテンプレート。PR の本文はこのテンプレートそのままになります。空のときは、薄く表示されている actor の既定のテンプレートを使います。Claude Code が書けるのは、コメント（<!-- -->）の場所、中身のない見出しの下、チェックボックスの印だけです。見出しやチェックリストの文は変わりません。",
@@ -199,16 +199,16 @@ export const definition = {
   model: {
     label: "Claude Code のモデル",
     labelSubagents: "サブエージェントのモデル",
-    labelStage: "この段階のモデル",
+    labelStage: "このワークフローのモデル",
     default: "Claude Code の既定",
-    sameAsStage: "段階と同じモデル",
+    sameAsStage: "ワークフローと同じモデル",
     asDefinition: "定義のモデル（{{value}}）",
     alias: "{{alias}} — 最新の {{family}}",
     named: "{{name}}（{{id}}）",
     unlisted: "{{model}}（一覧にありません）",
     aliasesGroup: "別名（その系統の最新を使い続ける）",
     pinGroup: "モデルを固定する",
-    helpSubagents: "段階の途中で Claude Code が作業を分けて任せる先のモデルです。軽いモデルにすると安くなりますが、任せた部分の質は下がります。",
+    helpSubagents: "ワークフローの途中で Claude Code が作業を分けて任せる先のモデルです。軽いモデルにすると安くなりますが、任せた部分の質は下がります。",
     aliasesStill: "{{error}} 別名は選べます。",
     helpListed: "接続中の Claude アカウントで使えるモデルを、Anthropic から取得しています。",
     helpLoading: "モデルの一覧を取得しています…",
@@ -216,7 +216,7 @@ export const definition = {
   },
   effort: {
     label: "effort（考える深さ）",
-    labelStage: "この段階の effort",
+    labelStage: "このワークフローの effort",
     asDefinition: "定義の effort（{{value}}）",
     notHere: "このモデルでは使えません",
     notTaken: "{{model}} は {{effort}} を受け付けません。受け付ける段を選んでください。",
@@ -227,14 +227,14 @@ export const definition = {
       xhigh: "とくに難しい長時間の作業向け。トークンをかなり使う",
       max: "上限を試すとき向け。遅く、とても多く使う",
     },
-    help: "高いほどよく考え、道具を多く使い、時間とトークンがかかります。effort を決めていない段階は、この値を使います。",
+    help: "高いほどよく考え、道具を多く使い、時間とトークンがかかります。effort を決めていないワークフローは、この値を使います。",
     helpStage:
-      "空なら、上で選んだ定義の effort を使います。計画や検証のように、読み違いや見落としが高くつく段階では上げると効きます。タスクで effort を選んだときは、すべての段階がその値になります。",
+      "空なら、上で選んだ定義の effort を使います。計画や検証のように、読み違いや見落としが高くつくワークフローでは上げると効きます。タスクで effort を選んだときは、すべてのワークフローがその値になります。",
   },
   items: {
     label: "報告の項目",
-    help: "この段階の最後の報告は、この項目のとおりに出ます。説明は、エージェントがその項目に何を書くかの指示です。",
-    none: "項目がないと、この段階は文章で終わります。",
+    help: "このワークフローの最後の報告は、この項目のとおりに出ます。説明は、エージェントがその項目に何を書くかの指示です。",
+    none: "項目がないと、このワークフローは文章で終わります。",
     title: "項目の名前",
     titlePlaceholder: "概要",
     kind: "種類",
@@ -255,24 +255,26 @@ export const definition = {
   },
   stages: {
     unnamed: "名前なし",
-    add: "段階を足す",
+    add: "ワークフローを足す",
     addButton: "足す",
-    blank: "空の段階",
-    templateHelp: "出荷時の段階をひな形にできます。指示と報告の項目ごと写すので、足したあとで直せます。",
+    blank: "空のワークフロー",
+    template: "ひな形",
+    templateHelp: "名前は自由に付けられます。ひな形を選ぶと、指示と報告の項目ごと写すので、足したあとで直せます。名前を空にすると、ひな形の名前になります。",
+    nameRequired: "名前を入れるか、ひな形を選んでください。",
     name: "名前",
-    namePlaceholder: "計画",
+    namePlaceholder: "例：セキュリティ確認",
     moveEarlier: "前へ動かす",
     moveLater: "後ろへ動かす",
-    remove: "この段階を外す",
+    remove: "このワークフローを外す",
     prompt: "Claude Code への指示",
     /** After the code `{{task}}`. */
     taskIs: " は依頼の本文、",
     /** After the code `{{feedback}}`. */
     feedbackIs: " は差し戻しや途中の指示に置き換わります。",
-    skip: "次のときは、この段階を飛ばします: {{when}} 前の段階が、調べた結果から判断します。YAML の skip で変えられます。",
-    gate: "確認: 次のときは、この段階のあとで確認を待ちます: {{when}} YAML の gate で変えられます。",
+    skip: "次のときは、このワークフローを飛ばします: {{when}} 前のワークフローが、調べた結果から判断します。YAML の skip で変えられます。",
+    gate: "確認: 次のときは、このワークフローのあとで確認を待ちます: {{when}} YAML の gate で変えられます。",
     logFormat: "途中の記録: {{lines}}。作業中はこの行を書き、画面は作業を手順ごとに表示します。行の種類は YAML の log で変えられます。",
-    logNone: "途中の記録の形式は決めていません。この段階は自由に書きます。YAML の log で行の種類を決められます。",
+    logNone: "途中の記録の形式は決めていません。このワークフローは自由に書きます。YAML の log で行の種類を決められます。",
   },
   yaml: {
     label: "定義（YAML）",

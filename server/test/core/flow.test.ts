@@ -72,7 +72,7 @@ describe('flowProblem', () => {
 
   it('refuses a skip on the first stage: no stage before it can judge it', () => {
     const problem = flowProblem([{ id: 'a', title: { ja: 'あ', en: 'A' }, skip: 'x' }])
-    assert.match(inLanguage(problem!, 'en'), /The first stage, "A", cannot have `skip`/)
+    assert.match(inLanguage(problem!, 'en'), /The first workflow, "A", cannot have `skip`/)
   })
 
   it('refuses a condition longer than 500 characters', () => {

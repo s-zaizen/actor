@@ -156,8 +156,8 @@ export async function runStage(task: Task, factory: Factory, stage: Stage, feedb
         task.id,
         stage.id,
         {
-          ja: 'この段階は PR のテンプレートを埋めませんでした。PR を作る前に、差し戻してやり直させてください。',
-          en: 'This stage did not fill in the pull request template. Send it back to be done again before the pull request is made.',
+          ja: 'このワークフローは PR のテンプレートを埋めませんでした。PR を作る前に、差し戻してやり直させてください。',
+          en: 'This workflow did not fill in the pull request template. Send it back to be done again before the pull request is made.',
         },
         'error',
       )
@@ -174,8 +174,8 @@ export async function runStage(task: Task, factory: Factory, stage: Stage, feedb
       task.id,
       stage.id,
       {
-        ja: 'この段階は決められた形式の報告を返しませんでした。文章のまま載せます。',
-        en: 'This stage did not report in the form it was given. Its answer is shown as it was written.',
+        ja: 'このワークフローは決められた形式の報告を返しませんでした。文章のまま載せます。',
+        en: 'This workflow did not report in the form it was given. Its answer is shown as it was written.',
       },
       'error',
     )

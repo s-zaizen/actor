@@ -128,7 +128,7 @@ describe('factoryProblem', () => {
       [define(stage('a', '    model: "two words"\n')), /cannot have spaces/],
       [define(stage('a', '    effort: extreme\n')), /effort of "a" is one of/],
       [define(stage('a', '    skip: Never.\n')), /cannot have `skip`/],
-      [define(stage('a'), 'app:\n    github: owner/app\n    stages: [missing]'), /the factory has no stage "missing"/],
+      [define(stage('a'), 'app:\n    github: owner/app\n    stages: [missing]'), /the factory has no workflow "missing"/],
       [define(stage('a', '    report:\n      - { key: Bad, title: { ja: x, en: x }, type: text }\n')), /the key "Bad" cannot be used/],
       [define(stage('a', '    log:\n      - { key: step, title: { ja: 手順 } }\n')), /needs both ja and en/],
     ]
@@ -148,7 +148,10 @@ describe('factoryProblem', () => {
       [withRepository(`pr_title: ${'x'.repeat(4001)}`), /app: the rule for pull request titles is too long/],
       [withRepository(`pr_branch: ${'x'.repeat(4001)}`), /app: the rule for branch names is too long/],
       [withRepository('pr_template: "## Summary\\n\\nWrite a summary."'), /app: The pull request template has no place to write in/],
-      [withRepository('stages:\n      - id: Ready\n        title: Ready\n        instructions: Run the checks.'), /app: The stage ID "Ready" cannot be used/],
+      [
+        withRepository('stages:\n      - id: Ready\n        title: Ready\n        instructions: Run the checks.'),
+        /app: The workflow ID "Ready" cannot be used/,
+      ],
     ]
     for (const [text, expected] of cases) assert.match(problemOf(text) ?? 'nothing wrong', expected, text)
   })

@@ -108,7 +108,12 @@ routes.post('/api/connections/openrouter', async c => {
       for (const name of names) {
         if (!(await listed(name)).tools)
           return c.json(
-            { error: { ja: `${name} はツールを呼べないので、段階を任せられません。`, en: `${name} does not call tools, so no stage can be run on it.` } },
+            {
+              error: {
+                ja: `${name} はツールを呼べないので、ワークフローを任せられません。`,
+                en: `${name} does not call tools, so no workflow can be run on it.`,
+              },
+            },
             400,
           )
       }

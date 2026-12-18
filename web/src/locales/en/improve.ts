@@ -8,7 +8,7 @@ export const improve = {
     "“Propose improvements” below reads the tasks' records for how to make the factory better, and brings proposals here, one at a time. Only what you approve is used, from the next task on.",
   upNext: "Up next: {{count}}",
   look: "Propose improvements",
-  lookAbout: "Proposes changes to the factory's definition, such as a stage's instructions or the model, from the records of the last 14 days' tasks.",
+  lookAbout: "Proposes changes to the factory's definition, such as a workflow's instructions or the model, from the records of the last 14 days' tasks.",
   lookConfirm: "Reads the records of the last 14 days' tasks. Takes minutes and uses your model allowance.",
   looking: "Making proposals…",
   lookingNote: "Reading the records. This takes minutes, and goes on when you leave the page.",

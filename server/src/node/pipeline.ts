@@ -154,8 +154,8 @@ export async function publish(task: Task, factory: Factory): Promise<void> {
     // With a template, nothing but the template filled in is published; a task that ended before the template was set has none.
     if (repo.pr_template && !task.pr_body) {
       throw new Problem({
-        ja: 'このリポジトリは PR のテンプレートが決まっていますが、このタスクにはテンプレートに沿った本文がありません。差し戻して、最後の段階をやり直させてください。',
-        en: 'This repository has a pull request template, but this task has no body that follows it. Send it back and have the last stage done again.',
+        ja: 'このリポジトリは PR のテンプレートが決まっていますが、このタスクにはテンプレートに沿った本文がありません。差し戻して、最後のワークフローをやり直させてください。',
+        en: 'This repository has a pull request template, but this task has no body that follows it. Send it back and have the last workflow done again.',
       })
     }
     const title = task.pr_title ?? task.title

@@ -152,8 +152,8 @@ describe('apply', () => {
     assert.match(inLanguage(apply('unreadable')!, 'en'), /^The definition cannot be read after the change: /)
     proposed('untitled', 1, 'Untitled', [{ old: '{ ja: 実装, en: Implement }', new: '{ ja: 実装 }' }])
     assert.deepEqual(apply('untitled'), {
-      ja: '段階「implement」の title は ja と en の両方を書いてください。',
-      en: 'The title of the stage "implement" needs both ja and en.',
+      ja: 'ワークフロー「implement」の title は ja と en の両方を書いてください。',
+      en: 'The title of the workflow "implement" needs both ja and en.',
     })
     assert.deepEqual([decision('unreadable')?.status, decision('untitled')?.status], ['proposed', 'proposed'])
     assert.equal(factoryText(), DEFINITION)

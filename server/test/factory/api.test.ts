@@ -60,7 +60,7 @@ describe("the page's API", () => {
     it('can be told to wait after a stage, but not after the last or one there is not', async () => {
       assert.equal((await factory.request('app', 'Add a licence.', { hold: 'plan' })).hold, 'plan')
       const last = await post('/api/tasks', { repo: 'app', prompt: 'Add a licence.', hold: 'verify' })
-      assert.deepEqual([last.status, last.body.error.en], [400, 'The task cannot wait after "verify". Choose a stage before the last.'])
+      assert.deepEqual([last.status, last.body.error.en], [400, 'The task cannot wait after "verify". Choose a workflow before the last.'])
       assert.equal((await post('/api/tasks', { repo: 'app', prompt: 'Add a licence.', hold: 'deploy' })).status, 400)
     })
 
@@ -273,7 +273,7 @@ describe("the page's API", () => {
       assert.match(unreadable.body.error.en, /^This cannot be read as a definition: /)
       const text = (await get('/api/factory/yaml')).body.text as string
       const reserved = await post('/api/factory/yaml', { text: text.replace('id: plan', 'id: review') })
-      assert.deepEqual([reserved.status, reserved.body.error.en], [400, 'The stage ID "review" cannot be used.'])
+      assert.deepEqual([reserved.status, reserved.body.error.en], [400, 'The workflow ID "review" cannot be used.'])
       assert.deepEqual(
         (await post('/api/factory/yaml', { text: text.replace(`model: ${MODEL}`, 'model: two words') })).body.error.en,
         'A model name cannot have spaces.',

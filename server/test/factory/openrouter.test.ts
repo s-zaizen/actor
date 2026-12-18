@@ -110,7 +110,7 @@ describe('OpenRouter', () => {
     const unknown = await post('/api/connections/openrouter', { models: 'acme/coder-1 acme/gone' })
     assert.deepEqual([unknown.status, unknown.body.error.en], [400, 'OpenRouter has no model named acme/gone.'])
     const toolless = await post('/api/connections/openrouter', { models: 'acme/reader-1' })
-    assert.deepEqual([toolless.status, toolless.body.error.en], [400, 'acme/reader-1 does not call tools, so no stage can be run on it.'])
+    assert.deepEqual([toolless.status, toolless.body.error.en], [400, 'acme/reader-1 does not call tools, so no workflow can be run on it.'])
     const half = await post('/api/connections/openrouter', { models: 'coder-1' })
     assert.deepEqual([half.status, half.body.error.en], [400, 'OpenRouter has no model named coder-1.'])
     assert.deepEqual((await get('/api/connections')).body.openrouter.models, [])
@@ -138,7 +138,7 @@ describe('OpenRouter', () => {
     const nowhere = await post('/api/connections/openrouter', { models: 'acme/coder-1@nowhere' })
     assert.deepEqual([nowhere.status, nowhere.body.error.en], [400, 'OpenRouter has no provider named nowhere for acme/coder-1.'])
     const toolless = await post('/api/connections/openrouter', { models: 'acme/coder-1@steady/fp4' })
-    assert.deepEqual([toolless.status, toolless.body.error.en], [400, 'acme/coder-1@steady/fp4 does not call tools, so no stage can be run on it.'])
+    assert.deepEqual([toolless.status, toolless.body.error.en], [400, 'acme/coder-1@steady/fp4 does not call tools, so no workflow can be run on it.'])
 
     // The same model may be offered as OpenRouter routes it and as one provider serves it.
     const saved = await post('/api/connections/openrouter', { models: 'acme/coder-1 acme/plain-1:free openrouter/acme/coder-1@swift/fast' })

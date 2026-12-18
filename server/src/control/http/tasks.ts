@@ -66,8 +66,8 @@ routes.post('/api/tasks', async c => {
     return c.json(
       {
         error: {
-          ja: `「${body.hold}」の後では止められません。最後より前の段階を選んでください。`,
-          en: `The task cannot wait after "${body.hold}". Choose a stage before the last.`,
+          ja: `「${body.hold}」の後では止められません。最後より前のワークフローを選んでください。`,
+          en: `The task cannot wait after "${body.hold}". Choose a workflow before the last.`,
         },
       },
       400,

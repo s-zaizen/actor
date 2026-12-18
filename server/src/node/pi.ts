@@ -424,8 +424,8 @@ async function run(task: Task, stage: string, prompt: string, call: Call, told: 
     }
     if (attempt >= ASKED_AGAIN) {
       throw new Problem({
-        ja: `モデル（${model.name}）が、この段階の報告を決まった形（JSON）で出しませんでした。${ASKED_AGAIN} 回やり直しを求めても同じでした。`,
-        en: `The model (${model.name}) did not hand in this stage's report in its form (JSON), also when asked again ${ASKED_AGAIN} times.`,
+        ja: `モデル（${model.name}）が、このワークフローの報告を決まった形（JSON）で出しませんでした。${ASKED_AGAIN} 回やり直しを求めても同じでした。`,
+        en: `The model (${model.name}) did not hand in this workflow's report in its form (JSON), also when asked again ${ASKED_AGAIN} times.`,
       })
     }
     emit(task.id, stage, { type: 'actor', level: 'info', text: 'The last message was not the report form; asking for it again.' })

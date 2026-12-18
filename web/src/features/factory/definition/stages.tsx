@@ -27,54 +27,89 @@ const freeId = (base: string, taken: string[]) => {
 const retitle = (title: Localized, value: string): Localized => (typeof title === "string" ? value : { ...title, [language()]: value })
 
 /**
- * Where a stage is added to the line: from one of the shipped stages as a template, its instructions, report items
- * and conditions copied to be changed once added, or empty. Enter in the list adds, as the form's own submission.
+ * Where a workflow is added to the line: under a name of the operator's own, from one of the shipped workflows as a
+ * template (its instructions, report items and conditions copied, to change once added) or empty. Without a name,
+ * one from a template keeps the template's. Enter in the name adds, as the form's own submission.
  */
 export function AddStage({ taken, onAdd }: { taken: string[]; onAdd: (stage: Stage) => void }) {
   const id = useId()
+  const nameInput = useRef<HTMLInputElement>(null)
   const [templates, setTemplates] = useState<Stage[]>([])
   const [chosen, setChosen] = useState("")
+  const [name, setName] = useState("")
+  const [error, setError] = useState<string>()
   useEffect(() => {
-    // Without them an empty stage can still be added.
+    // Without them an empty workflow can still be added.
     api.stageTemplates().then(
       result => setTemplates(result.stages),
       () => {},
     )
   }, [])
+  const template = templates.find(entry => entry.id === chosen)
   return (
     <form
-      className="flex flex-col gap-1.5"
+      className="flex flex-col gap-2"
       onSubmit={event => {
         event.preventDefault()
-        const template = templates.find(entry => entry.id === chosen)
+        const named = name.trim()
+        if (!named && !template) {
+          setError(t("definition.stages.nameRequired"))
+          nameInput.current?.focus()
+          return
+        }
         onAdd(
           template
-            ? { ...structuredClone(template), id: freeId(template.id, taken) }
-            : { id: newStageId(taken), title: "", prompt: "{{task}}\n\n{{feedback}}" },
+            ? { ...structuredClone(template), id: freeId(template.id, taken), ...(named ? { title: named } : {}) }
+            : { id: newStageId(taken), title: named, prompt: "{{task}}\n\n{{feedback}}" },
         )
+        setName("")
+        setError(undefined)
       }}
     >
-      <label htmlFor={id} className="text-sm">
-        {t("definition.stages.add")}
-      </label>
-      <div className="flex gap-2">
-        <select
-          id={id}
-          value={chosen}
-          onChange={event => setChosen(event.target.value)}
-          aria-describedby={`${id}-help`}
-          className="select-base h-8 min-w-0 flex-1 rounded-lg border border-field bg-transparent px-2.5 text-sm dark:bg-input/30"
-        >
-          <option value="">{t("definition.stages.blank")}</option>
-          {templates.map(template => (
-            <option key={template.id} value={template.id}>
-              {localize(template.title)}
-            </option>
-          ))}
-        </select>
-        <Button type="submit" variant="outline" size="sm" className={ACTION}>
-          <PlusIcon /> {t("definition.stages.addButton")}
-        </Button>
+      <span className="text-sm">{t("definition.stages.add")}</span>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-name`} className="text-xs text-muted-foreground">
+          {t("definition.stages.name")}
+        </label>
+        <Input
+          ref={nameInput}
+          id={`${id}-name`}
+          value={name}
+          onChange={event => (setName(event.target.value), setError(undefined))}
+          placeholder={template ? localize(template.title) : t("definition.stages.namePlaceholder")}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="h-8 text-sm"
+        />
+      </div>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-template`} className="text-xs text-muted-foreground">
+          {t("definition.stages.template")}
+        </label>
+        <div className="flex gap-2">
+          <select
+            id={`${id}-template`}
+            value={chosen}
+            onChange={event => setChosen(event.target.value)}
+            aria-describedby={`${id}-help`}
+            className="select-base h-8 min-w-0 flex-1 rounded-lg border border-field bg-transparent px-2.5 text-sm dark:bg-input/30"
+          >
+            <option value="">{t("definition.stages.blank")}</option>
+            {templates.map(entry => (
+              <option key={entry.id} value={entry.id}>
+                {localize(entry.title)}
+              </option>
+            ))}
+          </select>
+          <Button type="submit" variant="outline" size="sm" className={ACTION}>
+            <PlusIcon /> {t("definition.stages.addButton")}
+          </Button>
+        </div>
       </div>
       <p id={`${id}-help`} className="text-xs text-muted-foreground">
         {t("definition.stages.templateHelp")}

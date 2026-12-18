@@ -216,16 +216,19 @@ const RESERVED = ['prepare', 'review', 'publish', 'queued', 'done', END, SKIP, G
 
 /** What is wrong with a line of stages, if anything. */
 function stagesProblem(stages: Stage[]): Localized | undefined {
-  if (stages.length === 0) return { ja: '段階が 1 つは要ります。', en: 'At least one stage is needed.' }
+  if (stages.length === 0) return { ja: 'ワークフローが 1 つは要ります。', en: 'At least one workflow is needed.' }
   const ids = new Set<string>()
   for (const stage of stages) {
     if (!/^[a-z][a-z0-9-]*$/.test(stage.id) || RESERVED.includes(stage.id))
-      return { ja: `段階の ID「${stage.id}」は使えません。`, en: `The stage ID "${stage.id}" cannot be used.` }
-    if (ids.has(stage.id)) return { ja: `段階の ID「${stage.id}」が重なっています。`, en: `The stage ID "${stage.id}" is used twice.` }
+      return { ja: `ワークフローの ID「${stage.id}」は使えません。`, en: `The workflow ID "${stage.id}" cannot be used.` }
+    if (ids.has(stage.id)) return { ja: `ワークフローの ID「${stage.id}」が重なっています。`, en: `The workflow ID "${stage.id}" is used twice.` }
     ids.add(stage.id)
-    if (typeof stage.title === 'string' && !stage.title.trim()) return { ja: '名前のない段階があります。', en: 'A stage has no name.' }
+    if (typeof stage.title === 'string' && !stage.title.trim()) return { ja: '名前のないワークフローがあります。', en: 'A workflow has no name.' }
     if (!complete(stage.title))
-      return { ja: `段階「${stage.id}」の title は ja と en の両方を書いてください。`, en: `The title of the stage "${stage.id}" needs both ja and en.` }
+      return {
+        ja: `ワークフロー「${stage.id}」の title は ja と en の両方を書いてください。`,
+        en: `The title of the workflow "${stage.id}" needs both ja and en.`,
+      }
     if (!stage.prompt.trim())
       return { ja: `「${inLanguage(stage.title, 'ja')}」の指示が空です。`, en: `"${inLanguage(stage.title, 'en')}" has no instructions.` }
     const problem = (stage.report && sectionsProblem(stage.title, stage.report)) || (stage.log && logProblem(stage.title, stage.log))
@@ -284,7 +287,8 @@ export function factoryProblem(factory: Factory): Localized | undefined {
   for (const [name, repo] of Object.entries(factory.repositories)) {
     if (!repo.stages) continue
     const missing = repo.stages.find(entry => typeof entry === 'string' && !factory.stages.some(stage => stage.id === entry))
-    if (missing) return { ja: `${name}: 段階「${missing}」は工場の段階にありません。`, en: `${name}: the factory has no stage "${missing}".` }
+    if (missing)
+      return { ja: `${name}: ワークフロー「${missing}」は工場のワークフローにありません。`, en: `${name}: the factory has no workflow "${missing}".` }
     const own = stagesProblem(stagesOf(factory, name))
     if (own) return each(language => `${name}: ${inLanguage(own, language)}`)
   }

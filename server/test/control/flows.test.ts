@@ -346,7 +346,7 @@ describe('factoryAnalytics', () => {
       'devcontainer up exited with 1',
       { ja: '止めました。', en: 'Stopped.' },
       'サーバーが再起動しました。',
-      { ja: 'この段階は決められた形式の報告を返しませんでした。', en: 'This stage did not report in the form it was given.' },
+      { ja: 'このワークフローは決められた形式の報告を返しませんでした。', en: 'This workflow did not report in the form it was given.' },
       { ja: '終了コード 137', en: 'Claude Code ended without a result (exit 137).' },
     ]
     errors.forEach((text, index) => {

@@ -132,7 +132,7 @@ describe("a task's path, as the operator and the stages bend it", () => {
     it('holds the task when the stage did not say', async () => {
       factory.claude([{ stage: 'plan', answer: null, result: 'I planned it.' }])
       const task = await factory.until((await factory.request('app', 'Rename greet to hi.')).id, heldAt('plan'))
-      assert.ok(factory.notes(task.id).includes('error plan: This stage did not report in the form it was given. Its answer is shown as it was written.'))
+      assert.ok(factory.notes(task.id).includes('error plan: This workflow did not report in the form it was given. Its answer is shown as it was written.'))
       assert.equal(task.summary, 'I planned it.')
     })
   })

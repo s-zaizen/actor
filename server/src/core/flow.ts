@@ -84,8 +84,8 @@ export function flowProblem(stages: Pick<Stage, 'id' | 'title' | 'skip' | 'gate'
   // The stage before judges a `skip`, and the first stage has none before it.
   if (stages[0]?.skip)
     return {
-      ja: `最初の段階「${inLanguage(stages[0].title, 'ja')}」に skip は書けません。`,
-      en: `The first stage, "${inLanguage(stages[0].title, 'en')}", cannot have \`skip\`.`,
+      ja: `最初のワークフロー「${inLanguage(stages[0].title, 'ja')}」に skip は書けません。`,
+      en: `The first workflow, "${inLanguage(stages[0].title, 'en')}", cannot have \`skip\`.`,
     }
   for (const stage of stages) {
     for (const key of ['skip', 'gate'] as const) {
