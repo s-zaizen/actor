@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowUpIcon, CheckIcon, ChevronDownIcon, CpuIcon, GaugeIcon, GitBranchIcon, HandIcon, PaperclipIcon, XIcon } from "lucide-react"
+import { ArrowUpIcon, CheckIcon, ChevronDownIcon, CpuIcon, GaugeIcon, GitBranchIcon, HandIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { AttachButton, AttachmentList, useAttachments } from "@/components/attachments"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
@@ -13,42 +14,13 @@ import { api } from "@/lib/api"
 import { effortsOfTask, takes } from "@/lib/models"
 import { EFFORTS } from "@/lib/types"
 import type { Estimate } from "@/lib/types"
-import { cost, duration, size } from "@/lib/format"
+import { cost, duration } from "@/lib/format"
 
 const REPO_KEY = "actor.repo"
 const HOLD_KEY = "actor.hold"
 
 /** A button whose choice is not the definition's: on the highlight, also in the dark, where the outline's own dark ground would stay under the dark words. */
 const CHOSEN = "data-chosen:border-foreground/60 data-chosen:bg-highlight data-chosen:text-highlight-foreground dark:data-chosen:bg-highlight"
-
-/** A file to hand over with the request, and the path it keeps there: a dropped folder keeps its layout. */
-interface Attached {
-  file: File
-  path: string
-}
-
-/** Everything in what was dropped: the files themselves, and the files of any folder among them. */
-async function droppedFiles(transfer: DataTransfer): Promise<Attached[]> {
-  const entries = [...transfer.items].map(item => item.webkitGetAsEntry?.()).filter(entry => entry != null)
-  if (entries.length === 0) return [...transfer.files].map(file => ({ file, path: file.name }))
-  const found: Attached[] = []
-  const walk = async (entry: FileSystemEntry): Promise<void> => {
-    if (entry.isFile) {
-      const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject))
-      found.push({ file, path: entry.fullPath.replace(/^\//, "") })
-    } else if (entry.isDirectory) {
-      const reader = (entry as FileSystemDirectoryEntry).createReader()
-      // A reader hands a folder over in batches, and an empty batch ends it.
-      for (;;) {
-        const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject))
-        if (batch.length === 0) break
-        for (const child of batch) await walk(child)
-      }
-    }
-  }
-  for (const entry of entries) await walk(entry)
-  return found
-}
 
 /** Where a task starts: the request, and the repository it changes. What runs beside it is not chosen here. */
 export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
@@ -64,12 +36,9 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   const { models = [] } = useModels()
   const [estimated, setEstimated] = useState<Estimate>()
   const [sending, setSending] = useState(false)
-  const [files, setFiles] = useState<Attached[]>([])
-  const [dragging, setDragging] = useState(false)
+  const attachments = useAttachments()
+  const { files } = attachments
   const textarea = useRef<HTMLTextAreaElement>(null)
-  const picker = useRef<HTMLInputElement>(null)
-  // A file added again under the same path replaces the earlier one.
-  const attach = (added: Attached[]) => setFiles(current => [...current.filter(entry => !added.some(other => other.path === entry.path)), ...added])
 
   const repositories = config?.repositories ?? []
   const selected = repositories.find(candidate => candidate.name === repo) ?? repositories[0]
@@ -125,7 +94,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
       setPrompt("")
       setModel(undefined)
       setEffort(undefined)
-      setFiles([])
+      attachments.clear()
       refresh()
       window.location.hash = href({ page: "task", id: task.id })
     } catch (cause) {
@@ -141,21 +110,10 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
         event.preventDefault()
         void submit()
       }}
-      onDragOver={event => {
-        if (!event.dataTransfer.types.includes("Files")) return
-        event.preventDefault()
-        setDragging(true)
-      }}
-      onDragLeave={event => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDragging(false)}
-      onDrop={event => {
-        if (!event.dataTransfer.types.includes("Files")) return
-        event.preventDefault()
-        setDragging(false)
-        void droppedFiles(event.dataTransfer).then(attach, cause => toast.error((cause as Error).message))
-      }}
+      {...attachments.drop}
     >
       <InputGroup
-        data-dragging={dragging || undefined}
+        data-dragging={attachments.dragging || undefined}
         className="bg-background shadow-none has-[textarea:focus]:border-foreground data-dragging:border-brand data-dragging:ring-3 data-dragging:ring-brand/20"
       >
         <InputGroupTextarea
@@ -163,21 +121,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
           value={prompt}
           autoFocus={autoFocus}
           onChange={event => setPrompt(event.target.value)}
-          onPaste={event => {
-            // A pasted screenshot or file becomes an attachment; pasted text stays text.
-            const pasted = [...event.clipboardData.files]
-            if (pasted.length === 0) return
-            event.preventDefault()
-            // A browser names every pasted screenshot the same: one more gets a name of its own, where a file picked again replaces itself.
-            const taken = new Set(files.map(entry => entry.path))
-            const free = (name: string) => {
-              let path = name
-              for (let count = 2; taken.has(path); count++) path = name.replace(/(\.[^./]*)?$/, `-${count}$1`)
-              taken.add(path)
-              return path
-            }
-            attach(pasted.map(file => ({ file, path: free(file.name) })))
-          }}
+          onPaste={attachments.paste}
           onKeyDown={event => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault()
@@ -188,41 +132,11 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
           placeholder={t("shell.composer.placeholder")}
           className="max-h-80 min-h-28 px-4 pt-4 text-[0.95rem] leading-relaxed"
         />
-        {files.length > 0 && (
-          <InputGroupAddon align="block-end" className="flex-wrap gap-1.5 px-3 pb-0">
-            <ul aria-label={t("shell.composer.attachments")} className="flex min-w-0 flex-wrap gap-1.5">
-              {files.map(entry => (
-                <li key={entry.path} className="flex max-w-full items-center gap-1.5 border py-0.5 pr-0.5 pl-2 font-mono text-xs text-foreground">
-                  <span className="truncate">{entry.path}</span>
-                  <span className="shrink-0 text-muted-foreground">{size(entry.file.size)}</span>
-                  <button
-                    type="button"
-                    aria-label={t("shell.composer.detach", { path: entry.path })}
-                    onClick={() => setFiles(current => current.filter(other => other !== entry))}
-                    className="grid size-5 shrink-0 cursor-pointer place-items-center text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    <XIcon className="size-3" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </InputGroupAddon>
-        )}
+        <AttachmentList files={files} onDetach={attachments.detach} />
         {/* On a narrow page the row breaks before the button that starts the task rather than pushing it out of the box. */}
         <InputGroupAddon align="block-end" className="flex-wrap gap-2 px-3 pb-3">
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            onChange={event => {
-              attach([...(event.target.files ?? [])].map(file => ({ file, path: file.name })))
-              event.target.value = ""
-            }}
-          />
-          <InputGroupButton variant="outline" size="sm" aria-label={t("shell.composer.attachFile")} onClick={() => picker.current?.click()}>
-            <PaperclipIcon /> <span className="hidden @xl/page:inline">{t("shell.composer.attach")}</span>
-          </InputGroupButton>
+          {attachments.picker}
+          <AttachButton onClick={attachments.pick} wide="@xl/page:inline" />
           <DropdownMenu>
             <DropdownMenuTrigger
               render={

@@ -115,8 +115,11 @@ export type Upstream =
   /** `message` is for the operator, with its translations when the worker wrote it itself. */
   | { type: 'failed'; message: Localized }
 
-/** From the server to a running worker. */
-export type Downstream = { type: 'stop' } | { type: 'say'; text: string }
+/**
+ * From the server to a running worker. Words that came with files bring the task's attachments as they stand
+ * now (the column), for the node to fetch the new ones before the stage that hears the words.
+ */
+export type Downstream = { type: 'stop' } | { type: 'say'; text: string; attachments?: string }
 
 /** What the server tells a node's agent when the agent asks: start a job, or pass a word to one that runs. */
 export type Command = { type: 'start'; id: string; job: Job } | { type: 'tell'; id: string; message: Downstream }

@@ -7,7 +7,7 @@ import { DATA } from '../core/paths.ts'
 import type { Downstream, Job, Upstream } from '../core/protocol.ts'
 import { pause, teardown } from './containers.ts'
 import { currentDiff } from './git.ts'
-import { begin, children, current, pending, stopped } from './job.ts'
+import { arrived, begin, children, current, pending, stopped } from './job.ts'
 import { pipeline, publish } from './pipeline.ts'
 import { cacheSizes, status } from './status.ts'
 
@@ -54,7 +54,10 @@ export async function work(job: Job, send: (message: Upstream) => void): Promise
 /** A word from the server while the job runs. */
 export function control(message: Downstream): void {
   if (!current) return
-  if (message.type === 'say') pending.set(current.id, [...(pending.get(current.id) ?? []), message.text])
+  if (message.type === 'say') {
+    pending.set(current.id, [...(pending.get(current.id) ?? []), message.text])
+    if (message.attachments) arrived.set(current.id, message.attachments)
+  }
   if (message.type === 'stop') {
     // A task can be between commands, waiting for a service; the flag stops it there.
     stopped.add(current.id)

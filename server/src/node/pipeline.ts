@@ -14,7 +14,7 @@ import { cacheVolumes, teardown } from './containers.ts'
 import { up } from './devcontainer.ts'
 import { equip } from './equip.ts'
 import { clone, currentDiff, git } from './git.ts'
-import { conclude, getTask, note, operatorEnv, pending, progress, recipeNow, set, stopped, workDir } from './job.ts'
+import { arrived, conclude, getTask, note, operatorEnv, pending, progress, recipeNow, set, stopped, workDir } from './job.ts'
 import { measure, memoryFailure, memoryKills } from './memory.ts'
 import { END } from '../core/flow.ts'
 import { fetchAttachments, nextAfter, rememberNext, runStage } from './stage.ts'
@@ -91,6 +91,13 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
     let ran: { next: string; held: boolean } = { next: END, held: false }
     for (;;) {
       const heard = (pending.get(taskId)?.splice(0) ?? []).map(text => `## Message from the operator during the run\n\n${text}`)
+      // Files that came with those words are in the clone before the stage that hears them.
+      const files = arrived.get(taskId)
+      if (files !== undefined) {
+        arrived.delete(taskId)
+        task = { ...task, attachments: files }
+        await fetchAttachments(task)
+      }
       // Said during the last stage that ran: nothing is left to hear it, so that stage runs once more.
       if (!stage && heard.length) stage = last
       if (!stage) break

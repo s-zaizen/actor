@@ -15,6 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import type { Attached } from "@/components/attachments"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -59,9 +60,9 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
   const repository = config.repositories.find(candidate => candidate.name === task.repo)
   useEffect(refresh, [task.status, refresh])
 
-  async function act(action: Action, body?: object) {
+  async function act(action: Action, body?: Record<string, string>, files?: Attached[]) {
     try {
-      await api.act(task.id, action, body)
+      await api.act(task.id, action, body, files)
       // A discarded repeat leaves its figures in the comparison, on the page of the task it repeats.
       if (action === "discard") window.location.hash = href(task.repeats ? { page: "task", id: task.repeats } : { page: "home" })
       refresh()

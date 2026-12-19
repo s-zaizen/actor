@@ -69,6 +69,20 @@ describe("toItems", () => {
     )
   })
 
+  it("names the files that came with the operator's words, and draws words alone as before", () => {
+    const items = toItems([
+      event({ type: "actor", level: "feedback", text: "Like this.", attachments: [{ path: "shot.png", size: 3 }] }, null),
+      event({ type: "actor", level: "feedback", text: "Louder." }, null),
+    ])
+    assert.deepEqual(
+      items.map(item => (item.kind === "feedback" ? [item.text, item.attachments ?? null] : null)),
+      [
+        ["Like this.", ["shot.png"]],
+        ["Louder.", null],
+      ],
+    )
+  })
+
   it("puts what a subagent did under the call that started it, and ends its open calls with it", () => {
     const items = toItems([
       call("task", "Task", { description: "Search" }),

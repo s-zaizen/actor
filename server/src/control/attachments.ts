@@ -29,6 +29,24 @@ export function saveAttachment(taskId: string, path: string, bytes: Uint8Array):
   return { path, size: bytes.byteLength }
 }
 
+/**
+ * Keep files the operator sends a task after its request, beside the ones it has. A path the task has already
+ * gets a number before its extension, so that what a stage may have read stays as it was. Answers the ones kept.
+ */
+export async function addAttachments(task: Task, files: File[], paths: string[]): Promise<Attachment[]> {
+  const taken = new Set(attachmentsOf(task).map(attachment => attachment.path))
+  const added: Attachment[] = []
+  for (const [index, file] of files.entries()) {
+    const wanted = cleanPath(paths[index] ?? file.name)
+    if (!wanted) continue
+    let path = wanted
+    for (let count = 2; taken.has(path); count++) path = wanted.replace(/(\.[^./]*)?$/, `-${count}$1`)
+    taken.add(path)
+    added.push(saveAttachment(task.id, path, new Uint8Array(await file.arrayBuffer())))
+  }
+  return added
+}
+
 /** The file of one of a task's attachments, if the task has it. */
 export function attachmentFile(task: Task, path: string): string | undefined {
   if (!attachmentsOf(task).some(attachment => attachment.path === path)) return undefined

@@ -37,6 +37,19 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   return json as T
 }
 
+/** A form with files: the fields, the files, and `paths` (JSON) saying where each file goes. */
+async function upload<T>(path: string, fields: Record<string, string | undefined>, files: { file: File; path: string }[]): Promise<T> {
+  const form = new FormData()
+  for (const [name, value] of Object.entries(fields)) if (value) form.set(name, value)
+  form.set("paths", JSON.stringify(files.map(entry => entry.path)))
+  for (const entry of files) form.append("files", entry.file)
+  const response = await fetch(path, { method: "POST", body: form })
+  const json = await response.json().catch(() => ({}))
+  if (response.status === 401) window.dispatchEvent(new Event("actor:locked"))
+  if (!response.ok) throw new Error(json.error ? localize(json.error) : `HTTP ${response.status}`)
+  return json as T
+}
+
 /** The stages a repository's tasks go through: its own where it has them, else the factory's. */
 export const stagesOf = (config: FactoryConfig | undefined, repository: string): Stage[] =>
   config?.repositories.find(candidate => candidate.name === repository)?.stages ?? config?.stages ?? []
@@ -125,24 +138,13 @@ export const api = {
     effort?: string
     files?: { file: File; path: string }[]
   }): Promise<Task> => {
-    if (!input.files?.length)
-      return request<Task>("/api/tasks", { prompt: input.prompt, repo: input.repo, hold: input.hold, model: input.model, effort: input.effort })
-    const form = new FormData()
-    form.set("prompt", input.prompt)
-    form.set("repo", input.repo)
-    if (input.hold) form.set("hold", input.hold)
-    if (input.model) form.set("model", input.model)
-    if (input.effort) form.set("effort", input.effort)
-    form.set("paths", JSON.stringify(input.files.map(entry => entry.path)))
-    for (const entry of input.files) form.append("files", entry.file)
-    const response = await fetch("/api/tasks", { method: "POST", body: form })
-    const json = await response.json().catch(() => ({}))
-    if (response.status === 401) window.dispatchEvent(new Event("actor:locked"))
-    if (!response.ok) throw new Error(json.error ? localize(json.error) : `HTTP ${response.status}`)
-    return json as Task
+    const fields = { prompt: input.prompt, repo: input.repo, hold: input.hold, model: input.model, effort: input.effort }
+    return input.files?.length ? upload<Task>("/api/tasks", fields, input.files) : request<Task>("/api/tasks", fields)
   },
   /** Run a task's request again from the commit it started from, under another model or effort. */
   repeat: (id: string, choice: { model?: string; effort?: string }) => request<Task>(`/api/tasks/${id}/repeat`, choice),
   comparison: (id: string) => request<Comparison>(`/api/tasks/${id}/comparison`),
-  act: (id: string, action: Action, body: object = {}) => request<{ ok: true }>(`/api/tasks/${id}/${action}`, body),
+  /** Something done to a task; words written to it may bring files, as a form. */
+  act: (id: string, action: Action, body: Record<string, string> = {}, files: { file: File; path: string }[] = []) =>
+    files.length ? upload<{ ok: true }>(`/api/tasks/${id}/${action}`, body, files) : request<{ ok: true }>(`/api/tasks/${id}/${action}`, body),
 }

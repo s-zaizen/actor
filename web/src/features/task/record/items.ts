@@ -39,7 +39,7 @@ export type Item =
   | { kind: "stage"; key: string; title: Localized }
   | { kind: "note"; key: string; text: Localized; error: boolean }
   /** What the operator wrote: a send-back, words said during the work, or a question, `waiting` until it is answered. */
-  | { kind: "feedback"; key: string; text: string; queued: boolean; waiting?: boolean }
+  | { kind: "feedback"; key: string; text: string; queued: boolean; waiting?: boolean; attachments?: string[] }
   | { kind: "text"; key: string; text: string }
   | { kind: "thinking"; key: string; text: string }
   | {
@@ -184,7 +184,10 @@ export function toItems(events: TaskEvent[], { fold = false, log }: { fold?: boo
       const report = reportOf(event)
       if (report) items.push({ kind: "report", key, report })
       else if (data.level === "stage") items.push({ kind: "stage", key, title: text })
-      else if (data.level === "feedback") items.push({ kind: "feedback", key, text: String(text), queued: Boolean(data.queued) })
+      else if (data.level === "feedback") {
+        const attachments = Array.isArray(data.attachments) ? (data.attachments as { path: string }[]).map(attachment => attachment.path) : []
+        items.push({ kind: "feedback", key, text: String(text), queued: Boolean(data.queued), ...(attachments.length ? { attachments } : {}) })
+      }
       // A question is the operator's as a send-back is, and shows as one; its answer is the task's, as what it says is.
       else if (data.level === "question") {
         const question = { kind: "feedback" as const, key, text: String(text), queued: false, waiting: true }

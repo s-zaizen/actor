@@ -36,6 +36,9 @@ export const stopped = new Set<string>()
 /** What the operator said while a stage was running; the next stage gets it. */
 export const pending = new Map<string, string[]>()
 
+/** The task's attachments as the operator's last words with files left them, until the next stage fetches the new ones. */
+export const arrived = new Map<string, string>()
+
 /**
  * The commands the agent has started in the environment and not heard back from, by the ID of the call: what
  * each runs, since when, its time limit in seconds where that is known, and whether the operator was told that

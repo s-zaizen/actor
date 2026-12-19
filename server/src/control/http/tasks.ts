@@ -1,14 +1,14 @@
 import { Hono } from 'hono'
 import { existsSync, readFileSync } from 'node:fs'
 import { streamSSE } from 'hono/streaming'
-import { MAX_BYTES, MAX_FILES, cleanPath, copyAttachments, saveAttachment } from '../attachments.ts'
+import { MAX_BYTES, MAX_FILES, addAttachments, cleanPath, copyAttachments, saveAttachment } from '../attachments.ts'
 import { comparison, originalOf } from '../comparison.ts'
 import { createTask, eventsAfter, getDiff, getEvent, getTask, listTasks, updateTask } from '../db.ts'
 import { loadFactory } from '../definition.ts'
 import { estimate } from '../flows.ts'
 import { forPage } from '../record.ts'
 import { shotFile } from './agents.ts'
-import { bus } from '../events.ts'
+import { bus, set } from '../events.ts'
 import { currentDiff, discard, proceed, progressOf, publish, say, start, stop } from '../scheduler.ts'
 import { ask } from '../questions.ts'
 import { EFFORTS, repositoryOf, stagesOf } from '../../core/factory.ts'
@@ -264,12 +264,26 @@ routes.post('/api/tasks/:id/approve', c => {
   return approve(c)
 })
 
-routes.post(
-  '/api/tasks/:id/message',
-  action(['review', 'running', 'preparing'], (task, body) => {
-    if (body.text?.trim()) say(task.id, body.text.trim())
-  }),
-)
+// Words, and files with them: as JSON, or with files as a form of `text`, `files` and `paths` (JSON) saying where each goes.
+routes.post('/api/tasks/:id/message', async c => {
+  const task = getTask(c.req.param('id'))
+  if (!task) return c.json({ error: 'No such task.' }, 404)
+  if (!['review', 'running', 'preparing'].includes(task.status)) return c.json({ error: `Not possible while the task is ${task.status}.` }, 409)
+  const form = c.req.header('content-type')?.startsWith('multipart/form-data')
+  if (form && Number(c.req.header('content-length') ?? 0) > MAX_BYTES) {
+    return c.json({ error: { ja: `添付は合わせて ${MAX_BYTES / 2 ** 20} MB までです。`, en: `Attachments may be ${MAX_BYTES / 2 ** 20} MB in all.` } }, 413)
+  }
+  const fields = form ? await c.req.parseBody({ all: true }) : undefined
+  const text = String((fields ? fields.text : ((await c.req.json().catch(() => ({}))) as { text?: string }).text) ?? '').trim()
+  const files = fields ? [fields.files].flat().filter(entry => entry instanceof File) : []
+  if (files.length > MAX_FILES)
+    return c.json({ error: { ja: `添付は ${MAX_FILES} ファイルまでです。`, en: `At most ${MAX_FILES} files can be attached.` } }, 400)
+  if (!text && !files.length) return c.json({ ok: true })
+  const added = await addAttachments(task, files, JSON.parse(String(fields?.paths ?? '[]')) as string[])
+  if (added.length) set(task.id, { attachments: JSON.stringify([...attachmentsOf(task), ...added]) })
+  say(task.id, text, added)
+  return c.json({ ok: true })
+})
 
 // Asked while it waits, the task is answered from its record and goes on waiting; nothing is sent back.
 routes.post(

@@ -13,6 +13,8 @@ import { credentials, repositoryEnv } from '../core/credentials.ts'
 import { forRepository } from '../core/factory.ts'
 import { fromColumn, inLanguage, said, stacked, toColumn } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
+import { withAttachments } from '../core/attachments.ts'
+import type { Attachment } from '../core/attachments.ts'
 import type { Report, Resources, Upstream } from '../core/protocol.ts'
 import { faded, requested } from '../core/recipe.ts'
 import type { Task, TaskPatch } from '../core/task.ts'
@@ -203,10 +205,11 @@ async function pump(): Promise<void> {
  */
 function interrupted(task: Task): Reentry {
   for (const event of eventsAfter(task.id, 0).reverse()) {
-    const data = event.data as { type?: string; level?: string; text?: Localized; queued?: boolean; after?: string }
+    const data = event.data as { type?: string; level?: string; text?: Localized; queued?: boolean; after?: string; attachments?: Attachment[] }
     if (data.type !== 'actor') continue
     if (data.after) return { after: data.after }
-    if (data.level === 'feedback' && !data.queued) return { rework: inLanguage(data.text ?? '', 'en'), at: event.stage ?? undefined }
+    if (data.level === 'feedback' && !data.queued)
+      return { rework: withAttachments(inLanguage(data.text ?? '', 'en'), data.attachments), at: event.stage ?? undefined }
     // The error goes into a note to Claude Code, which is in English.
     if (data.level === 'stage' && event.stage) return { from: { stage: event.stage, error: inLanguage(fromColumn(task.error ?? ''), 'en') } }
   }
@@ -222,12 +225,12 @@ export function start(taskId: string): void {
   void pump()
 }
 
-/** Send a task back with the operator's words: from review, or from the stage it is held after. */
-export function rework(taskId: string, feedback: string): void {
+/** Send a task back with the operator's words, and the files that came with them: from review, or from the stage it is held after. */
+export function rework(taskId: string, feedback: string, attachments: Attachment[] = []): void {
   const held = getTask(taskId)?.stage ?? undefined
   set(taskId, { status: 'queued', error: null })
-  emit(taskId, held ?? null, { type: 'actor', level: 'feedback', text: feedback })
-  waiting.push({ taskId, rework: feedback, at: held })
+  emit(taskId, held ?? null, { type: 'actor', level: 'feedback', text: feedback, ...(attachments.length ? { attachments } : {}) })
+  waiting.push({ taskId, rework: withAttachments(feedback, attachments), at: held })
   void pump()
 }
 
@@ -241,12 +244,17 @@ export function proceed(taskId: string): void {
   void pump()
 }
 
-/** A message from the operator: sends a reviewed task back, or waits for the running stage to end. */
-export function say(taskId: string, text: string): void {
+/**
+ * A message from the operator, with the files that came with it, which the task has already kept: sends a reviewed
+ * task back, or waits for the running stage to end. A running task's node fetches the files before the next stage.
+ */
+export function say(taskId: string, text: string, attachments: Attachment[] = []): void {
   const task = getTask(taskId)!
-  if (task.status === 'review') return rework(taskId, text)
-  emit(taskId, task.stage, { type: 'actor', level: 'feedback', text, queued: true })
-  running.get(taskId)?.handle.tell({ type: 'say', text })
+  if (task.status === 'review') return rework(taskId, text, attachments)
+  emit(taskId, task.stage, { type: 'actor', level: 'feedback', text, queued: true, ...(attachments.length ? { attachments } : {}) })
+  running
+    .get(taskId)
+    ?.handle.tell({ type: 'say', text: withAttachments(text, attachments), ...(attachments.length ? { attachments: task.attachments ?? '[]' } : {}) })
 }
 
 const STOPPED: Localized = { ja: '止めました。', en: 'Stopped.' }

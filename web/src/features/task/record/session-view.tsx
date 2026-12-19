@@ -10,6 +10,7 @@ import {
   FilePenIcon,
   FileTextIcon,
   LoaderIcon,
+  PaperclipIcon,
   SearchIcon,
   TerminalIcon,
   WrenchIcon,
@@ -311,7 +312,17 @@ function Step({ item, live, taskId, kinds = [], last = false }: { item: Item; li
         <Message align="end">
           <MessageContent>
             <Bubble align="end" variant="muted">
-              <BubbleContent className="whitespace-pre-wrap">{item.text}</BubbleContent>
+              {item.text && <BubbleContent className="whitespace-pre-wrap">{item.text}</BubbleContent>}
+              {item.attachments && (
+                <ul aria-label={t("task.session.attachments")} className="flex flex-wrap justify-end gap-1.5 px-3 pb-2 first:pt-2">
+                  {item.attachments.map(path => (
+                    <li key={path} className="flex items-center gap-1 border bg-background px-1.5 py-0.5 font-mono text-xs">
+                      <PaperclipIcon aria-hidden className="size-3 text-muted-foreground" />
+                      {path}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Bubble>
             {item.queued && <span className="text-xs text-muted-foreground">{t("task.session.queued")}</span>}
             {item.waiting && <span className="text-xs text-muted-foreground">{t("task.session.answering")}</span>}

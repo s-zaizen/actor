@@ -14,6 +14,8 @@ import {
 import { cn } from "cn"
 import { toast } from "sonner"
 
+import { AttachButton, AttachmentList, useAttachments } from "@/components/attachments"
+import type { Attached } from "@/components/attachments"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
 import { localize, t } from "@/i18n"
@@ -39,8 +41,9 @@ function MessageBox({
   draft: string
   placeholder: string
   submitLabel: string
-  onSend: (text: string) => Promise<void>
-  /** Given where what is written can also go as a question, which leaves the task where it is. */
+  /** The words, and the files picked, dropped or pasted with them. */
+  onSend: (text: string, files: Attached[]) => Promise<void>
+  /** Given where what is written can also go as a question, which leaves the task where it is. A question takes no files. */
   onAsk?: (text: string) => Promise<void>
   children?: React.ReactNode
 }) {
@@ -51,6 +54,8 @@ function MessageBox({
       return ""
     }
   })
+  const attachments = useAttachments()
+  const { files } = attachments
   const write = (next: string) => {
     setText(next)
     try {
@@ -60,16 +65,31 @@ function MessageBox({
       // Without storage the text lasts as long as the page.
     }
   }
-  const send = async (to = onSend) => {
-    if (!text.trim()) return
-    await to(text.trim())
+  // Files alone are a message too; a question needs words.
+  const ready = Boolean(text.trim() || files.length)
+  const send = async () => {
+    if (!ready) return
+    await onSend(text.trim(), files)
+    write("")
+    attachments.clear()
+  }
+  const ask = async () => {
+    if (!onAsk || !text.trim()) return
+    // The question is answered from the task's record, which a file sent with it would not be in.
+    if (files.length) return void toast.info(t("task.dock.askWithoutFiles"))
+    await onAsk(text.trim())
     write("")
   }
   return (
-    <InputGroup className="bg-background shadow-none has-[textarea:focus]:border-foreground">
+    <InputGroup
+      {...attachments.drop}
+      data-dragging={attachments.dragging || undefined}
+      className="bg-background shadow-none has-[textarea:focus]:border-foreground data-dragging:border-brand data-dragging:ring-3 data-dragging:ring-brand/20"
+    >
       <InputGroupTextarea
         value={text}
         onChange={event => write(event.target.value)}
+        onPaste={attachments.paste}
         onKeyDown={event => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault()
@@ -80,7 +100,10 @@ function MessageBox({
         placeholder={placeholder}
         className="max-h-48 min-h-14 px-4 pt-3"
       />
+      <AttachmentList files={files} onDetach={attachments.detach} />
       <InputGroupAddon align="block-end" className="px-3 pb-3">
+        {attachments.picker}
+        <AttachButton onClick={attachments.pick} />
         {/* At the far end, and one under the other where the pane is too narrow for both. */}
         <span className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
           {children}
@@ -91,7 +114,7 @@ function MessageBox({
               className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
               aria-disabled={!text.trim()}
               title={t("task.dock.askHint")}
-              onClick={() => void send(onAsk)}
+              onClick={() => void ask()}
             >
               <MessageCircleQuestionMarkIcon /> {t("task.dock.ask")}
             </InputGroupButton>
@@ -101,7 +124,7 @@ function MessageBox({
             size="sm"
             // `disabled` would grey the whole input group out (its `has-disabled` style).
             className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
-            aria-disabled={!text.trim()}
+            aria-disabled={!ready}
             onClick={() => void send()}
           >
             <ArrowUpIcon /> {submitLabel}
@@ -263,13 +286,13 @@ export function Dock({
   held?: string
   hasChanges: boolean
   briefing: Briefing
-  act: (action: Action, body?: object) => Promise<void>
+  act: (action: Action, body?: Record<string, string>, files?: Attached[]) => Promise<void>
   onApprove: () => void
   onDiscard: () => void
   /** Given while the changes are not on screen, to bring them up. */
   onShowChanges?: () => void
 }) {
-  const say = (text: string) => act("message", { text })
+  const say = (text: string, files: Attached[]) => act("message", { text }, files)
   const ask = (text: string) => act("ask", { text })
   const draft = `actor.draft.${task.id}`
   switch (task.status) {
