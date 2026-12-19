@@ -24,7 +24,7 @@ import { useDiff } from "@/features/task/changes/changes-panel"
 import { parseDiff } from "@/features/task/changes/diff"
 import { BriefingLine, Dock } from "@/features/task/dock"
 import type { Briefing } from "@/features/task/dock"
-import { isFilled, reportOf, stageRuns } from "@/features/task/record/items"
+import { isFilled, reportOf, stageRuns, workedTime } from "@/features/task/record/items"
 import { ReportCard } from "@/features/task/record/report-card"
 import { SessionView } from "@/features/task/record/session-view"
 import { PullRequestCard, SidePanel } from "@/features/task/side-panel"
@@ -39,11 +39,18 @@ import type { Action, FactoryConfig, Task, TaskEvent } from "@/lib/types"
 import { cost, duration } from "@/lib/format"
 import { isActive, statusLabel } from "@/lib/status"
 
-function Elapsed({ task }: { task: Task }) {
-  const active = isActive(task.status)
-  const now = useNow(1000, active)
-  const end = active ? now : new Date(task.updated_at).getTime()
-  return <span className="tabular-nums">{duration(end - new Date(task.created_at).getTime())}</span>
+/** How long the task has been at work, counting while it works; what it took since the request in the tooltip, waits included. */
+function Elapsed({ task, events }: { task: Task; events: TaskEvent[] }) {
+  const working = task.status === "preparing" || task.status === "running" || task.status === "publishing"
+  const now = useNow(1000, isActive(task.status))
+  const worked = useMemo(() => workedTime(events, working ? now : undefined), [events, working, now])
+  const end = isActive(task.status) ? now : new Date(task.updated_at).getTime()
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="tabular-nums" />}>{duration(worked)}</TooltipTrigger>
+      <TooltipContent>{t("task.header.worked", { since: duration(end - new Date(task.created_at).getTime()) })}</TooltipContent>
+    </Tooltip>
+  )
 }
 
 function TaskBody({ task, events, config, step, progress }: { task: Task; events: TaskEvent[]; config: FactoryConfig; step?: string; progress: string }) {
@@ -255,7 +262,7 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
                 <TooltipContent>{t("task.header.node")}</TooltipContent>
               </Tooltip>
             )}
-            <Elapsed task={task} />
+            <Elapsed task={task} events={events} />
             {task.cost_usd > 0 && (
               <Tooltip>
                 <TooltipTrigger render={<span className="tabular-nums" />}>{cost(task.cost_usd)}</TooltipTrigger>

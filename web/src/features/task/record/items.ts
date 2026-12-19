@@ -325,6 +325,40 @@ export interface StageRun {
 }
 
 /** When each stage ran, from the events; a stage that ran twice (a rework) counts as its last run. */
+/**
+ * How long the task has been at work, in milliseconds: preparing its environment, in a stage's call, and publishing.
+ * The waits are left out: for a node, for the operator after a stage or in the review, and after a failure. With `now`,
+ * the task is at work still, and the work it is in counts up to then.
+ */
+export function workedTime(events: TaskEvent[], now?: number): number {
+  let total = 0
+  let start: number | undefined
+  let last = 0
+  // Between the note that starts a stage and the call's result.
+  let calling = false
+  for (const event of events) {
+    const at = new Date(event.at).getTime()
+    const { data } = event
+    if (data.type === "actor" && data.level === "stage" && event.stage) calling = true
+    if (calling || event.stage === "prepare" || event.stage === "publish") {
+      start ??= at
+      last = at
+    } else if (start !== undefined) {
+      total += last - start
+      start = undefined
+    }
+    if (data.type === "result") calling = false
+    // A failure ends the work: what follows it, however much later, is another run.
+    if (data.type === "actor" && data.level === "error" && start !== undefined) {
+      calling = false
+      total += last - start
+      start = undefined
+    }
+  }
+  if (start !== undefined) total += Math.max(last, now ?? last) - start
+  return total
+}
+
 export function stageRuns(events: TaskEvent[]): Map<string, StageRun> {
   const runs = new Map<string, StageRun>()
   // A continued session reports the cost of all its calls so far; a call's own cost is what that grew by.

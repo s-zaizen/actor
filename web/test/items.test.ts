@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import { callsOf, fileViewOf, isFilled, reportOf, shortPath, stageRuns, toItems, toolTitle, wholeOf } from "../src/features/task/record/items.ts"
+import { callsOf, fileViewOf, isFilled, reportOf, shortPath, stageRuns, toItems, toolTitle, wholeOf, workedTime } from "../src/features/task/record/items.ts"
 import type { Item } from "../src/features/task/record/items.ts"
 import type { TaskEvent } from "../src/lib/types.ts"
 
@@ -81,6 +81,32 @@ describe("toItems", () => {
         ["Louder.", null],
       ],
     )
+  })
+
+  it("counts the time at work, and not the waits for the operator, for a node or after a failure", () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString()
+    const events = [
+      // Waiting for a node, then two minutes of preparation and a stage of three.
+      event({ type: "actor", level: "info", text: "Waiting for a node" }, null, at(0)),
+      event({ type: "actor", level: "info", text: "Starting the environment" }, "prepare", at(5)),
+      event({ type: "actor", level: "report", text: "Environment", sections: [] }, "prepare", at(7)),
+      event({ type: "actor", level: "stage", text: "Plan" }, "plan", at(7)),
+      event({ type: "result", total_cost_usd: 0.1 }, "plan", at(10)),
+      event({ type: "actor", level: "info", text: "Plan is waiting for review" }, "plan", at(10)),
+      // An hour in review, then the line goes on and fails after a minute.
+      event({ type: "actor", level: "info", text: "Reviewed. Going on", after: "plan" }, "plan", at(70)),
+      event({ type: "actor", level: "info", text: "Starting the environment" }, "prepare", at(70)),
+      event({ type: "actor", level: "stage", text: "Implement" }, "implement", at(71)),
+      event({ type: "actor", level: "error", text: "Stopped." }, "implement", at(72)),
+      // Run again a day later: a minute more.
+      event({ type: "actor", level: "info", text: "Starting the environment" }, "prepare", at(1500)),
+      event({ type: "actor", level: "stage", text: "Implement" }, "implement", at(1500)),
+      event({ type: "result", total_cost_usd: 0.1 }, "implement", at(1501)),
+      event({ type: "actor", level: "info", text: "Waiting for review" }, null, at(1501)),
+    ]
+    assert.equal(workedTime(events) / 60_000, 2 + 3 + 2 + 1)
+    // At work still: the run it is in counts up to now.
+    assert.equal(workedTime(events.slice(0, 4), new Date(at(9)).getTime()) / 60_000, 4)
   })
 
   it("puts what a subagent did under the call that started it, and ends its open calls with it", () => {

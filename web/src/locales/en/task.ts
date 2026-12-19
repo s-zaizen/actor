@@ -18,6 +18,7 @@ export const task: typeof ja.task = {
     node: "The node that holds this task's clone and container",
     repeatOf: "Repeat of {{id}}",
     cost: "An estimate of what this would cost on the API. A subscription is not billed for it.",
+    worked: "The time it was at work, without the waits for a node, for your review, and after a failure. Since the request: {{since}}",
   },
   stepper: {
     label: "Workflows",
