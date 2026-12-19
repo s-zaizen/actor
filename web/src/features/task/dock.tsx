@@ -6,6 +6,7 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   GitPullRequestDraftIcon,
+  MessageCircleQuestionMarkIcon,
   RotateCwIcon,
   SquareIcon,
   Trash2Icon,
@@ -31,6 +32,7 @@ function MessageBox({
   placeholder,
   submitLabel,
   onSend,
+  onAsk,
   children,
 }: {
   /** Where what is being written is kept in this tab, so that it outlives a change of language or a reload. */
@@ -38,6 +40,8 @@ function MessageBox({
   placeholder: string
   submitLabel: string
   onSend: (text: string) => Promise<void>
+  /** Given where what is written can also go as a question, which leaves the task where it is. */
+  onAsk?: (text: string) => Promise<void>
   children?: React.ReactNode
 }) {
   const [text, setText] = useState(() => {
@@ -56,9 +60,9 @@ function MessageBox({
       // Without storage the text lasts as long as the page.
     }
   }
-  const send = async () => {
+  const send = async (to = onSend) => {
     if (!text.trim()) return
-    await onSend(text.trim())
+    await to(text.trim())
     write("")
   }
   return (
@@ -80,6 +84,18 @@ function MessageBox({
         {/* At the far end, and one under the other where the pane is too narrow for both. */}
         <span className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
           {children}
+          {onAsk && (
+            <InputGroupButton
+              variant="outline"
+              size="sm"
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
+              aria-disabled={!text.trim()}
+              title={t("task.dock.askHint")}
+              onClick={() => void send(onAsk)}
+            >
+              <MessageCircleQuestionMarkIcon /> {t("task.dock.ask")}
+            </InputGroupButton>
+          )}
           <InputGroupButton
             variant="outline"
             size="sm"
@@ -254,6 +270,7 @@ export function Dock({
   onShowChanges?: () => void
 }) {
   const say = (text: string) => act("message", { text })
+  const ask = (text: string) => act("ask", { text })
   const draft = `actor.draft.${task.id}`
   switch (task.status) {
     case "review":
@@ -265,7 +282,7 @@ export function Dock({
               <span className="font-medium">{t("task.dock.stageReview", { stage: held ?? task.stage })}</span>{" "}
               <span className="text-muted-foreground">{t("task.dock.stageReviewHint")}</span>
             </p>
-            <MessageBox draft={draft} placeholder={t("task.dock.sendBackPlaceholder")} submitLabel={t("task.dock.sendBack")} onSend={say}>
+            <MessageBox draft={draft} placeholder={t("task.dock.sendBackPlaceholder")} submitLabel={t("task.dock.sendBack")} onSend={say} onAsk={ask}>
               <InputGroupButton variant="default" size="sm" className="bg-brand text-brand-foreground hover:bg-brand/90" onClick={() => void act("approve")}>
                 <ArrowRightIcon /> {t("task.dock.proceed")}
               </InputGroupButton>
@@ -287,7 +304,7 @@ export function Dock({
             )}
           </p>
           <BriefingBar briefing={briefing} />
-          <MessageBox draft={draft} placeholder={t("task.dock.sendBackPlaceholder")} submitLabel={t("task.dock.sendBack")} onSend={say}>
+          <MessageBox draft={draft} placeholder={t("task.dock.sendBackPlaceholder")} submitLabel={t("task.dock.sendBack")} onSend={say} onAsk={ask}>
             {task.repeats ? (
               // A repeat is there to be compared and never becomes a pull request: what is left to do with it is to discard it.
               <InputGroupButton variant="outline" size="sm" onClick={onDiscard}>

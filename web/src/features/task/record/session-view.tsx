@@ -314,6 +314,7 @@ function Step({ item, live, taskId, kinds = [], last = false }: { item: Item; li
               <BubbleContent className="whitespace-pre-wrap">{item.text}</BubbleContent>
             </Bubble>
             {item.queued && <span className="text-xs text-muted-foreground">{t("task.session.queued")}</span>}
+            {item.waiting && <span className="text-xs text-muted-foreground">{t("task.session.answering")}</span>}
           </MessageContent>
         </Message>
       )

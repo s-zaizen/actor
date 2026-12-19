@@ -465,7 +465,7 @@ export interface Improvements {
   signedIn: boolean
 }
 
-export type Action = "approve" | "message" | "retry" | "stop" | "discard"
+export type Action = "approve" | "message" | "ask" | "retry" | "stop" | "discard"
 
 /** The effort levels Claude Code takes; what each is for is in the texts, under its name. */
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const

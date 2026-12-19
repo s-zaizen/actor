@@ -10,6 +10,7 @@ import { forPage } from '../record.ts'
 import { shotFile } from './agents.ts'
 import { bus } from '../events.ts'
 import { currentDiff, discard, proceed, progressOf, publish, say, start, stop } from '../scheduler.ts'
+import { ask } from '../questions.ts'
 import { EFFORTS, repositoryOf, stagesOf } from '../../core/factory.ts'
 import type { Effort } from '../../core/factory.ts'
 import { attachmentsOf } from '../../core/attachments.ts'
@@ -267,6 +268,14 @@ routes.post(
   '/api/tasks/:id/message',
   action(['review', 'running', 'preparing'], (task, body) => {
     if (body.text?.trim()) say(task.id, body.text.trim())
+  }),
+)
+
+// Asked while it waits, the task is answered from its record and goes on waiting; nothing is sent back.
+routes.post(
+  '/api/tasks/:id/ask',
+  action(['review'], (task, body) => {
+    if (body.text?.trim()) return ask(task.id, body.text.trim())
   }),
 )
 

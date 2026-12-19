@@ -90,6 +90,9 @@ function flowOf(
     if (data.level === 'stage') idleSince = undefined
     // Let go on from the stage it was held after: the operator has looked.
     if (data.after) answered(time(event))
+    // A question is the operator at work on the review; once it is answered, the task waits again.
+    if (data.level === 'question') answered(time(event))
+    if (data.level === 'answer') idleSince = time(event)
     if (data.level === 'feedback') {
       // Said while a stage was at work, it is a message, not a send-back.
       if (idleSince !== undefined) {

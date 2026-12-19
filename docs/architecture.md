@@ -77,6 +77,10 @@ sequenceDiagram
     Note over N,S: the stage may say the next one is skipped,<br/>or that the operator has to look first (a gate)
   end
   S-->>O: review: reports + diff
+  opt ask
+    O->>S: a question
+    S-->>O: an answer from the task's record, on the model<br/>of its last stage; no node, no container
+  end
   alt approve
     O->>S: approve
     S-->>N: publish

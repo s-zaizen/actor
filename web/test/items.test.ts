@@ -52,6 +52,23 @@ describe("toItems", () => {
     assert.deepEqual(items.at(-1), { kind: "result", key: String(seq), error: false, cost: 0.5, seconds: 61, turns: 4 })
   })
 
+  it("draws a question as the operator's words, waiting until its answer comes, and the answer as what the task says", () => {
+    const asked = event({ type: "actor", level: "question", text: "How much faster?" }, null)
+    const waiting = toItems([asked])
+    assert.deepEqual(waiting, [{ kind: "feedback", key: String(asked.seq), text: "How much faster?", queued: false, waiting: true }])
+    const items = toItems([
+      asked,
+      event({ type: "actor", level: "answer", text: "About **twice**." }, null),
+      event({ type: "actor", level: "question", text: "And by hand?" }, null),
+      event({ type: "actor", level: "answer", error: true, text: { ja: "混んでいます", en: "Overloaded" } }, null),
+    ])
+    assert.deepEqual(shape(items), [["feedback"], ["text", "About **twice**."], ["feedback"], ["note"]])
+    assert.deepEqual(
+      items.map(item => (item.kind === "feedback" ? item.waiting : item.kind === "note" ? item.error : null)),
+      [false, null, false, true],
+    )
+  })
+
   it("puts what a subagent did under the call that started it, and ends its open calls with it", () => {
     const items = toItems([
       call("task", "Task", { description: "Search" }),

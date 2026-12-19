@@ -38,7 +38,8 @@ export type Item =
   | { kind: "report"; key: string; report: Report }
   | { kind: "stage"; key: string; title: Localized }
   | { kind: "note"; key: string; text: Localized; error: boolean }
-  | { kind: "feedback"; key: string; text: string; queued: boolean }
+  /** What the operator wrote: a send-back, words said during the work, or a question, `waiting` until it is answered. */
+  | { kind: "feedback"; key: string; text: string; queued: boolean; waiting?: boolean }
   | { kind: "text"; key: string; text: string }
   | { kind: "thinking"; key: string; text: string }
   | {
@@ -171,6 +172,8 @@ function stepped(items: Item[], kinds: LogLine[]): Item[] {
 export function toItems(events: TaskEvent[], { fold = false, log }: { fold?: boolean; log?: LogLine[] } = {}): Item[] {
   const top: Item[] = []
   const tools = new Map<string, Extract<Item, { kind: "tool" }>>()
+  // Answers come in the order the questions were asked.
+  const unanswered: Extract<Item, { kind: "feedback" }>[] = []
   for (const event of events) {
     const { data } = event
     const key = String(event.seq)
@@ -182,7 +185,16 @@ export function toItems(events: TaskEvent[], { fold = false, log }: { fold?: boo
       if (report) items.push({ kind: "report", key, report })
       else if (data.level === "stage") items.push({ kind: "stage", key, title: text })
       else if (data.level === "feedback") items.push({ kind: "feedback", key, text: String(text), queued: Boolean(data.queued) })
-      else items.push({ kind: "note", key, text, error: data.level === "error" })
+      // A question is the operator's as a send-back is, and shows as one; its answer is the task's, as what it says is.
+      else if (data.level === "question") {
+        const question = { kind: "feedback" as const, key, text: String(text), queued: false, waiting: true }
+        unanswered.push(question)
+        items.push(question)
+      } else if (data.level === "answer") {
+        const question = unanswered.shift()
+        if (question) question.waiting = false
+        items.push(data.error ? { kind: "note", key, text, error: true } : { kind: "text", key, text: String(text) })
+      } else items.push({ kind: "note", key, text, error: data.level === "error" })
     } else if (data.type === "assistant") {
       blocksOf(data).forEach((block, index) => {
         const blockKey = `${key}.${index}`
