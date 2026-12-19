@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   BotIcon,
   BrainIcon,
@@ -21,6 +21,7 @@ import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Prose } from "@/components/prose"
 import { Button } from "@/components/ui/button"
 import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockLine, CodeBlockTitle } from "@/components/ui/code-block"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Message, MessageContent } from "@/components/ui/message"
 import {
   MessageScroller,
@@ -29,6 +30,7 @@ import {
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  useMessageScroller,
 } from "@/components/ui/message-scroller"
 import {
   Trace,
@@ -40,8 +42,12 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
-import { callsOf, fileViewOf, shortPath, toItems, toolTitle, wholeOf } from "@/features/task/record/items"
-import type { Item } from "@/features/task/record/items"
+import { SEARCHES_CLOSED, blocksOf, outlineOf, sectionId, sectionOpens, workOpens } from "@/features/task/record/blocks"
+import type { Block } from "@/features/task/record/blocks"
+import { FoldsContext, useFold, useFolds } from "@/features/task/record/folds"
+import { callsOf, fileViewOf, isFilled, shortPath, toItems, toolTitle, wholeOf } from "@/features/task/record/items"
+import type { Item, Report } from "@/features/task/record/items"
+import { OutlineBar } from "@/features/task/record/outline-bar"
 import { ReportCard } from "@/features/task/record/report-card"
 import { useNow } from "@/hooks/use-factory"
 import { useHighlightedCode } from "@/hooks/use-highlighted-code"
@@ -217,9 +223,6 @@ function Tool({ item, live, taskId }: { item: Extract<Item, { kind: "tool" }>; l
  * One step of the stage's work: what Claude Code set out to do, what it says came of it, and under them, closed
  * once the step is over, what it did. The step at work is open, so that its tool calls are seen as they come.
  */
-/** Whether the browser's search finds text in a closed part and opens it (`hidden="until-found"`); Safari's does not. */
-const SEARCHES_CLOSED = typeof HTMLElement !== "undefined" && "onbeforematch" in HTMLElement.prototype
-
 function StepGroup({
   item,
   kinds,
@@ -299,7 +302,7 @@ function Step({ item, live, taskId, kinds = [], last = false }: { item: Item; li
     case "step":
       return <StepGroup item={item} kinds={kinds} live={live} last={last} taskId={taskId} />
     case "report":
-      return <ReportCard title={item.report.title} sections={item.report.sections} />
+      return <ReportCard id={item.key} title={item.report.title} sections={item.report.sections} />
     case "stage":
       return (
         <h2 className="flex items-center gap-3 pt-2">
@@ -339,21 +342,6 @@ function Step({ item, live, taskId, kinds = [], last = false }: { item: Item; li
       )
     case "note":
       return <Note item={item} />
-    case "log":
-      // A `details`, so the browser's search finds what is in it and opens it.
-      return (
-        <details className="group/log text-sm text-muted-foreground">
-          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-md outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-            {t("task.session.log", { count: item.items.length })}
-            <ChevronRightIcon className="size-4 transition-transform group-open/log:rotate-90" />
-          </summary>
-          <div className="mt-2 mb-1 ml-[calc(--spacing(2)-1px)] flex flex-col gap-2 border-l pl-4">
-            {item.items.map(entry => (
-              <Step key={entry.key} item={entry} live={live} taskId={taskId} />
-            ))}
-          </div>
-        </details>
-      )
     case "thinking":
       return (
         <Trace>
@@ -386,6 +374,83 @@ function Step({ item, live, taskId, kinds = [], last = false }: { item: Item; li
   }
 }
 
+/**
+ * The work of one run, behind one line: how many steps it took and how many calls it made. Open while the run is
+ * at work, so that what it does is seen as it comes; closed once its report says what came of it.
+ */
+function Work({
+  block,
+  runs,
+  live,
+  last,
+  taskId,
+  kinds,
+}: {
+  block: Extract<Block, { kind: "work" }>
+  runs: number
+  live: boolean
+  last: boolean
+  taskId: string
+  kinds?: LogLine[]
+}) {
+  const [open, setOpen] = useFold(block.key, () => workOpens(block), true)
+  const running = live && last && !block.reported
+  const failed = block.items.some(item => item.kind === "result" && item.error)
+  const lines = block.items.filter(item => item.kind === "note").length
+  const summary = [
+    block.steps > 0 && t("task.session.workSteps", { count: block.steps }),
+    block.calls > 0 && t("task.session.calls", { count: block.calls }),
+    block.steps === 0 && block.calls === 0 && lines > 0 && t("task.session.workLines", { count: lines }),
+  ].filter(Boolean)
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} render={<section />} data-outline={block.key} className="border bg-card">
+      <h2 className="section-head">
+        <CollapsibleTrigger className="group/section flex min-h-10 w-full cursor-pointer items-center gap-2.5 bg-muted px-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:border-b">
+          <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 transition-transform group-aria-expanded/section:rotate-90" />
+          {running ? (
+            <LoaderIcon aria-hidden className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
+          ) : failed ? (
+            <CircleAlertIcon aria-hidden className="size-3.5 shrink-0 text-destructive" />
+          ) : (
+            <CheckIcon aria-hidden className="size-3.5 shrink-0 text-brand" />
+          )}
+          <span className="shrink-0 text-sm font-semibold">
+            {runs > 1 && block.run > 0 ? t("task.session.workRun", { run: block.run }) : t("task.session.work")}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-normal text-muted-foreground tabular-nums">
+            {running && summary.length === 0 ? t("task.session.working") : summary.join(t("task.session.workJoin"))}
+          </span>
+        </CollapsibleTrigger>
+      </h2>
+      <CollapsibleContent
+        hiddenUntilFound
+        className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0"
+      >
+        <div className="flex flex-col gap-3 px-4 py-3.5">
+          {block.items.map((item, index) => (
+            <Step key={item.key} item={item} live={live} taskId={taskId} kinds={kinds} last={last && index === block.items.length - 1} />
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+/**
+ * Goes to the end of the record when it comes to end with what the operator wrote or was answered: a record that
+ * has ended is read from its start, and what is said then is added far below.
+ */
+function FollowTalk({ talk }: { talk?: string }) {
+  const { scrollToEnd } = useMessageScroller()
+  const seen = useRef(talk)
+  useEffect(() => {
+    if (talk === seen.current) return
+    seen.current = talk
+    if (talk) scrollToEnd()
+  }, [talk, scrollToEnd])
+  return null
+}
+
 /** What is going on right now: the step, how long since anything was recorded, and the latest line of output. */
 function Live({ label, detail, since }: { label: string; detail?: string; since?: string }) {
   const now = useNow(1000)
@@ -405,46 +470,101 @@ function Live({ label, detail, since }: { label: string; detail?: string; since?
 export function SessionView({
   taskId,
   events,
-  fold = false,
   log,
   live,
   liveLabel,
   liveDetail,
+  report,
   lead,
   empty = t("task.empty.session"),
 }: {
   taskId: string
   events: TaskEvent[]
-  /** Put the notes of a step behind its report, once it has one. */
-  fold?: boolean
   /** The kinds of lines the shown stage's running record is made of: the record is then drawn in steps. */
   log?: LogLine[]
   live: boolean
   liveLabel?: string
   /** The latest line of output of what is running. */
   liveDetail?: string
-  /** Shown above the record, e.g. the summary under review. */
+  /** A report shown above the record: the one under review. */
+  report?: Report
+  /** Shown above the record, under that report: the pull request, or a summary from before reports. */
   lead?: React.ReactNode
   empty?: string
 }) {
-  const items = useMemo(() => toItems(events, { fold, log }), [events, fold, log])
+  const items = useMemo(() => toItems(events, { log }), [events, log])
+  const blocks = useMemo<Block[]>(() => [...(report ? [{ kind: "report" as const, key: "lead", report }] : []), ...blocksOf(items)], [items, report])
+  const outline = useMemo(() => outlineOf(blocks), [blocks])
+  const runs = blocks.filter(block => block.kind === "work" && block.run > 0).length
+  const folds = useFolds()
+  const viewport = useRef<HTMLDivElement>(null)
+
+  // The contents bar's button closes every section while all are open, and opens them all once one is closed.
+  const allOpen = blocks.every(
+    block =>
+      block.kind !== "report" ||
+      block.report.sections.every(
+        (section, index) => !isFilled(section) || folds.isOpen(sectionId(block.key, index), sectionOpens(section, folds.prefersClosed)),
+      ),
+  )
+  const { setOpen } = folds
+  const jump = useCallback(
+    (id: string) => {
+      setOpen(id, true)
+      // A frame later: a part that was closed has its height only once it is open.
+      requestAnimationFrame(() => {
+        const view = viewport.current
+        const part = view?.querySelector<HTMLElement>(`[data-outline="${CSS.escape(id)}"]`)
+        if (!view || !part) return
+        // By hand, not `scrollIntoView`: that would also scroll what is around the record. The part comes to rest
+        // where the view's `scroll-padding` puts what it scrolls to.
+        const top =
+          view.scrollTop + part.getBoundingClientRect().top - view.getBoundingClientRect().top - (parseFloat(getComputedStyle(view).scrollPaddingTop) || 0)
+        view.scrollTo({ top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+        // The keyboard goes on from the part, not from the bar.
+        part.querySelector("button")?.focus({ preventScroll: true })
+      })
+    },
+    [setOpen],
+  )
+
+  // What the operator wrote, or was answered, last: the record opens at its end when it ends with that, and follows it.
+  const said = blocks.findLast(block => block.kind === "item" && (block.item.kind === "feedback" || (block.item.kind === "text" && block.item.answer)))
+  const endsInTalk = said !== undefined && said === blocks.at(-1)
+  // Where a record that has ended opens: at its last run, which for a stage that ran once is its start.
+  const anchor = blocks.findLast(block => block.kind === "work") ?? blocks.findLast(block => block.kind === "report")
   return (
-    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-      <MessageScroller>
-        <MessageScrollerViewport>
-          <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-3 px-6 pt-6 pb-10">
-            {lead}
-            {items.length === 0 && !lead && !live && <p className="text-sm text-muted-foreground">{empty}</p>}
-            {items.map((item, index) => (
-              <MessageScrollerItem key={item.key} messageId={item.key}>
-                <Step item={item} live={live} taskId={taskId} kinds={log} last={index === items.length - 1} />
-              </MessageScrollerItem>
-            ))}
-            {live && <Live label={liveLabel ?? t("task.live.fallback")} detail={liveDetail} since={events.at(-1)?.at} />}
-          </MessageScrollerContent>
-        </MessageScrollerViewport>
-        <MessageScrollerButton />
-      </MessageScroller>
-    </MessageScrollerProvider>
+    <FoldsContext value={folds}>
+      {/* A record at work is read at its end, where the work is; one that has ended from where its last run starts. */}
+      <MessageScrollerProvider autoScroll defaultScrollPosition={live || endsInTalk ? "end" : anchor ? "last-anchor" : "start"}>
+        <FollowTalk talk={endsInTalk ? said.key : undefined} />
+        <MessageScroller>
+          {outline.length > 0 && <OutlineBar entries={outline} viewport={viewport} allOpen={allOpen} onAll={folds.setAll} onJump={jump} />}
+          {/* `scroll-pt`: what takes the focus or is gone to comes to rest under the heading that stays at the top. */}
+          <MessageScrollerViewport ref={viewport} className="scroll-pt-12">
+            <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-4 px-6 pt-6 pb-10">
+              {!report && lead}
+              {blocks.length === 0 && !lead && !live && <p className="text-sm text-muted-foreground">{empty}</p>}
+              {blocks.map((block, index) => (
+                <Fragment key={block.key}>
+                  <MessageScrollerItem messageId={block.key} scrollAnchor={block === anchor}>
+                    {block.kind === "work" ? (
+                      <Work block={block} runs={runs} live={live} last={index === blocks.length - 1} taskId={taskId} kinds={log} />
+                    ) : block.kind === "report" ? (
+                      <ReportCard id={block.key} title={block.report.title} sections={block.report.sections} />
+                    ) : (
+                      <Step item={block.item} live={live} taskId={taskId} kinds={log} last={index === blocks.length - 1} />
+                    )}
+                  </MessageScrollerItem>
+                  {block.key === "lead" && lead}
+                </Fragment>
+              ))}
+              {live && <Live label={liveLabel ?? t("task.live.fallback")} detail={liveDetail} since={events.at(-1)?.at} />}
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton />
+        </MessageScroller>
+      </MessageScrollerProvider>
+    </FoldsContext>
   )
 }

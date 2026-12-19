@@ -84,7 +84,11 @@ factory.claude([
     answer: {
       verify: {
         summary: 'The greeting ends with an exclamation mark.',
-        changes: ['greet.js: the greeting ends with an exclamation mark.'],
+        // A list long enough for the page to hold some of it back.
+        changes: [
+          'greet.js: the greeting ends with an exclamation mark.',
+          ...Array.from({ length: 9 }, (_, index) => `docs/page-${index + 1}.md: the example greets with the mark, as \`greet\` now does.`),
+        ],
         checks: [
           { command: 'node --test', result: 'passed', detail: '3 tests' },
           { command: 'npm run lint', result: 'skipped', detail: 'The project has no lint script.' },

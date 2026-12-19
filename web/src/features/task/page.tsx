@@ -25,7 +25,6 @@ import { parseDiff } from "@/features/task/changes/diff"
 import { BriefingLine, Dock } from "@/features/task/dock"
 import type { Briefing } from "@/features/task/dock"
 import { isFilled, reportOf, stageRuns, workedTime } from "@/features/task/record/items"
-import { ReportCard } from "@/features/task/record/report-card"
 import { SessionView } from "@/features/task/record/session-view"
 import { PullRequestCard, SidePanel } from "@/features/task/side-panel"
 import { StageStepper } from "@/features/task/stage-stepper"
@@ -159,20 +158,19 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
         : index > position
           ? t("task.empty.notStarted", { stage: title })
           : t("task.empty.stage")
-  const lead =
-    selected === "review" && task.summary && position >= index ? (
-      <div className="flex flex-col gap-4">
-        {finalReport ? (
-          <ReportCard title={finalReport.title} sections={finalReport.sections} />
-        ) : (
-          <div className="border bg-muted/30 px-5 py-4">
-            <p className="label mb-2">{t("task.summary.heading")}</p>
-            <Prose>{task.summary}</Prose>
-          </div>
-        )}
-        <PullRequestCard task={task} />
+  // Under review: the last stage's report above the record, and the pull request the approval will open.
+  const reviewing = selected === "review" && Boolean(task.summary) && position >= index
+  const lead = !reviewing ? undefined : finalReport ? (
+    task.pr_body && <PullRequestCard task={task} />
+  ) : (
+    <div className="flex flex-col gap-4">
+      <div className="border bg-muted/30 px-5 py-4">
+        <p className="label mb-2">{t("task.summary.heading")}</p>
+        <Prose>{task.summary ?? ""}</Prose>
       </div>
-    ) : undefined
+      <PullRequestCard task={task} />
+    </div>
+  )
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex shrink-0 flex-col gap-3 border-b px-4 pt-4 pb-3.5 sm:px-6">
@@ -281,11 +279,11 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
                 key={selected}
                 taskId={task.id}
                 events={shown}
-                fold={selected === "prepare"}
                 log={stages.find(stage => stage.id === selected)?.log}
                 live={live}
                 liveLabel={liveLabel}
                 liveDetail={progress}
+                report={reviewing ? finalReport : undefined}
                 lead={lead}
                 empty={empty}
               />

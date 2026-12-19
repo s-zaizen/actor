@@ -20,11 +20,9 @@ const shape = (items: Item[]): unknown[] =>
       ? ["tool", item.name, item.done, item.output ?? null, shape(item.children)]
       : item.kind === "step"
         ? ["step", item.title, item.notes.map(note => note.text), shape(item.items), item.done]
-        : item.kind === "log"
-          ? ["log", shape(item.items)]
-          : item.kind === "text" || item.kind === "thinking"
-            ? [item.kind, item.text]
-            : [item.kind],
+        : item.kind === "text" || item.kind === "thinking"
+          ? [item.kind, item.text]
+          : [item.kind],
   )
 
 describe("toItems", () => {
@@ -169,19 +167,6 @@ describe("toItems", () => {
       ],
     })
     assert.deepEqual(shape(items), [["text", "[found] Too early\n[other] Not a kind"]])
-  })
-
-  it("with fold, puts the notes that led to a report behind it", () => {
-    const items = toItems(
-      [
-        event({ type: "actor", level: "info", text: "Cloning" }),
-        event({ type: "actor", level: "error", text: "A warning" }),
-        event({ type: "actor", level: "info", text: "Starting" }),
-        event({ type: "actor", level: "report", text: "Environment", sections: [] }),
-      ],
-      { fold: true },
-    )
-    assert.deepEqual(shape(items), [["note"], ["note"], ["report"], ["log", [["note"]]]])
   })
 
   it("marks a call that failed, keeps the event its result came in, and adds up what the record left out of the call and of its result", () => {

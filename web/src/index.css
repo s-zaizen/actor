@@ -165,6 +165,20 @@ main {
 .session-pane {
   view-transition-name: session;
 }
+/* The heading of a part of the record (a run's work, a section of a report) stays at the top of the record's view
+   while the part is read. Once it is stuck there it casts a shadow on what goes under it; where the browser cannot
+   tell that it is stuck, it stays there all the same and looks as it did. */
+.section-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  container: section-head / scroll-state;
+}
+@container section-head scroll-state(stuck: top) {
+  .section-head > * {
+    box-shadow: 0 8px 12px -8px rgb(0 0 0 / 0.45);
+  }
+}
 ::view-transition-group(*) {
   animation-duration: 220ms;
   animation-timing-function: cubic-bezier(0.2, 0, 0, 1);

@@ -40,7 +40,8 @@ export type Item =
   | { kind: "note"; key: string; text: Localized; error: boolean }
   /** What the operator wrote: a send-back, words said during the work, or a question, `waiting` until it is answered. */
   | { kind: "feedback"; key: string; text: string; queued: boolean; waiting?: boolean; attachments?: string[] }
-  | { kind: "text"; key: string; text: string }
+  /** What the agent said; `answer` when it is the answer to a question of the operator's, which is not part of a run's work. */
+  | { kind: "text"; key: string; text: string; answer?: boolean }
   | { kind: "thinking"; key: string; text: string }
   | {
       kind: "tool"
@@ -61,8 +62,6 @@ export type Item =
     }
   /** One piece of the stage's work, as Claude Code announced it: what it says about it, and what it did under it. */
   | { kind: "step"; key: string; title: string; notes: { key: string; text: string }[]; items: Item[]; done: boolean }
-  /** Notes of a step that has ended, behind its report. */
-  | { kind: "log"; key: string; items: Item[] }
   | { kind: "result"; key: string; error: boolean; cost: number; seconds: number; turns: number }
 
 interface Block {
@@ -95,24 +94,6 @@ export function wholeOf(id: string, events: TaskEvent[]): { input?: Record<strin
   return { input: use?.input, output: result && outputText(result.content) }
 }
 
-/** The notes that led to a report go behind it: once a step has ended, its report says what they did. */
-function folded(items: Item[]): Item[] {
-  const out: Item[] = []
-  let notes: Item[] = []
-  for (const item of items) {
-    if (item.kind === "note" && !item.error) {
-      notes.push(item)
-    } else if (item.kind === "report" && notes.length) {
-      out.push(item, { kind: "log", key: `${item.key}.log`, items: notes })
-      notes = []
-    } else {
-      out.push(...notes, item)
-      notes = []
-    }
-  }
-  return [...out, ...notes]
-}
-
 /** A line of the running record: its kind in brackets, then the text. A list mark or emphasis around the tag is let through. */
 const TAGGED = /^\s*(?:[-*]\s+)?[`*_]*\[([a-z][a-z0-9_]*)\][`*_]*:?\s*(\S.*)$/
 
@@ -133,7 +114,7 @@ function stepped(items: Item[], kinds: LogLine[]): Item[] {
   for (const item of items) {
     if (item.kind === "tool" || item.kind === "thinking") {
       ;(step?.items ?? out).push(item)
-    } else if (item.kind === "text") {
+    } else if (item.kind === "text" && !item.answer) {
       let free: string[] = []
       let part = 0
       const flush = () => {
@@ -167,9 +148,9 @@ function stepped(items: Item[], kinds: LogLine[]): Item[] {
 
 /**
  * What the events draw as. A subagent's messages go under the tool call that started it, not into the
- * line of the main session, where several at once would mix. With `fold`, notes go behind their report.
+ * line of the main session, where several at once would mix.
  */
-export function toItems(events: TaskEvent[], { fold = false, log }: { fold?: boolean; log?: LogLine[] } = {}): Item[] {
+export function toItems(events: TaskEvent[], { log }: { log?: LogLine[] } = {}): Item[] {
   const top: Item[] = []
   const tools = new Map<string, Extract<Item, { kind: "tool" }>>()
   // Answers come in the order the questions were asked.
@@ -196,7 +177,7 @@ export function toItems(events: TaskEvent[], { fold = false, log }: { fold?: boo
       } else if (data.level === "answer") {
         const question = unanswered.shift()
         if (question) question.waiting = false
-        items.push(data.error ? { kind: "note", key, text, error: true } : { kind: "text", key, text: String(text) })
+        items.push(data.error ? { kind: "note", key, text, error: true } : { kind: "text", key, text: String(text), answer: true })
       } else items.push({ kind: "note", key, text, error: data.level === "error" })
     } else if (data.type === "assistant") {
       blocksOf(data).forEach((block, index) => {
@@ -246,8 +227,7 @@ export function toItems(events: TaskEvent[], { fold = false, log }: { fold?: boo
       })
     }
   }
-  const shown = log?.length ? stepped(top, log) : top
-  return fold ? folded(shown) : shown
+  return log?.length ? stepped(top, log) : top
 }
 
 /** How many tool calls a step made, a subagent's own not counted. */

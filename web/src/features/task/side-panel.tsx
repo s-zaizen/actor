@@ -21,9 +21,9 @@ import { isActive } from "@/lib/status"
 export function PullRequestCard({ task, className }: { task: Task; className?: string }) {
   if (!task.pr_body) return null
   return (
-    <article className={cn("border bg-muted/30", className)}>
-      <header className="border-b px-4 py-2">
-        <h3 className="label text-foreground">{t("task.pullRequest.heading")}</h3>
+    <article className={cn("border bg-card", className)}>
+      <header className="flex min-h-10 items-center border-b bg-muted px-3.5">
+        <h2 className="label text-foreground">{t("task.pullRequest.heading")}</h2>
       </header>
       <p className="border-b px-4 py-2.5 text-sm font-medium">{task.pr_title}</p>
       <Prose className="px-4 py-4">{task.pr_body}</Prose>
