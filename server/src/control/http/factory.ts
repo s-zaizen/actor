@@ -42,6 +42,8 @@ routes.get('/api/config', c => {
     effort: factory.agent.effort ?? null,
     harness: factory.agent.harness ?? null,
     subagents: factory.agent.subagents ?? null,
+    // Whether the stages' gates hold a task that was not asked otherwise.
+    gates: factory.gates !== false,
     signedIn: Boolean(claudeToken()),
     // Saved from the settings page, as opposed to read from factory.yaml.
     custom: factoryIsCustom(),
@@ -59,6 +61,7 @@ routes.post('/api/factory', async c => {
     harness?: string | null
     subagents?: string | null
     stages?: Factory['stages']
+    gates?: boolean
   }
   const repositories: Factory['repositories'] = {}
   const before = loadFactory()
@@ -116,6 +119,7 @@ routes.post('/api/factory', async c => {
       ...(body.harness ? { harness: body.harness as Factory['agent']['harness'] } : {}),
       ...(body.subagents?.trim() ? { subagents: body.subagents.trim() } : {}),
     },
+    ...(body.gates === false ? { gates: false as const } : {}),
     // A title comes as one text or as a map of the languages, and is kept as it came.
     stages: (body.stages ?? []).map(stage => ({
       id: stage.id,

@@ -35,6 +35,8 @@ export interface Task {
   /** The model and the effort this task runs with, where they were chosen for it; null for the definition's. */
   model: string | null
   effort: string | null
+  /** Whether this task's stages judge their gates, where that was chosen for it (`on` or `off`); null for the definition's. */
+  gates: string | null
   /** The task whose request this one runs again, to compare the two runs; null for a request of the operator's own. A repeat is never published. */
   repeats: string | null
   /** The commit the task's branch has to start from, in place of the head of the base branch: for a repeat, the commit the task it repeats started from. */

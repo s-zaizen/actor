@@ -42,13 +42,18 @@ routes.post('/api/tasks', async c => {
     return c.json({ error: { ja: `添付は合わせて ${MAX_BYTES / 2 ** 20} MB までです。`, en: `Attachments may be ${MAX_BYTES / 2 ** 20} MB in all.` } }, 413)
   }
   const fields = form ? await c.req.parseBody({ all: true }) : undefined
-  const body = (fields ? { prompt: fields.prompt, repo: fields.repo, hold: fields.hold, model: fields.model, effort: fields.effort } : await c.req.json()) as {
+  const body = (
+    fields
+      ? { prompt: fields.prompt, repo: fields.repo, hold: fields.hold, model: fields.model, effort: fields.effort, gates: fields.gates }
+      : await c.req.json()
+  ) as {
     title?: string
     prompt?: string
     repo?: string
     hold?: string
     model?: string
     effort?: string
+    gates?: string
   }
   const files = fields ? [fields.files].flat().filter(entry => entry instanceof File) : []
   if (files.length > MAX_FILES)
@@ -76,7 +81,10 @@ routes.post('/api/tasks', async c => {
   }
   const choice = chosen(body)
   if ('error' in choice) return c.json(choice, 400)
-  let task = createTask({ id, title, prompt, repo: body.repo, hold: body.hold || null, ...choice })
+  // Whether its stages judge their gates, where the task is not to go as the definition says.
+  const gates = body.gates?.trim() || null
+  if (gates && gates !== 'on' && gates !== 'off') return c.json({ error: { ja: 'gates は on か off です。', en: 'gates is on or off.' } }, 400)
+  let task = createTask({ id, title, prompt, repo: body.repo, hold: body.hold || null, ...choice, gates })
   if (files.length) {
     const paths = JSON.parse(String(fields?.paths ?? '[]')) as string[]
     const attachments = new Map<string, Attachment>()
@@ -153,6 +161,8 @@ routes.post('/api/tasks/:id/repeat', async c => {
     repo: original.repo,
     hold: null,
     ...choice,
+    // Its gates are judged as the original's were, so that the runs compare.
+    gates: original.gates,
     repeats: original.id,
     start_sha: original.base_sha,
   })

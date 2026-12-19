@@ -127,6 +127,8 @@ Left unanswered, a stage is not skipped and a gate counts as open. A condition i
     gate: "The plan changes a database schema, a public API, or how people sign in or what they may access."
 ```
 
+`gates: false` at the top of the definition turns the gates off: no stage judges its gate, and the tasks run on (a stage the operator asked to wait after in the composer still waits). The settings page has it under Advanced, below the model. The composer turns them on or off for one task, which keeps that choice when it is repeated.
+
 ## A repository's own line
 
 The factory's stages are every repository's. A repository that asks more of a change can have a line of its own: `stages` under the repository lists each stage either by the ID of one of the factory's stages or written out in full.

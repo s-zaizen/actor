@@ -530,7 +530,7 @@ export class Factory extends Machine {
   }
 
   /** Ask for a task, as the composer does. */
-  async request(repo: string, prompt: string, more: { hold?: string; model?: string; effort?: string } = {}): Promise<Task> {
+  async request(repo: string, prompt: string, more: { hold?: string; model?: string; effort?: string; gates?: string } = {}): Promise<Task> {
     const answer = await this.api<Task>('/api/tasks', { body: { repo, prompt, ...more } })
     if (answer.status !== 201) throw new Error(`The request was refused (${answer.status}): ${JSON.stringify(answer.body)}`)
     return answer.body

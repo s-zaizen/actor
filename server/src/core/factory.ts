@@ -93,7 +93,15 @@ export interface Factory {
   /** `subagents` is the model Claude Code's subagents run on; the stage's own model when left out. */
   agent: { model?: string; effort?: Effort; harness?: Harness; subagents?: string }
   stages: Stage[]
+  /** False: no stage's `gate` holds a task, unless the task was asked to judge them. Left out, the gates hold. */
+  gates?: false
 }
+
+/** Whether a task's stages judge their gates: the task's own choice, else the definition's. */
+export const gatesOn = (factory: Pick<Factory, 'gates'>, task: { gates: string | null }) => (task.gates ? task.gates === 'on' : factory.gates !== false)
+
+/** The definition without its gates, for a task whose stages do not judge them. */
+export const withoutGates = (factory: Factory): Factory => ({ ...factory, stages: factory.stages.map(({ gate: _gate, ...stage }) => stage) })
 
 /** The model and the effort a stage runs with, by name: a task's own choice, then the stage's, then the definition's; null for the agent's own default. */
 export const runsWith = (factory: Factory, stage: Pick<Stage, 'model' | 'effort'> | undefined, task?: { model: string | null; effort: string | null }) => ({
@@ -185,6 +193,7 @@ export function parseFactory(text: string): Factory {
         repositories?: Record<string, (Partial<Omit<Repository, 'stages'>> & { stages?: unknown[] }) | null>
         agent?: { model?: string; effort?: string; harness?: string; subagents?: string }
         stages?: Partial<StageEntry>[]
+        gates?: unknown
       }
     | undefined
   if (!raw?.repositories || typeof raw.repositories !== 'object' || !Array.isArray(raw.stages) || raw.stages.length === 0) {
@@ -215,6 +224,7 @@ export function parseFactory(text: string): Factory {
       ...(raw.agent?.subagents ? { subagents: String(raw.agent.subagents) } : {}),
     },
     stages: raw.stages.map(readStage),
+    ...(raw.gates === false ? { gates: false as const } : {}),
   }
 }
 

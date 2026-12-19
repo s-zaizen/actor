@@ -20,6 +20,7 @@ export const definition: typeof ja.definition = {
     rows: {
       repositories: "Repositories",
       model: "Model",
+      advanced: "Advanced",
       stages: "Workflows",
       yaml: "YAML",
     },
@@ -289,14 +290,24 @@ export const definition: typeof ja.definition = {
     taskIs: " is replaced by the text of the request, and ",
     feedbackIs: " by what was sent back or instructed along the way.",
     skip: "Skipped when this holds: {{when}} The workflow before judges it by what it found. Change it under skip in the YAML.",
-    gate: "Gate: the task waits for you after this workflow when this holds: {{when}} Change it under gate in the YAML.",
+    gate: "Review condition: the task waits for you after this workflow when this holds: {{when}} Change it under gate in the YAML.",
     logFormat:
       "Running record: {{lines}}. While it works, this workflow writes these lines, and the page shows the work in steps. Change them under log in the YAML.",
     logNone: "No form is set for the running record. This workflow comments as it likes. Set the lines under log in the YAML.",
   },
+  advanced: {
+    gatesOn: "Review conditions: on",
+    gatesOff: "Review conditions: off",
+    gates: "Stop when a review condition holds",
+    gatesHelp:
+      "When on, a workflow with a review condition judges, as it ends, whether the condition holds, and the task waits for you after it when it does. When off, no workflow judges its condition and the task goes on. Each request can choose otherwise in the box on the home page.",
+    holdIsOther: 'Waiting after a workflow you ask for in the request box\'s Review menu ("Review after …") is a different thing from this.',
+    gated: "Workflows with a review condition",
+    noGates: "No workflow has a review condition. A condition is written as gate in the YAML.",
+  },
   yaml: {
     label: "Definition (YAML)",
-    help: "Write repositories (github, base and pr_template for each name), agent.model, agent.effort, agent.subagents and stages (the workflows: id, title, instructions). It is saved exactly as written, comments included.",
+    help: "Write repositories (github, base and pr_template for each name), agent.model, agent.effort, agent.subagents, gates (false: no workflow judges its review condition) and stages (the workflows: id, title, instructions). It is saved exactly as written, comments included.",
     save: "Save YAML",
     saving: "Saving…",
     discard: "Discard changes",

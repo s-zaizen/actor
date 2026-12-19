@@ -75,6 +75,7 @@ export const api = {
     effort: string | null
     harness: string | null
     subagents: string | null
+    gates: boolean
   }) => request<{ ok: true }>("/api/factory", definition),
   /** A repository's own pull request template, read from GitHub. */
   prTemplate: (github: string, base: string) => request<{ path: string; template: string }>("/api/github/pr-template", { github, base }),
@@ -136,9 +137,11 @@ export const api = {
     hold?: string
     model?: string
     effort?: string
+    /** `on` or `off` where the task is not to judge the stages' gates as the definition says. */
+    gates?: string
     files?: { file: File; path: string }[]
   }): Promise<Task> => {
-    const fields = { prompt: input.prompt, repo: input.repo, hold: input.hold, model: input.model, effort: input.effort }
+    const fields = { prompt: input.prompt, repo: input.repo, hold: input.hold, model: input.model, effort: input.effort, gates: input.gates }
     return input.files?.length ? upload<Task>("/api/tasks", fields, input.files) : request<Task>("/api/tasks", fields)
   },
   /** Run a task's request again from the commit it started from, under another model or effort. */

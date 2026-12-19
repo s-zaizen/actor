@@ -31,6 +31,7 @@ const pick = (config: FactoryConfig): Definition => ({
   effort: config.effort,
   harness: config.harness,
   subagents: config.subagents,
+  gates: config.gates,
 })
 
 /** The definition as it is being edited: one draft behind the views of the settings page, saved as one. */
@@ -123,8 +124,55 @@ export function RepositoriesPanel() {
   )
 }
 
-/** The entry of the definition's own model and effort; a stage's ID never begins with a sign. */
+/** The entries of the definition's own model and effort, and of its other settings; a stage's ID never begins with a sign. */
 const MODEL = "+model"
+const ADVANCED = "+advanced"
+
+/** How many entries stand before the workflows. */
+const FIXED = 2
+
+/** The definition's settings that are not about a model: whether the stages' gates hold a task. */
+function AdvancedParts({ draft, onChange }: { draft: Definition; onChange: (patch: Partial<Definition>) => void }) {
+  const gated = draft.stages.filter(stage => stage.gate)
+  return (
+    <>
+      <Part>
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            role="switch"
+            {...({ switch: "" } as Record<string, string>)}
+            checked={draft.gates}
+            onChange={event => onChange({ gates: event.target.checked })}
+            aria-describedby="gates-help"
+            className="size-4 shrink-0 cursor-pointer accent-foreground"
+          />
+          {t("definition.advanced.gates")}
+        </label>
+        <p id="gates-help" className="text-xs text-muted-foreground">
+          {t("definition.advanced.gatesHelp")} {t("definition.advanced.holdIsOther")}
+        </p>
+      </Part>
+      <Part>
+        {gated.length ? (
+          <>
+            <p className="label">{t("definition.advanced.gated")}</p>
+            <ul className="flex flex-col gap-2 text-sm">
+              {gated.map(stage => (
+                <li key={stage.id} className="flex flex-col gap-0.5">
+                  <span>{localize(stage.title) || t("definition.stages.unnamed")}</span>
+                  <span className="text-xs text-muted-foreground">{stage.gate}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="text-xs text-muted-foreground">{t("definition.advanced.noGates")}</p>
+        )}
+      </Part>
+    </>
+  )
+}
 
 /**
  * The model the stages run with, and the stages themselves, as the other tabs are laid out: the list down the side,
@@ -145,6 +193,12 @@ export function LinePanel() {
   })
   const entries: Entry[] = [
     { key: MODEL, title: t("definition.section.rows.model"), ...standing(draft.model, draft.harness, draft.effort) },
+    {
+      key: ADVANCED,
+      title: t("definition.section.rows.advanced"),
+      status: draft.gates ? t("definition.advanced.gatesOn") : t("definition.advanced.gatesOff"),
+      ok: true,
+    },
     ...draft.stages.map((stage, at) => {
       const name = localize(stage.title) || t("definition.stages.unnamed")
       return {
@@ -164,8 +218,8 @@ export function LinePanel() {
       entries={entries}
       current={current.key}
       onChoose={setChosen}
-      // The model's entry comes first and stays there: a workflow's place in the list is one more than in the line.
-      onMove={(from, to) => change({ stages: lined(moved(draft.stages, from - 1, to - 1)) })}
+      // The model's and the settings' entries come first and stay there: a workflow's place in the list is two more than in the line.
+      onMove={(from, to) => change({ stages: lined(moved(draft.stages, from - FIXED, to - FIXED)) })}
       below={
         <AddStage
           taken={draft.stages.map(stage => stage.id)}
@@ -177,7 +231,9 @@ export function LinePanel() {
       }
     >
       <Panel key={current.key} entry={current}>
-        {index < 0 ? (
+        {current.key === ADVANCED ? (
+          <AdvancedParts draft={draft} onChange={change} />
+        ) : index < 0 ? (
           <>
             <Part>
               <ModelPicker value={draft.model} onChange={model => change({ model })} />

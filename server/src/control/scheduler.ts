@@ -10,7 +10,7 @@ import { GIB, forgetStatuses, nodeOf, place, running } from './placement.ts'
 import type { Placement, Run } from './placement.ts'
 import { readRecipe, saveRecipe } from './recipes.ts'
 import { credentials, repositoryEnv } from '../core/credentials.ts'
-import { forRepository } from '../core/factory.ts'
+import { forRepository, gatesOn, withoutGates } from '../core/factory.ts'
 import { fromColumn, inLanguage, said, stacked, toColumn } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import { withAttachments } from '../core/attachments.ts'
@@ -78,8 +78,8 @@ function begin(task: Task, entry: Reentry, { node, resources, pool, ceiling }: P
     set(task.id, { status: 'failed', error: `factory.yaml has no repository named ${task.repo}` })
     return
   }
-  // The node gets the definition with this repository's stages as the stages.
-  const factory = forRepository(definition, task.repo)
+  // The node gets the definition with this repository's stages as the stages, without their gates where the task does not judge them.
+  const factory = gatesOn(definition, task) ? forRepository(definition, task.repo) : withoutGates(forRepository(definition, task.repo))
   task = set(task.id, { node: node.name, status: 'preparing', stage: 'prepare', error: null })
   const rework = entry.rework !== undefined
   // Run again after a failure, the stages that ended are not repeated: the session remembers them.

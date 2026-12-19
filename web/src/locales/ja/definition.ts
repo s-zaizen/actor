@@ -13,6 +13,7 @@ export const definition = {
     rows: {
       repositories: "リポジトリ",
       model: "モデル",
+      advanced: "詳細設定",
       stages: "ワークフロー",
       yaml: "YAML",
     },
@@ -283,13 +284,23 @@ export const definition = {
     /** After the code `{{feedback}}`. */
     feedbackIs: " は差し戻しや途中の指示に置き換わります。",
     skip: "次のときは、このワークフローを飛ばします: {{when}} 前のワークフローが、調べた結果から判断します。YAML の skip で変えられます。",
-    gate: "確認: 次のときは、このワークフローのあとで確認を待ちます: {{when}} YAML の gate で変えられます。",
+    gate: "確認条件: 次のときは、このワークフローのあとで確認を待ちます: {{when}} YAML の gate で変えられます。",
     logFormat: "途中の記録: {{lines}}。作業中はこの行を書き、画面は作業を手順ごとに表示します。行の種類は YAML の log で変えられます。",
     logNone: "途中の記録の形式は決めていません。このワークフローは自由に書きます。YAML の log で行の種類を決められます。",
   },
+  advanced: {
+    gatesOn: "確認条件: オン",
+    gatesOff: "確認条件: オフ",
+    gates: "確認条件に当たったら止める",
+    gatesHelp:
+      "オンのときは、確認条件のあるワークフローが、終わったときに条件に当たるかを判断し、当たればそのあとで確認を待ちます。オフにすると、条件があっても判断せずに進みます。依頼ごとに、ホームの依頼欄で切り替えられます。",
+    holdIsOther: "依頼欄の「確認」メニューの「〇〇で確認」で止めるのは、この設定とは別です。",
+    gated: "確認条件のあるワークフロー",
+    noGates: "確認条件のあるワークフローはありません。条件は YAML の gate で書きます。",
+  },
   yaml: {
     label: "定義（YAML）",
-    help: "repositories（名前ごとに github、base、pr_template）、agent.model、agent.effort、agent.subagents、stages（id、title、instructions）を書きます。コメントも含めて書いたとおりに保存されます。",
+    help: "repositories（名前ごとに github、base、pr_template）、agent.model、agent.effort、agent.subagents、gates（false で確認条件を判断しない）、stages（id、title、instructions）を書きます。コメントも含めて書いたとおりに保存されます。",
     save: "YAML を保存",
     saving: "保存中…",
     discard: "変更を捨てる",

@@ -84,6 +84,8 @@ const MIGRATIONS: (() => void)[] = [
   () => db.exec('ALTER TABLE tasks ADD COLUMN model TEXT; ALTER TABLE tasks ADD COLUMN effort TEXT'),
   // The task a task repeats, and the commit it has to start from.
   () => db.exec('ALTER TABLE tasks ADD COLUMN repeats TEXT; ALTER TABLE tasks ADD COLUMN start_sha TEXT'),
+  // Whether one task's stages judge their gates, where the operator chose it for that task.
+  () => db.exec('ALTER TABLE tasks ADD COLUMN gates TEXT'),
 ]
 
 const applied = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
@@ -107,11 +109,24 @@ const TASK = columns('tasks')
 const now = () => new Date().toISOString()
 
 export function createTask(
-  input: Pick<Task, 'id' | 'title' | 'prompt' | 'repo' | 'hold' | 'model' | 'effort'> & Partial<Pick<Task, 'repeats' | 'start_sha'>>,
+  input: Pick<Task, 'id' | 'title' | 'prompt' | 'repo' | 'hold' | 'model' | 'effort'> & Partial<Pick<Task, 'gates' | 'repeats' | 'start_sha'>>,
 ): Task {
   db.prepare(
-    `INSERT INTO tasks (id, title, prompt, repo, hold, model, effort, repeats, start_sha, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
-  ).run(input.id, input.title, input.prompt, input.repo, input.hold, input.model, input.effort, input.repeats ?? null, input.start_sha ?? null, now(), now())
+    `INSERT INTO tasks (id, title, prompt, repo, hold, model, effort, gates, repeats, start_sha, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+  ).run(
+    input.id,
+    input.title,
+    input.prompt,
+    input.repo,
+    input.hold,
+    input.model,
+    input.effort,
+    input.gates ?? null,
+    input.repeats ?? null,
+    input.start_sha ?? null,
+    now(),
+    now(),
+  )
   return getTask(input.id)!
 }
 
@@ -128,7 +143,7 @@ export function getDiff(id: string): string | null {
 export function listTasks(): Omit<Task, 'pr_body'>[] {
   return db
     .prepare(
-      `SELECT id, title, prompt, repo, status, stage, branch, base_sha, session_id, summary, pr_url, pr_state, pr_title, pr_branch, error, cost_usd, node, attachments, hold, model, effort, repeats, start_sha,
+      `SELECT id, title, prompt, repo, status, stage, branch, base_sha, session_id, summary, pr_url, pr_state, pr_title, pr_branch, error, cost_usd, node, attachments, hold, model, effort, gates, repeats, start_sha,
               created_at, updated_at
        FROM tasks ORDER BY created_at DESC`,
     )

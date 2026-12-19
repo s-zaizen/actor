@@ -12,6 +12,8 @@ export interface Definition {
   effort: string | null
   harness: Harness | null
   subagents: string | null
+  /** Whether the stages' gates hold a task. */
+  gates: boolean
 }
 
 // The editor is the heaviest thing on the page and most visits never open it.

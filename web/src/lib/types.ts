@@ -36,6 +36,8 @@ export interface Task {
   /** The model and the effort chosen for this task; null for the definition's. */
   model: string | null
   effort: string | null
+  /** Whether this task's stages judge their gates, where that was chosen for it (`on` or `off`); null for the definition's. */
+  gates: string | null
   /** The task whose request this one runs again, to compare the runs; null for a request of the operator's own. A repeat is never published. */
   repeats: string | null
   created_at: string
@@ -343,6 +345,8 @@ export interface FactoryConfig {
   harness: Harness | null
   /** The model Claude Code's subagents run on; null for the same model. */
   subagents: string | null
+  /** Whether the stages' gates hold a task that was not asked otherwise. */
+  gates: boolean
   signedIn: boolean
   /** Saved from the settings page, as opposed to read from `factory.yaml`. */
   custom: boolean

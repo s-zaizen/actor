@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowUpIcon, CheckIcon, ChevronDownIcon, CpuIcon, GaugeIcon, GitBranchIcon, HandIcon } from "lucide-react"
+import { ArrowUpIcon, CheckIcon, ChevronDownIcon, CpuIcon, GaugeIcon, GitBranchIcon, OctagonPauseIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { AttachButton, AttachmentList, useAttachments } from "@/components/attachments"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
 import { useFactory } from "@/hooks/use-factory"
@@ -32,6 +41,8 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   // A model and an effort for this task alone; the definition's when left as they are. Not remembered: the next task starts from the definition again.
   const [model, setModel] = useState<string>()
   const [effort, setEffort] = useState<string>()
+  // Whether this task's workflows stop at their gates, where it is not to go as the factory settings say. Not remembered either.
+  const [gates, setGates] = useState<"on" | "off">()
   // Without the list the definition's model is still there to run with.
   const { models = [] } = useModels()
   const [estimated, setEstimated] = useState<Estimate>()
@@ -45,6 +56,8 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   // Waiting after the last stage is the review itself, so a line of one stage has nothing to hold at.
   const stages = selected?.stages ?? config?.stages ?? []
   const first = stages.length > 1 ? stages[0] : undefined
+  const holdAt = hold ? first : undefined
+  const gated = stages.some(stage => stage.gate)
   // The efforts every stage takes on the model it would run on; the others cannot be chosen.
   const efforts = effortsOfTask(stages, model, config?.model, models)
   const claudeDefault = t("shell.composer.claudeDefault")
@@ -90,10 +103,11 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
     if (!prompt.trim() || !selected || sending) return
     setSending(true)
     try {
-      const task = await api.create({ prompt, repo: selected.name, hold: hold ? first?.id : undefined, model, effort, files })
+      const task = await api.create({ prompt, repo: selected.name, hold: holdAt?.id, model, effort, gates, files })
       setPrompt("")
       setModel(undefined)
       setEffort(undefined)
+      setGates(undefined)
       attachments.clear()
       refresh()
       window.location.hash = href({ page: "task", id: task.id })
@@ -238,20 +252,74 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          {first && (
-            <InputGroupButton
-              variant="outline"
-              size="sm"
-              aria-pressed={hold}
-              title={t("shell.composer.holdHint", { stage: localize(first.title) })}
-              className="aria-pressed:border-foreground/60 aria-pressed:bg-highlight aria-pressed:text-highlight-foreground dark:aria-pressed:bg-highlight"
-              onClick={() => {
-                localStorage.setItem(HOLD_KEY, hold ? "0" : "1")
-                setHold(!hold)
-              }}
-            >
-              <HandIcon /> <span className="sr-only @xl/page:not-sr-only">{t("shell.composer.hold", { stage: localize(first.title) })}</span>
-            </InputGroupButton>
+          {/* Where the task waits for you, in one menu: after its first stage whatever it finds, and where a workflow's review condition holds. */}
+          {(first || gated) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <InputGroupButton
+                    variant="outline"
+                    size="sm"
+                    title={t("shell.composer.reviewHint")}
+                    data-chosen={holdAt || gates ? "" : undefined}
+                    className={CHOSEN}
+                  >
+                    <OctagonPauseIcon />{" "}
+                    <span className="sr-only @xl/page:not-sr-only">
+                      {[
+                        holdAt && t("shell.composer.hold", { stage: localize(holdAt.title) }),
+                        gates && `${t("shell.composer.gates")} ${t(`shell.composer.gatesAre.${gates}`)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(t("common.list.separator")) || t("shell.composer.review")}
+                    </span>{" "}
+                    <ChevronDownIcon className="opacity-60" />
+                  </InputGroupButton>
+                }
+              />
+              <DropdownMenuContent className="min-w-72">
+                {first && (
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>{t("shell.composer.always")}</DropdownMenuLabel>
+                    <DropdownMenuCheckboxItem
+                      checked={hold}
+                      onCheckedChange={checked => {
+                        localStorage.setItem(HOLD_KEY, checked ? "1" : "0")
+                        setHold(checked)
+                      }}
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span>{t("shell.composer.hold", { stage: localize(first.title) })}</span>
+                        <span className="text-xs text-pretty text-muted-foreground">{t("shell.composer.holdHint", { stage: localize(first.title) })}</span>
+                      </span>
+                    </DropdownMenuCheckboxItem>
+                  </DropdownMenuGroup>
+                )}
+                {first && gated && <DropdownMenuSeparator />}
+                {gated && (
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>{t("definition.advanced.gates")}</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => setGates(undefined)}>
+                      <span className="flex-1 text-pretty">
+                        {t("shell.composer.asDefined", { value: t(`shell.composer.gatesAre.${config?.gates === false ? "off" : "on"}`) })}
+                      </span>
+                      {!gates && <CheckIcon />}
+                    </DropdownMenuItem>
+                    {(["on", "off"] as const).map(choice => (
+                      <DropdownMenuItem key={choice} onClick={() => setGates(choice)}>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span>{t(choice === "on" ? "shell.composer.gatesOn" : "shell.composer.gatesOff")}</span>
+                          <span className="text-xs text-pretty text-muted-foreground">
+                            {t(choice === "on" ? "shell.composer.gatesOnNote" : "shell.composer.gatesOffNote")}
+                          </span>
+                        </span>
+                        {gates === choice && <CheckIcon />}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           <span className="ml-auto flex items-center gap-2">
             <span className="hidden items-center gap-1 text-xs text-muted-foreground @xl/page:flex">
@@ -274,10 +342,8 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
       </InputGroup>
       {/* The way the task will go, under the box: in the row of buttons it broke into three lines. */}
       <p className="label mt-2 px-0.5">
-        {stages
-          .map((stage, index) => (hold && first && index === 0 ? `${localize(stage.title)} → [${t("common.steps.review")}]` : localize(stage.title)))
-          .join(" → ")}{" "}
-        → [{t("common.steps.review")}] → {t("common.steps.publish")}
+        {stages.map(stage => (stage === holdAt ? `${localize(stage.title)} → [${t("common.steps.review")}]` : localize(stage.title))).join(" → ")} → [
+        {t("common.steps.review")}] → {t("common.steps.publish")}
       </p>
       {estimated && (
         <p className="label mt-1 px-0.5">

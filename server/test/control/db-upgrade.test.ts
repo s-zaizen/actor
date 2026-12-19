@@ -43,10 +43,10 @@ const FIRST_SCHEMA = `
 `
 
 /** How many migrations db.ts has. A new one, added at the end of its list, makes this one more. */
-const MIGRATIONS = 11
+const MIGRATIONS = 12
 
 /** The columns of a task that the migrations add. */
-const ADDED_TO_TASKS = ['node', 'attachments', 'hold', 'pr_title', 'pr_body', 'pr_state', 'pr_branch', 'model', 'effort', 'repeats', 'start_sha']
+const ADDED_TO_TASKS = ['node', 'attachments', 'hold', 'pr_title', 'pr_body', 'pr_state', 'pr_branch', 'model', 'effort', 'repeats', 'start_sha', 'gates']
 
 /** A task of the first installations, published, without its diff. */
 const OLD_TASK = {

@@ -46,7 +46,7 @@ const SCHEMA = `
 `
 
 /** How many migrations db.ts has. A new one, added at the end of its list, makes this one more. */
-const MIGRATIONS = 11
+const MIGRATIONS = 12
 
 const FILE = join(DATA, 'actor.db')
 
