@@ -55,6 +55,14 @@ flowchart LR
 
 ## A task's path
 
+1. **Environment**: a clone of the repository on a branch of its own, and its development environment started with the devcontainer CLI, with nothing published on the host and nothing shared with other tasks but the caches the recipe names. ([Environments and recipes](environments.md))
+2. **Recipe**: the services that run beside the repository are started on the task's own network, and the project's setup runs. In a repository's first task, the agent works the recipe out, and corrects it when a start fails.
+3. **Stages**: one call of the agent per stage (`claude -p` for Claude Code), all in one session of it. The shipped line goes from the request to the pull request: triage, plan, implement, verify, and the preparation of the pull request, which runs what the CI runs; each ends in a report of fixed sections. A message you send while a stage runs reaches the next stage. ([The definition](definition.md))
+4. **Review**: the task waits with its reports and its diff. Approve it, or write what to fix and send it back: the stages run again from the second one. A question asked there is answered from the task's record (the request, the reports, what was said, the diff) on the model of its last stage, without starting anything, and the task goes on waiting.
+5. **Pull request**: on approval actor commits, pushes the branch, opens a draft pull request written into the repository's template, and removes the task's containers and clone.
+
+The same, as what goes between the operator, the server and the node:
+
 ```mermaid
 sequenceDiagram
   actor O as Operator
@@ -167,10 +175,18 @@ flowchart LR
   definition -- "the next task runs on it" --> records
 ```
 
-- A look starts by itself once enough tasks were sent back, failed or discarded, or came to their end, since the last one (`improve` in the definition; the journal's lines are what is counted), and when the operator asks for it on the Self Improvement page. It reads the last 14 days, the tasks that were sent back or lost first.
+- A look starts by itself once enough tasks were sent back, failed or discarded, or came to their end, since the last one (`improve` in the definition; counted from the journal, each task once), and when the operator asks for it on the Self Improvement page. It reads the last 14 days, the tasks that were sent back or lost first.
 - An approved proposal is watched: after ten tasks the figure it named is compared before and after, and a model judges whether the change worked (`control/effect.ts`). One that did nothing or harm is put to the operator.
 - A proposal to the definition is a replacement in its YAML. One whose text no longer stands in the definition cannot be approved; an approved one can be taken out again.
 - What is improved is the factory itself: the definition every repository's tasks run on. A repository's recipe is no part of it, and changes only by the operator's hand.
+
+## Limits
+
+- A task changes one repository. Companion services run from their base branch and are not changed.
+- Companion services are started for every task of the repository, also for one that would not need them. Each task starts their environments again, from the saved image where there is one; only the folders listed as caches carry their data over.
+- A task runs on one node; nothing moves it to another. Without a pool, the memory limit applies to each container, so a task with several busy containers can hold more than it asked for.
+- Repositories are on GitHub: the pull request is opened with `gh`.
+- A restart of a node's agent fails the tasks that were running there. A restart of the server does not; "Run again" continues a failed task in the same checkout and agent session, from the stage it was in.
 
 ## The code
 

@@ -2,6 +2,12 @@
 
 Most of actor is configured on its settings page: the definition, the credentials, each repository's recipe and variables, the nodes, and the skills and tools. What the page cannot set is read from the environment when a process starts. `npm start` reads `.env` at the root of the installation as well (see `.env.example`); a value saved on the settings page wins over the environment.
 
+## What a machine needs
+
+On every machine that runs tasks you need Docker, Node.js 22.19 or later, the [devcontainer CLI](https://github.com/devcontainers/cli) (`npm install -g @devcontainers/cli`), `git` (with `git-lfs` where a repository uses it), and `gh` signed in to GitHub. Claude Code is installed in each task's environment by actor; the scorers and Self Improvement call `claude` on the server's own machine.
+
+What you save on the settings page is kept in `data/`; secrets go to `data/secrets.json`, readable by you only, and are never sent back to the page. The same values can come from `.env` instead (see `.env.example`).
+
 ## The server
 
 | Variable | Default | Meaning |
