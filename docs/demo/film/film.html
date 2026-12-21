@@ -73,6 +73,8 @@ body.film-capture .film-controls, body.film-capture .film-about { display: none;
 
   document.documentElement.classList.add('dark')
   const capture = new URLSearchParams(location.search).has('capture')
+  // For a GIF, which keeps only what changed from one frame to the next: no slow drift, so that a view that holds stands still.
+  const steady = new URLSearchParams(location.search).has('steady')
   if (capture) document.body.classList.add('film-capture')
   const stage = $('film-stage'), frame = $('film-frame'), shots = $('film-shots')
 
@@ -495,7 +497,7 @@ body.film-capture .film-controls, body.film-capture .film-about { display: none;
       animation.currentTime = Math.max(0, T - scene.from - since) * 1000
     }
     const view = along(scene.cam, t, mix)
-    view.z *= 1 + 0.02 * (t / scene.len)
+    if (!steady) view.z *= 1 + 0.02 * (t / scene.len)
     for (const at of [...(scene.clicks ?? []), ...(scene.punches ?? [])]) view.z *= 1 + 0.03 * bump((t - at) / 0.28)
     const seen = corner(view)
     entry.cam.style.transform = `scale(${seen.z}) translate(${-seen.x}px, ${-seen.y}px)`

@@ -4,41 +4,9 @@
 
 ## Demo
 
-[![actor in 33 seconds: a request, the stages, the review, the board, Self Improvement and the settings](docs/demo/intro.jpg)](docs/demo/intro.mp4)
+![actor in 33 seconds: a request, the stages, the review and the pull request, the board, Self Improvement and the settings](docs/demo/intro.gif)
 
-▶ [actor in 33 seconds](docs/demo/intro.mp4): a request, the stages, the review and the pull request, the board, the factory improving itself, and its settings. The film shows actor's own page, taken from a factory of stand-ins ([how it is made](docs/demo/film/README.md)); the MP4 has sound.
-
-The pictures show the factory `npm run demo` starts: stand-ins for Docker, Claude Code and GitHub, with tasks in the states a real one has.
-
-### Home
--- is where a request starts. You write what you need and pick the repository; below it are the tasks that wait for you, the ones at work, and the ones out as a pull request.
-
-![Home](docs/demo/home.jpg)
-
-### Task
--- shows one task: the stages it went through, each stage's report, the diff, and the box to approve it, to ask it a question, or to write what to fix and send it back.
-
-![Task](docs/demo/task.jpg)
-
-### Board
--- lays the tasks out along the line of stages, so that what is held up, and where, shows at a glance.
-
-![Board](docs/demo/board.jpg)
-
-### Self Improvement
--- collects the changes to the definition that a model proposes from the tasks' records: the factory improving itself. It looks by itself once enough tasks were sent back or failed, and checks afterwards whether an approved change worked. Only what you approve goes in.
-
-![Self Improvement](docs/demo/improve.jpg)
-
-### Journal
--- counts what came of the requests and what the agents spent: how many passed at the first try, where the time went, what each stage costs.
-
-![Journal](docs/demo/journal.jpg)
-
-### Factory settings
--- connects the models (Claude, a model of your own, OpenRouter) and GitHub, lists the nodes tasks run on, turns skills and tools on, and holds the definition.
-
-![Factory settings](docs/demo/settings.jpg)
+A request, its stages, the review and the pull request, the board, the factory improving itself, and its settings, in 33 seconds. The film shows actor's own page, taken from a factory of stand-ins ([how it is made](docs/demo/film/README.md)); [the MP4](docs/demo/intro.mp4) has sound.
 
 ## What it is
 
