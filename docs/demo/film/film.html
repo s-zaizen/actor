@@ -1,0 +1,837 @@
+<title>Actor Intro</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@100..900&family=DotGothic16&family=Geist:wght@100..900&display=swap">
+<style>/*APP_CSS*/</style>
+<style>
+/* The film around actor's own page. One look, on purpose: the page's dark one. */
+:root { color-scheme: dark; }
+body { background: #08090a; color: #eef7fa; }
+.film-wrap { box-sizing: border-box; max-width: 1600px; margin: 0 auto; padding-block: 20px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 14px; }
+.film-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #08090a; border: 1px solid #2b2e30; }
+.film-stage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; overflow: hidden; pointer-events: none; user-select: none; background: var(--canvas); color: var(--foreground); }
+.film-stage *, .film-stage *::before, .film-stage *::after { transition: none !important; scroll-behavior: auto !important; }
+.film-fx, .film-cam { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; }
+.film-fx { transform-origin: 50% 50%; overflow: hidden; background: var(--canvas); }
+.film-cam { transform-origin: 0 0; will-change: transform; }
+/* A moment of the page: what the page had in its body, in a box that stands for the window. */
+.film-shot { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; overflow: hidden; transform: translate(0); }
+.film-shot [data-sonner-toaster] { position: absolute; }
+#film-veil { position: absolute; inset: 0; background: #eef7fa; opacity: 0; }
+#film-cap { position: absolute; left: 50%; bottom: 44px; display: flex; align-items: center; gap: 16px; padding: 12px 24px 12px 12px; background: color-mix(in oklab, #101112 94%, transparent); border: 1px solid #3a3e41; box-shadow: 0 16px 48px rgb(0 0 0 / .55); font: 500 25px/34px "Geist", sans-serif; letter-spacing: -.005em; color: #eef7fa; white-space: nowrap; opacity: 0; }
+#film-cap .n { display: grid; place-items: center; width: 38px; height: 38px; background: #e6f55e; color: #08090a; font: 600 16px/1 "Azeret Mono", monospace; }
+#film-pointer { position: absolute; left: 0; top: 0; width: 30px; height: 30px; opacity: 0; filter: drop-shadow(0 2px 4px rgb(0 0 0 / .6)); }
+#film-ring { position: absolute; left: 0; top: 0; width: 0; height: 0; border: 2px solid #eef7fa; border-radius: 50%; opacity: 0; }
+body.film-capture { overflow: hidden; }
+body.film-capture .film-wrap { max-width: none; padding: 0; gap: 0; }
+body.film-capture .film-frame { border: 0; width: 1600px; height: 900px; aspect-ratio: auto; }
+body.film-capture .film-controls, body.film-capture .film-about { display: none; }
+.film-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font: 13px/1 "Geist", sans-serif; }
+.film-controls button { font: 500 13px/1 "Geist", sans-serif; color: #08090a; background: #e6f55e; border: 0; height: 32px; min-width: 64px; padding: 0 14px; cursor: pointer; }
+.film-controls button.quiet { background: transparent; color: #eef7fa; border: 1px solid #3a3e41; }
+.film-controls button:focus-visible, .film-controls input:focus-visible { outline: 2px solid #8f85ff; outline-offset: 2px; }
+.film-controls input[type="range"] { flex: 1 1 200px; min-width: 0; accent-color: #6a5cff; }
+.film-controls label { display: flex; align-items: center; gap: 8px; color: #9ea4a6; }
+.film-controls select { font: 13px/1 "Geist", sans-serif; height: 32px; padding: 0 8px; color: #eef7fa; background: #161718; border: 1px solid #3a3e41; }
+.film-controls output { font: 12px/1 "Azeret Mono", monospace; color: #9ea4a6; font-variant-numeric: tabular-nums; }
+.film-about { margin: 0; font: 13px/20px "Geist", sans-serif; color: #9ea4a6; max-width: 76ch; }
+</style>
+
+<div class="film-wrap">
+  <div class="film-frame" id="film-frame">
+    <div class="film-stage dark" id="film-stage">
+      <div id="film-shots"></div>
+      <div id="film-veil"></div>
+      <div id="film-cap"><span class="n"></span><span class="t"></span></div>
+      <div id="film-ring"></div>
+      <svg id="film-pointer" viewBox="0 0 30 30" aria-hidden="true"><path d="M5 3 L5 24 L10.5 19 L14.5 27.5 L18 26 L14 17.5 L21.5 17.5 Z" fill="#eef7fa" stroke="#08090a" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    </div>
+  </div>
+  <div class="film-controls">
+    <button type="button" id="film-play">Pause</button>
+    <button type="button" id="film-sound" class="quiet" aria-pressed="false">Sound: off</button>
+    <label>Music <select id="film-music"><option value="groove">Groove</option><option value="chip">Chip</option><option value="calm">Calm</option><option value="none">None</option></select></label>
+    <input type="range" id="film-scrub" min="0" max="1000" value="0" aria-label="Position in the film">
+    <output id="film-clock">0:00 / 0:00</output>
+  </div>
+  <p class="film-about">An introduction to actor, a small, self-hosted software factory. Every screen is the product's own page: its markup and its stylesheet, taken from a factory of stand-ins, with the camera, the pointer and the sound laid over it.</p>
+</div>
+
+<script type="application/json" id="film-snaps">/*SNAPS*/</script>
+<script>
+(() => {
+  'use strict'
+  const W = 1600, H = 900
+  const $ = id => document.getElementById(id)
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+  const lerp = (a, b, k) => a + (b - a) * k
+  const ease = k => ((k = clamp(k)), k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
+  const out = k => 1 - Math.pow(1 - clamp(k), 3)
+  const back = k => ((k = clamp(k)), 1 + 2.70158 * Math.pow(k - 1, 3) + 1.70158 * Math.pow(k - 1, 2))
+  const p = (t, from, dur) => clamp((t - from) / dur)
+  const bump = k => (k <= 0 || k >= 1 ? 0 : Math.sin(Math.PI * k))
+  const norm = text => text.replace(/\s+/g, ' ').trim()
+
+  document.documentElement.classList.add('dark')
+  const capture = new URLSearchParams(location.search).has('capture')
+  if (capture) document.body.classList.add('film-capture')
+  const stage = $('film-stage'), frame = $('film-frame'), shots = $('film-shots')
+
+  // --- the moments of the page, and the film's own three -------------------------------------------------------
+  const SNAPS = JSON.parse($('film-snaps').textContent)
+  // The mark beside the name, as the home page has it: the film's title and its end use that very element.
+  const BRAND = (() => {
+    const holder = document.createElement('template')
+    holder.innerHTML = SNAPS.home
+    const brand = holder.content.querySelector('svg.factory-mark').parentElement
+    brand.style.fontSize = '1em'
+    brand.className = 'flex items-center'
+    brand.style.gap = '0.4em'
+    brand.querySelector('svg.factory-mark').style.setProperty('--heat', '0')
+    return brand.outerHTML
+  })()
+  const CENTRE = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background-color:var(--canvas);background-size:16px 16px'
+  SNAPS['@title'] = `<div class="dots" style="${CENTRE}">
+    <div data-f="brand" style="font-size:112px">${BRAND}</div>
+    <p data-f="tag" style="margin-top:56px;font:500 44px/52px Geist,sans-serif;letter-spacing:-.015em;color:var(--foreground)">A small, self-hosted software factory</p>
+    <p data-f="line" class="label" style="margin-top:26px;font-size:16px;line-height:24px">Request → Plan → Implement → Verify → Review → Pull request</p>
+  </div>`
+  const tile = (n, title, text, chips) => `<section data-f="tile" class="border bg-card" style="width:440px;padding:34px;display:flex;flex-direction:column;gap:16px">
+      <span class="label" style="font-size:13px">${n}</span>
+      <h2 class="font-mono" style="font-size:30px;line-height:36px;font-weight:600;color:var(--foreground)">${title}</h2>
+      <p class="text-muted-foreground" style="font-size:19px;line-height:29px;flex:1">${text}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">${chips.map(chip => `<span class="label border" style="padding:4px 10px;font-size:12px">${chip}</span>`).join('')}</div>
+    </section>`
+  SNAPS['@yours'] = `<div class="dots" style="${CENTRE};gap:60px">
+    <div style="text-align:center">
+      <h1 data-f="head" class="font-mono" style="font-size:72px;line-height:1.1;font-weight:600;color:var(--foreground)">Self-hosted. Yours.</h1>
+      <p data-f="sub" class="text-muted-foreground" style="font-size:26px;line-height:36px;margin-top:16px">It runs where your code already lives.</p>
+    </div>
+    <div style="display:flex;gap:24px;align-items:stretch">
+      ${tile('01', 'Your agents', "Claude Code, Codex or pi do the work, on Claude's models, your own, or OpenRouter's.", ['Claude Code', 'Codex', 'pi', 'OpenRouter'])}
+      ${tile('02', 'Your machines', 'Every task works in its own dev container, on the nodes you join.', ['Docker', 'dev containers', 'nodes'])}
+      ${tile('03', 'Your workflow', 'Workflows, review conditions and report items are one YAML file.', ['workflows', 'conditions', 'reports'])}
+    </div>
+  </div>`
+  SNAPS['@end'] = `<div class="dots" style="${CENTRE}">
+    <div data-f="brand" style="font-size:88px">${BRAND}</div>
+    <p data-f="url" class="font-mono" style="margin-top:64px;font-size:34px;line-height:40px;font-weight:500;color:var(--foreground)">github.com/s-zaizen/actor</p>
+    <div data-f="chips" style="margin-top:22px;display:flex;gap:10px">${['open source', 'Apache-2.0', 'self-hosted'].map(chip => `<span class="label border" style="padding:5px 12px;font-size:13px">${chip}</span>`).join('')}</div>
+  </div>`
+
+  const made = new Map()
+  function shotOf(key, name) {
+    let entry = made.get(key)
+    if (!entry) {
+      if (!(name in SNAPS)) throw new Error(`film: no moment of the page named ${name}`)
+      const fx = document.createElement('div'), cam = document.createElement('div'), body = document.createElement('div')
+      fx.className = 'film-fx'
+      cam.className = 'film-cam'
+      body.className = 'film-shot'
+      body.innerHTML = SNAPS[name]
+      // What the stand-ins make no sense of: no stage of theirs takes a second, so the estimate has no time in it.
+      for (const el of body.querySelectorAll('p, span')) if (el.children.length === 0 && / and 0 s /.test(el.textContent)) el.textContent = el.textContent.replace(' and 0 s ', ' and 6 min ')
+      cam.append(body)
+      fx.append(cam)
+      entry = { fx, cam, body, name, memo: new Map() }
+      made.set(key, entry)
+    }
+    return entry
+  }
+  /** Have these moments on the stage, in this order, and no others. Scrolled parts are put back where the page had them. */
+  function mount(entries) {
+    const want = entries.map(entry => entry.fx)
+    if (want.length === shots.children.length && want.every((fx, n) => shots.children[n] === fx)) return
+    shots.replaceChildren(...want)
+    for (const entry of entries)
+      for (const el of entry.body.querySelectorAll('[data-film-scroll]')) {
+        const [left, top] = el.dataset.filmScroll.split(',').map(Number)
+        el.scrollLeft = left
+        el.scrollTop = top
+      }
+  }
+
+  // --- finding the page's parts --------------------------------------------------------------------------------
+  let here = null
+  const memo = (key, find) => {
+    if (!here.memo.has(key)) {
+      const found = find(here.body)
+      if (!found) throw new Error(`film: ${here.name} has nothing for ${key}`)
+      here.memo.set(key, found)
+    }
+    return here.memo.get(key)
+  }
+  const S = selector => () => memo(selector, root => root.querySelector(selector))
+  const T = (selector, text) => () => memo(`${selector} = ${text}`, root => [...root.querySelectorAll(selector)].find(el => norm(el.textContent) === text))
+  const R = (selector, pattern) => () => memo(`${selector} ~ ${pattern}`, root => [...root.querySelectorAll(selector)].find(el => pattern.test(norm(el.textContent))))
+  /** What scrolls an element: the nearest part around it that scrolls. */
+  const scrollerOf = target => {
+    for (let el = target.parentElement; el; el = el.parentElement) {
+      const flow = getComputedStyle(el).overflowY
+      if (flow === 'auto' || flow === 'scroll') return el
+    }
+    return null
+  }
+  /** Where an element is on the stage, as the camera at rest would show it. */
+  function rect(el) {
+    const base = here.body.getBoundingClientRect(), k = base.width / W, r = el.getBoundingClientRect()
+    return { x: (r.left - base.left) / k, y: (r.top - base.top) / k, w: r.width / k, h: r.height / k }
+  }
+  const union = rects => {
+    const x = Math.min(...rects.map(r => r.x)), y = Math.min(...rects.map(r => r.y))
+    return { x, y, w: Math.max(...rects.map(r => r.x + r.w)) - x, h: Math.max(...rects.map(r => r.y + r.h)) - y }
+  }
+
+  // --- the camera ----------------------------------------------------------------------------------------------
+  const FULL = () => ({ cx: W / 2, cy: H / 2, z: 1 })
+  /** A view that holds a box of the stage, with room around it, as large as `max` lets it be. */
+  const frameOn = (r, { pad = 56, max = 2, ax = 0.5, ay = 0.5 } = {}) => {
+    const z = clamp(Math.min(W / (r.w + pad * 2), H / (r.h + pad * 2)), 1, max)
+    return { cx: r.x + r.w * ax, cy: r.y + r.h * ay, z }
+  }
+  const on = (targets, options = {}) => () => {
+    const r = union([].concat(targets).map(target => rect(target())))
+    // `part` takes a share of the box: where it starts and how much of it, across and down.
+    const [px, py, pw, ph] = options.part ?? [0, 0, 1, 1]
+    return frameOn({ x: r.x + r.w * px, y: r.y + r.h * py, w: r.w * pw, h: r.h * ph }, options)
+  }
+  const box = (x, y, w, h, options) => () => frameOn({ x, y, w, h }, options)
+  const mix = (a, b, k) => ({ cx: lerp(a.cx, b.cx, k), cy: lerp(a.cy, b.cy, k), z: Math.exp(lerp(Math.log(a.z), Math.log(b.z), k)) })
+  /** The view at a time between marks: each mark a time and a view, eased from the one before. */
+  function along(marks, t, blend) {
+    // A mark made for a part the page no longer has (the moment changed under it) gives way to its neighbour.
+    const read = n => {
+      try {
+        return marks[n][1]()
+      } catch {
+        return null
+      }
+    }
+    if (t <= marks[0][0]) return marks[0][1]()
+    for (let n = 1; n < marks.length; n++)
+      if (t <= marks[n][0]) {
+        const from = read(n - 1), to = read(n)
+        if (!from || !to) return from ?? to ?? marks[marks.length - 1][1]()
+        return blend(from, to, ease((t - marks[n - 1][0]) / (marks[n][0] - marks[n - 1][0])))
+      }
+    return marks[marks.length - 1][1]()
+  }
+  /** The stage's corner under a view: no view shows what is beyond the page. */
+  const corner = view => ({ x: clamp(view.cx - W / view.z / 2, 0, W - W / view.z), y: clamp(view.cy - H / view.z / 2, 0, H - H / view.z), z: view.z })
+
+  // --- the story -----------------------------------------------------------------------------------------------
+  const REQUEST = 'Add a dark mode toggle to the settings page.\n\nKeep the choice across reloads.'
+  const typed = t => Math.round(ease(p(t, 0.95, 1.75)) * REQUEST.length)
+  const press = (el, t, at) => (el.style.transform = t >= at && t < at + 0.14 ? 'scale(.96)' : '')
+  const rise = (el, k, by = 18) => {
+    el.style.opacity = clamp(k)
+    el.style.transform = k >= 1 ? '' : `translateY(${(1 - clamp(k)) * by}px)`
+  }
+  const pop = (el, k) => {
+    el.style.opacity = clamp(k * 2.5)
+    el.style.transform = k >= 1 ? '' : `scale(${lerp(0.86, 1, back(k))})`
+  }
+  const center = (target, ax = 0.5, ay = 0.5) => () => {
+    const r = rect(target())
+    return { x: r.x + r.w * ax, y: r.y + r.h * ay }
+  }
+  const at = (x, y) => () => ({ x, y })
+
+  /** The work record's lines in the order the work made them: a step, the tools it called, what it found. */
+  const traceUnits = () =>
+    memo('trace units', root => {
+      const units = []
+      for (const step of [...root.querySelectorAll('[data-slot=message-scroller-content] [data-slot=trace]')].filter(trace => !trace.parentElement.closest('[data-slot=trace]'))) {
+        units.push(step)
+        for (const tool of step.querySelectorAll('[data-slot=trace-collapsible-content-inner] [data-slot=trace-collapsible]')) units.push(tool)
+        const found = step.querySelector('ul[role=list]')
+        if (found) units.push(found)
+      }
+      return units.length ? units : [root.querySelector('[data-slot=message-scroller-content]')]
+    })
+  const reveal = (units, k) =>
+    units.forEach((unit, n) => {
+      const mine = k * units.length - n
+      unit.style.display = mine <= 0 ? 'none' : ''
+      unit.style.opacity = clamp(mine * 2)
+    })
+
+  const RUN = [[0, 'run-1-triage'], [0.95, 'run-2-plan'], [1.85, 'run-3-implement'], [2.95, 'run-4-verify'], [3.9, 'run-5-ready']]
+  const RAIL = S('[role=tablist][aria-label="Workflows"]')
+  const RECORD = S('[data-slot=message-scroller]')
+  const REPORT = S('[data-slot=message-scroller-viewport]')
+  const DIFF = () => memo('diff', root => scrollerOf([...root.querySelectorAll('button')].find(el => norm(el.textContent) === 'Next unreviewed')))
+  const APPROVE = T('button', 'Approve and create a draft PR')
+  const DIALOG = S('[role=alertdialog], [role=dialog]')
+  const CONFIRM = T('button', 'Approve and create')
+  const PULL = R('main a, main button, main span', /^https:\/\/github\.com\/acme\/app\/pull\/\d+$/)
+  const OPEN = R('a, button', /^Open the pull request/)
+  const WATCHED = S('section[aria-labelledby="watched-heading"]')
+  const PAGE = S('main .overflow-y-auto')
+  const TAB = name => T('[role=tab]', name)
+  const PANEL = () => memo('panel', root => root.querySelector('main [role=tabpanel]') ?? root.querySelector('main'))
+
+  const scenes = [
+    {
+      id: 'title',
+      len: 1.9,
+      shots: [[0, '@title']],
+      update(t) {
+        pop(S('[data-f=brand]')(), p(t, 0.05, 0.45))
+        rise(S('[data-f=tag]')(), out(p(t, 0.4, 0.4)), 24)
+        rise(S('[data-f=line]')(), out(p(t, 0.65, 0.4)), 16)
+      },
+      cam: [[0, box(0, 0, W, H)], [1.9, box(60, 34, W - 120, H - 68, { pad: 0 })]],
+      sfx: [[0.05, 'thump'], [0.42, 'chime', 0.12]],
+    },
+    {
+      id: 'request',
+      len: 4.1,
+      enter: ['zoom', 0.45],
+      shots: [[0, 'home'], [0.95, 'home-typed']],
+      cap: [1, 'Write a request and pick a repository.'],
+      update(t, name) {
+        const field = S('textarea[aria-label="The request"]')()
+        field.classList.toggle('film-focus', t >= 0.6)
+        if (name === 'home-typed') {
+          field.value = REQUEST.slice(0, Math.max(1, typed(t)))
+          press(T('button', 'Start')(), t, 3.3)
+        }
+      },
+      cam: [
+        [0, FULL],
+        [0.75, on([T('h1', 'What shall we build?'), S('form')], { pad: 60, max: 1.62 })],
+        [3.0, on([T('h1', 'What shall we build?'), S('form')], { pad: 60, max: 1.62 })],
+        [3.5, on(S('form'), { pad: 70, max: 1.85, ax: 0.62 })],
+        [4.1, on(S('form'), { pad: 70, max: 1.95, ax: 0.7 })],
+      ],
+      pointer: [[0, at(1240, 760)], [0.5, center(S('textarea[aria-label="The request"]'), 0.3, 0.5)], [2.6, center(S('textarea[aria-label="The request"]'), 0.3, 0.5)], [3.2, center(T('button', 'Start'))]],
+      clicks: [0.6, 3.3],
+      sfx: Array.from({ length: 26 }, (_, n) => [0.98 + n * 0.066, 'key']),
+    },
+    {
+      id: 'run',
+      len: 4.9,
+      enter: ['zoom', 0.4],
+      shots: RUN,
+      cap: [2, "A coding agent works stage by stage, in the repository's own dev container."],
+      update(t, name) {
+        const n = RUN.findIndex(step => step[1] === name), from = RUN[n][0], to = RUN[n + 1]?.[0] ?? 4.9
+        reveal(traceUnits(), (t - from + 0.08) / (to - from - 0.2))
+      },
+      cam: [
+        [0, on([RAIL, RECORD], { pad: 26, max: 1.5, ay: 0.38 })],
+        [2.75, on([RAIL, RECORD], { pad: 26, max: 1.5, ay: 0.38 })],
+        [3.25, FULL],
+        [3.95, FULL],
+        [4.5, on(RAIL, { pad: 60, max: 1.45, ay: 0.2 })],
+      ],
+      punches: [0.95, 1.85, 2.95, 3.9],
+      sfx: [[0.95, 'tick'], [1.85, 'tick'], [2.95, 'tick'], [3.9, 'tick']],
+    },
+    {
+      id: 'review',
+      len: 5.8,
+      enter: ['flash', 0.3],
+      shots: [[0, 'review'], [3.05, 'approve-dialog'], [4.05, 'pr']],
+      cap: [3, 'Read the report and the diff. Approve, and a draft pull request opens.'],
+      // The caption steps aside while the page's own buttons are where it stands.
+      capAway: [2.5, 3.1],
+      update(t, name) {
+        if (name === 'review') {
+          REPORT().scrollTop = ease(p(t, 0.7, 0.8)) * 150
+          DIFF().scrollTop = ease(p(t, 1.55, 0.9)) * 260
+          press(APPROVE(), t, 2.95)
+        }
+        if (name === 'approve-dialog') press(CONFIRM(), t, 3.9)
+      },
+      cam: [
+        [0, FULL],
+        [0.55, on(REPORT, { part: [0, 0, 1, 0.66], pad: 22, max: 1.8 })],
+        [1.35, on(REPORT, { part: [0, 0.08, 1, 0.66], pad: 22, max: 1.8 })],
+        [1.85, on(DIFF, { part: [0, 0, 1, 0.66], pad: 22, max: 1.75 })],
+        [2.4, on(DIFF, { part: [0, 0.1, 1, 0.66], pad: 22, max: 1.75 })],
+        [2.85, on(APPROVE, { pad: 150, max: 1.9, ax: 0.8, ay: 0.2 })],
+        [3.05, on(APPROVE, { pad: 150, max: 1.9, ax: 0.8, ay: 0.2 })],
+        [3.3, () => ({ cx: W / 2, cy: H / 2, z: 1.55 })],
+        [4.05, () => ({ cx: W / 2, cy: H / 2, z: 1.62 })],
+        [4.4, on(PULL, { pad: 150, max: 2.0, ax: 0.8, ay: 0.5 })],
+        [4.9, on(PULL, { pad: 150, max: 2.0, ax: 0.8, ay: 0.5 })],
+        [5.4, on([PULL, OPEN], { pad: 44, max: 1.5 })],
+        [5.8, on([PULL, OPEN], { pad: 44, max: 1.46 })],
+      ],
+      pointer: [[0, at(1180, 640)], [2.3, at(1180, 640)], [2.85, center(APPROVE)], [3.2, center(APPROVE)], [3.75, at(918, 549)], [4.3, at(918, 549)], [4.9, center(PULL, 0.6, 1.6)], [5.3, center(PULL, 0.6, 1.6)], [5.75, center(OPEN)]],
+      clicks: [2.95, 3.9],
+      punches: [4.05],
+      sfx: [[4.1, 'chime', 0.24], [3.05, 'pop', 0.14]],
+    },
+    {
+      id: 'board',
+      len: 2.3,
+      enter: ['slide', 0.45],
+      shots: [[0, 'board']],
+      cap: [4, 'Every task on one board, across your machines.'],
+      update(t) {
+        const cards = memo('cards', root => [...new Set([...root.querySelectorAll('main section[aria-label] a[href^="#/tasks/"]')].map(link => link.closest('.border') ?? link))])
+        cards.forEach((card, n) => pop(card, p(t, 0.3 + n * 0.09, 0.3)))
+      },
+      cam: [[0, box(277, 0, 1000, 620, { pad: 0, max: 1.4 })], [1.7, box(600, 0, 1000, 620, { pad: 0, max: 1.4 })], [2.3, box(600, 0, 1000, 660, { pad: 0, max: 1.3 })]],
+      sfx: Array.from({ length: 7 }, (_, n) => [0.3 + n * 0.09, 'pop', 0.1]),
+    },
+    {
+      id: 'improve',
+      len: 4.7,
+      enter: ['slide', 0.45],
+      shots: [[0, 'improve'], [3.2, 'improve-approved']],
+      cap: [5, 'It proposes changes to its own workflow, and checks whether they worked.'],
+      update(t, name) {
+        if (name === 'improve') {
+          PAGE().scrollTop = ease(p(t, 1.0, 0.7)) * 330 + ease(p(t, 2.1, 0.6)) * 420
+          press(T('button', 'Approve')(), t, 3.05)
+        } else PAGE().scrollTop = 0
+      },
+      cam: [
+        [0, FULL],
+        [0.5, box(500, 140, 860, 190, { pad: 40, max: 1.6 })],
+        [1.0, box(500, 140, 860, 190, { pad: 40, max: 1.6 })],
+        [1.7, box(500, 40, 860, 520, { pad: 30, max: 1.5 })],
+        [2.1, box(500, 40, 860, 520, { pad: 30, max: 1.5 })],
+        [2.8, on(T('button', 'Approve'), { pad: 170, max: 1.8, ax: -1.2, ay: -0.6 })],
+        [3.2, on(T('button', 'Approve'), { pad: 170, max: 1.8, ax: -1.2, ay: -0.6 })],
+        [3.65, on(WATCHED, { pad: 70, max: 1.5 })],
+        [4.7, on(WATCHED, { pad: 60, max: 1.56 })],
+      ],
+      pointer: [[0, at(1300, 700)], [2.4, at(1300, 700)], [2.95, center(T('button', 'Approve'))], [3.4, center(T('button', 'Approve'))], [4.0, at(1250, 760)]],
+      clicks: [3.05],
+      punches: [3.2],
+      sfx: [[3.25, 'chime', 0.2]],
+    },
+    {
+      id: 'settings',
+      len: 4.9,
+      enter: ['slide', 0.45],
+      shots: [[0, 'settings-connections'], [0.75, 'settings-models'], [1.75, 'settings-nodes'], [2.9, 'settings-line'], [3.55, 'settings-plan']],
+      cap: [6, 'Set it up once: models and agents, machines, and the workflow itself.'],
+      update(t, name) {
+        if (name === 'settings-models') PAGE().scrollTop = ease(p(t, 1.05, 0.5)) * 190
+        if (name === 'settings-plan') PAGE().scrollTop = ease(p(t, 3.8, 1.0)) * 1180
+      },
+      cam: [
+        [0, box(300, 30, 1260, 640, { pad: 0, max: 1.25 })],
+        [0.75, box(300, 30, 1260, 640, { pad: 0, max: 1.25 })],
+        [1.1, box(660, 200, 880, 520, { pad: 20, max: 1.5 })],
+        [1.6, box(660, 200, 880, 520, { pad: 20, max: 1.5 })],
+        [1.95, box(300, 30, 1260, 700, { pad: 0, max: 1.22 })],
+        [2.8, box(340, 120, 1200, 660, { pad: 0, max: 1.3 })],
+        [3.2, box(300, 30, 1260, 700, { pad: 0, max: 1.22 })],
+        [3.9, box(660, 160, 880, 600, { pad: 10, max: 1.45 })],
+        [4.9, box(660, 200, 880, 600, { pad: 10, max: 1.5 })],
+      ],
+      pointer: [
+        [0, at(1100, 620)],
+        [0.65, center(R('main button', /^Models/), 0.4, 0.5)],
+        [1.2, center(R('main button', /^Models/), 0.4, 0.5)],
+        [1.65, center(TAB('Where tasks run'))],
+        [2.4, center(TAB('Where tasks run'))],
+        [2.8, center(TAB('Model and workflows'))],
+        [3.1, center(TAB('Model and workflows'))],
+        [3.45, center(R('main button', /^02 ?Plan/), 0.4, 0.5)],
+        [3.9, center(R('main button', /^02 ?Plan/), 0.4, 0.5)],
+        [4.5, at(1380, 700)],
+      ],
+      clicks: [0.75, 1.75, 2.9, 3.55],
+      punches: [1.75, 2.9],
+    },
+    {
+      id: 'yours',
+      len: 2.2,
+      enter: ['zoom', 0.4],
+      shots: [[0, '@yours']],
+      update(t) {
+        rise(S('[data-f=head]')(), out(p(t, 0.1, 0.4)), 26)
+        rise(S('[data-f=sub]')(), out(p(t, 0.3, 0.4)), 16)
+        here.body.querySelectorAll('[data-f=tile]').forEach((el, n) => pop(el, p(t, 0.5 + n * 0.14, 0.4)))
+      },
+      cam: [[0, box(0, 0, W, H)], [2.2, box(50, 28, W - 100, H - 56, { pad: 0 })]],
+      sfx: [[0.5, 'pop', 0.16], [0.64, 'pop', 0.16], [0.78, 'pop', 0.16]],
+    },
+    {
+      id: 'end',
+      len: 1.9,
+      enter: ['zoom', 0.4],
+      shots: [[0, '@end']],
+      update(t) {
+        pop(S('[data-f=brand]')(), p(t, 0.08, 0.45))
+        rise(S('[data-f=url]')(), out(p(t, 0.4, 0.4)), 18)
+        rise(S('[data-f=chips]')(), out(p(t, 0.55, 0.4)), 14)
+      },
+      cam: [[0, FULL], [1.9, FULL]],
+      sfx: [[0.12, 'chime', 0.22]],
+    },
+  ]
+  let TOTAL = 0
+  for (const scene of scenes) {
+    scene.from = TOTAL
+    TOTAL += scene.len
+    scene.to = TOTAL
+  }
+
+  // --- drawing one moment of the film --------------------------------------------------------------------------
+  const veil = $('film-veil'), cap = $('film-cap'), pointer = $('film-pointer'), ring = $('film-ring')
+  const moment = (scene, t) => {
+    let found = scene.shots[0]
+    for (const step of scene.shots) if (t >= step[0]) found = step
+    return { scene, t, since: found[0], entry: shotOf(`${scene.id}:${found[1]}`, found[1]) }
+  }
+  const pointAt = (marks, t) => along(marks, t, (a, b, k) => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }))
+
+  function draw({ scene, t, since, entry }, T) {
+    here = entry
+    scene.update?.(t, entry.name)
+    // The page's own animations (the mark's pictures, a dialog coming in, a spinner) go by the film's clock.
+    for (const animation of entry.fx.getAnimations({ subtree: true })) {
+      // What follows a scroll keeps following it.
+      if (!(animation.timeline instanceof DocumentTimeline)) continue
+      animation.pause()
+      animation.currentTime = Math.max(0, T - scene.from - since) * 1000
+    }
+    const view = along(scene.cam, t, mix)
+    view.z *= 1 + 0.02 * (t / scene.len)
+    for (const at of [...(scene.clicks ?? []), ...(scene.punches ?? [])]) view.z *= 1 + 0.03 * bump((t - at) / 0.28)
+    const seen = corner(view)
+    entry.cam.style.transform = `scale(${seen.z}) translate(${-seen.x}px, ${-seen.y}px)`
+    return seen
+  }
+
+  function render(T) {
+    T = clamp(T, 0, TOTAL - 0.0005)
+    const n = scenes.findIndex(scene => T < scene.to), scene = scenes[n], t = T - scene.from
+    const now = moment(scene, t)
+    const entering = n > 0 && scene.enter && t < scene.enter[1] ? t / scene.enter[1] : 1
+    const before = entering < 1 ? moment(scenes[n - 1], scenes[n - 1].len - 0.0005) : null
+    mount(before ? [before.entry, now.entry] : [now.entry])
+    if (before) draw(before, scenes[n - 1].to)
+    const seen = draw(now, T)
+
+    // How one scene gives way to the next.
+    const kind = scene.enter?.[0], k = ease(entering)
+    const style = (entry, opacity, transform, blur) => {
+      entry.fx.style.opacity = opacity
+      entry.fx.style.transform = transform
+      entry.fx.style.filter = blur > 0.05 ? `blur(${blur}px)` : ''
+    }
+    style(now.entry, 1, '', 0)
+    veil.style.opacity = 0
+    if (before) {
+      const blur = bump(entering) * 7
+      if (kind === 'zoom') {
+        style(before.entry, 1 - k, `scale(${lerp(1, 1.35, k)})`, blur)
+        style(now.entry, k, `scale(${lerp(0.82, 1, k)})`, blur)
+      } else if (kind === 'slide') {
+        style(before.entry, 1, `translateX(${-k * W}px)`, blur)
+        style(now.entry, 1, `translateX(${(1 - k) * W}px)`, blur)
+      } else if (kind === 'flash') {
+        style(before.entry, 0, '', 0)
+        veil.style.opacity = (1 - entering) * 0.32
+      }
+    }
+
+    const said = scene.cap
+    const away = scene.capAway ? Math.min(p(t, scene.capAway[0], 0.2), 1 - p(t, scene.capAway[1], 0.25)) : 0
+    const shown = said ? out(p(t, 0.3, 0.3)) * (1 - p(t, scene.len - 0.3, 0.22)) * (1 - away) : 0
+    cap.style.opacity = shown
+    cap.style.transform = `translate(-50%, ${(1 - shown) * 16}px)`
+    if (said) {
+      cap.firstElementChild.textContent = said[0]
+      cap.lastElementChild.textContent = said[1]
+    }
+
+    if (scene.pointer && entering >= 1) {
+      here = now.entry
+      const spot = pointAt(scene.pointer, t), x = (spot.x - seen.x) * seen.z, y = (spot.y - seen.y) * seen.z
+      pointer.style.opacity = 1
+      pointer.style.transform = `translate(${x - 5}px, ${y - 3}px)`
+      const click = (scene.clicks ?? []).find(at => t >= at && t < at + 0.45)
+      const grown = click === undefined ? 0 : (t - click) / 0.45
+      ring.style.opacity = click === undefined ? 0 : (1 - grown) * 0.9
+      ring.style.width = ring.style.height = `${out(grown) * 84}px`
+      ring.style.transform = `translate(${x - out(grown) * 42}px, ${y - out(grown) * 42}px)`
+    } else pointer.style.opacity = ring.style.opacity = 0
+  }
+
+  // --- the sound, made here from nothing: the same samples for the page and for the film's file ------------------
+  const SFX = []
+  for (const scene of scenes) {
+    if (scene.enter && scene.enter[0] !== 'flash') SFX.push([scene.from - 0.08, 'whoosh', 0.22])
+    if (scene.enter?.[0] === 'flash') SFX.push([scene.from, 'tick', 0.2])
+    for (const at of scene.clicks ?? []) SFX.push([scene.from + at, 'click', 0.5])
+    for (const [at, kind, gain] of scene.sfx ?? []) SFX.push([scene.from + at, kind, gain])
+  }
+  const RATE = 44100
+  function soundtrack(style) {
+    const length = Math.ceil(TOTAL * RATE), left = new Float32Array(length), right = new Float32Array(length)
+    let seed = 20261221
+    const random = () => {
+      seed = (seed + 0x6d2b79f5) | 0
+      let x = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296
+    }
+    const TAU = Math.PI * 2
+    const add = (at, seconds, pan, wave) => {
+      const first = Math.round(at * RATE), count = Math.round(seconds * RATE)
+      const l = Math.cos(((pan + 1) * Math.PI) / 4), r = Math.sin(((pan + 1) * Math.PI) / 4)
+      for (let n = 0; n < count; n++) {
+        const where = first + n
+        if (where < 0 || where >= length) continue
+        const value = wave(n / RATE)
+        left[where] += value * l
+        right[where] += value * r
+      }
+    }
+    /** Noise through a band that moves from one pitch to another. */
+    const band = (from, to, seconds) => {
+      let low = 0, mid = 0
+      return t => {
+        const pitch = Math.min(from * Math.pow(to / from, t / seconds), RATE / 6.5), g = 2 * Math.sin((Math.PI * pitch) / RATE)
+        const high = random() * 2 - 1 - low - 0.4 * mid
+        mid += g * high
+        low += g * mid
+        return mid
+      }
+    }
+    const tone = (pitchAt, seconds) => {
+      let phase = 0
+      return t => ((phase += (TAU * pitchAt(t)) / RATE), Math.sin(phase))
+    }
+    const attack = t => Math.min(1, t / 0.003)
+    const make = {
+      key(at, gain = 0.1) {
+        const pitch = 1700 + random() * 1500, noise = band(pitch, pitch * 1.2, 0.03), body = tone(() => 240 + random() * 20, 0.03)
+        add(at, 0.035, random() * 0.5 - 0.25, t => (noise(t) * 1.6 + body(t) * 0.5) * Math.exp(-t * 150) * gain * attack(t))
+      },
+      click(at, gain = 0.5) {
+        const down = band(2600, 3400, 0.03), body = tone(() => 950, 0.03)
+        add(at, 0.04, 0, t => (down(t) * 1.5 + body(t) * 0.45) * Math.exp(-t * 210) * gain * attack(t))
+        const upward = band(3200, 4200, 0.03)
+        add(at + 0.085, 0.03, 0, t => upward(t) * Math.exp(-t * 260) * gain * 0.55 * attack(t))
+      },
+      whoosh(at, gain = 0.22) {
+        const seconds = 0.5, noise = band(260, 3600, seconds)
+        const l = band(300, 2800, seconds)
+        add(at, seconds, -0.5, t => l(t) * Math.pow(Math.sin((Math.PI * t) / seconds), 2) * gain)
+        add(at, seconds, 0.5, t => noise(t) * Math.pow(Math.sin((Math.PI * t) / seconds), 2) * gain)
+      },
+      tick(at, gain = 0.2) {
+        const one = tone(() => 987.8, 0.1), two = tone(() => 1318.5, 0.2)
+        add(at, 0.09, -0.1, t => one(t) * Math.exp(-t * 60) * gain * attack(t))
+        add(at + 0.05, 0.22, 0.1, t => two(t) * Math.exp(-t * 26) * gain * attack(t))
+      },
+      pop(at, gain = 0.16) {
+        const body = tone(t => 330 + 5200 * t, 0.09)
+        add(at, 0.09, random() * 0.6 - 0.3, t => body(t) * Math.exp(-t * 48) * gain * attack(t))
+      },
+      chime(at, gain = 0.22) {
+        ;[1046.5, 1318.5, 1568, 2093].forEach((pitch, n) => {
+          const one = tone(() => pitch, 1.1), over = tone(() => pitch * 2.005, 1.1)
+          add(at + n * 0.065, 1.1, (n - 1.5) * 0.25, t => (one(t) + over(t) * 0.28) * Math.exp(-t * 5.2) * gain * 0.6 * attack(t))
+        })
+      },
+      thump(at, gain = 0.6) {
+        const body = tone(t => 46 + 96 * Math.exp(-t * 20), 0.6), air = band(180, 90, 0.3)
+        add(at, 0.6, 0, t => (body(t) + air(t) * 0.5 * Math.exp(-t * 14)) * Math.exp(-t * 6.5) * gain * attack(t))
+      },
+    }
+// --- the music under the effects: a few bars written out here, played by the same waves -------------------
+    const start = id => scenes.find(scene => scene.id === id).from
+    const note = midi => 440 * Math.pow(2, (midi - 69) / 12)
+    /** A wave of odd harmonics, each weaker than the one before: round where `fall` is 2, brighter where it is 1. */
+    const reed = (pitch, top, fall) => {
+      let phase = 0
+      return () => {
+        phase += (TAU * pitch) / RATE
+        let value = 0
+        for (let k = 1; k <= top; k += 2) value += Math.sin(k * phase) / Math.pow(k, fall)
+        return value
+      }
+    }
+    const pluck = (at, seconds, pan, pitch, gain, top, fall, decay) => {
+      const wave = reed(pitch, top, fall)
+      add(at, seconds, pan, t => wave() * Math.exp(-t * decay) * gain * attack(t))
+    }
+    const held = (at, seconds, pan, pitch, gain) => {
+      const one = reed(pitch, 1, 1), other = reed(pitch * 1.004, 1, 1)
+      add(at, seconds, pan, t => (one() + other()) * 0.5 * Math.min(1, t / 0.2) * Math.min(1, (seconds - t) / 0.45) * gain)
+    }
+    const kick = (at, gain) => {
+      const body = tone(t => 46 + 105 * Math.exp(-t * 30), 0.24)
+      add(at, 0.24, 0, t => body(t) * Math.exp(-t * 15) * gain * attack(t))
+    }
+    const snare = (at, gain) => {
+      const air = band(1800, 2600, 0.11), body = tone(() => 196, 0.11)
+      add(at, 0.11, -0.1, t => (air(t) + body(t) * 0.4) * Math.exp(-t * 36) * gain * attack(t))
+    }
+    const hat = (at, gain) => {
+      const air = band(6200, 6700, 0.04)
+      add(at, 0.04, 0.3, t => air(t) * Math.exp(-t * 110) * gain)
+    }
+    /**
+     * A tune from its bars: each a bass note and a chord. The chords are held all through, the arpeggio comes in
+     * with the request, the bass and the drums with the work, and the drums leave before the end, where the home
+     * chord stands under the name. `steps` are the sixteenths of a bar a part plays on.
+     */
+    function play({ bpm, bars, arp, bass, drums, lead }) {
+      const beat = 60 / bpm, step = beat / 4, ends = start('end')
+      for (let n = 0; n * step < ends; n++) {
+        const when = n * step, bar = Math.floor(n / 16), place = n % 16, [root, chord] = bars[bar % bars.length]
+        if (place === 0) chord.forEach((pitch, voice) => held(when, Math.min(beat * 4 + 0.3, ends - when + 0.3), (voice - 1) * 0.5, note(pitch), 0.02))
+        if (when >= start('request')) {
+          const tones = [chord[0] + 12, chord[1] + 12, chord[2] + 12, chord[0] + 24]
+          pluck(when, 0.24, n % 2 ? 0.45 : -0.45, note(tones[arp.order[place % arp.order.length]]), arp.gain, arp.top, 1, arp.decay)
+        }
+        if (when < start('run')) continue
+        if (bass.steps.includes(place)) pluck(when, 0.32, 0, note(root + (bass.high.includes(place) ? 12 : 0)), bass.gain, 3, 2, 7)
+        const full = when < start('yours')
+        if (full && drums.kick.includes(place)) kick(when, drums.gain)
+        if (full && drums.snare.includes(place)) snare(when, drums.gain * 0.42)
+        if (drums.hat.includes(place)) hat(when, drums.gain * 0.16)
+        if (lead && when >= start('board') && place % 4 === 0) pluck(when, 0.5, 0.1, note(lead[bar % lead.length][place / 4]), 0.03, 5, 1.5, 5)
+      }
+      const [root, chord] = bars[Math.floor(ends / (beat * 4)) % bars.length]
+      for (const pitch of [root, ...chord, chord[0] + 12]) held(ends, TOTAL - ends, 0, note(pitch), 0.03)
+    }
+    const music = {
+      /** An even, light pulse in A minor: what stands under the film unless another is asked for. */
+      groove: () =>
+        play({
+          bpm: 110,
+          bars: [[45, [57, 60, 64]], [41, [53, 57, 60]], [48, [55, 60, 64]], [43, [55, 59, 62]]],
+          arp: { order: [0, 1, 2, 3, 2, 1], gain: 0.034, top: 5, decay: 11 },
+          bass: { steps: [0, 3, 6, 8, 11, 14], high: [6, 14], gain: 0.1 },
+          drums: { kick: [0, 8], snare: [4, 12], hat: [2, 6, 10, 14], gain: 0.2 },
+        }),
+      /** Brisker and in C major, with the square waves of an old game and a tune on top. */
+      chip: () =>
+        play({
+          bpm: 132,
+          bars: [[48, [60, 64, 67]], [43, [59, 62, 67]], [45, [60, 64, 69]], [41, [60, 65, 69]]],
+          arp: { order: [0, 2, 1, 2, 3, 2, 1, 2], gain: 0.026, top: 9, decay: 14 },
+          bass: { steps: [0, 2, 4, 6, 8, 10, 12, 14], high: [2, 6, 10, 14], gain: 0.085 },
+          drums: { kick: [0, 8], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], gain: 0.16 },
+          lead: [[76, 79, 84, 79], [74, 79, 83, 79], [76, 81, 84, 81], [77, 81, 84, 81]],
+        }),
+      /** A low, still chord and nothing else. */
+      calm: () =>
+        [98, 146.83, 220, 246.94, 329.63].forEach((pitch, n) => {
+          const a = tone(() => pitch, TOTAL), b = tone(() => pitch * 1.004, TOTAL)
+          const swell = t => Math.min(1, t / 1.4) * Math.min(1, (TOTAL - t) / 1.3) * (0.8 + 0.2 * Math.sin(TAU * 0.11 * t + n))
+          add(0, TOTAL, -0.4, t => a(t) * swell(t) * 0.017)
+          add(0, TOTAL, 0.4, t => b(t) * swell(t) * 0.017)
+        }),
+      none: () => {},
+    }
+    if (!(style in music)) throw new Error(`film: no music named ${style}`)
+    // The effects first, so that they are the same under every tune; the tune's own noise starts from its own number.
+    for (const [at, kind, gain] of SFX) make[kind](at, gain)
+    seed = 110
+    music[style]()
+    for (let n = 0; n < length; n++) {
+      left[n] = Math.tanh(left[n] * 1.9)
+      right[n] = Math.tanh(right[n] * 1.9)
+    }
+    return { left, right }
+  }
+  const MUSIC = 'groove'
+  const tracks = new Map()
+  const sound = (style = MUSIC) => {
+    if (!tracks.has(style)) tracks.set(style, soundtrack(style))
+    return tracks.get(style)
+  }
+  /** The sound as a WAV file in base64, for the film's file. */
+  window.__wav = style => {
+    const { left, right } = sound(style), bytes = new DataView(new ArrayBuffer(44 + left.length * 4))
+    const text = (at, word) => [...word].forEach((letter, n) => bytes.setUint8(at + n, letter.charCodeAt(0)))
+    text(0, 'RIFF'); bytes.setUint32(4, 36 + left.length * 4, true); text(8, 'WAVEfmt ')
+    bytes.setUint32(16, 16, true); bytes.setUint16(20, 1, true); bytes.setUint16(22, 2, true)
+    bytes.setUint32(24, RATE, true); bytes.setUint32(28, RATE * 4, true); bytes.setUint16(32, 4, true); bytes.setUint16(34, 16, true)
+    text(36, 'data'); bytes.setUint32(40, left.length * 4, true)
+    for (let n = 0; n < left.length; n++) {
+      bytes.setInt16(44 + n * 4, Math.round(clamp(left[n], -1, 1) * 32767), true)
+      bytes.setInt16(46 + n * 4, Math.round(clamp(right[n], -1, 1) * 32767), true)
+    }
+    let binary = ''
+    const all = new Uint8Array(bytes.buffer)
+    for (let n = 0; n < all.length; n += 0x8000) binary += String.fromCharCode.apply(null, all.subarray(n, n + 0x8000))
+    return btoa(binary)
+  }
+
+  // --- playing it on the page ------------------------------------------------------------------------------------
+  const fit = () => (stage.style.transform = `scale(${frame.clientWidth / W})`)
+  const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+  const play = $('film-play'), scrub = $('film-scrub'), readout = $('film-clock'), toggle = $('film-sound'), tune = $('film-music')
+  tune.value = MUSIC
+  tune.addEventListener('change', () => speak())
+  let now = 0, playing = !capture, last = performance.now(), audio = null, source = null, startedAt = 0, loud = false
+  const quiet = () => {
+    try { source?.stop() } catch {}
+    source = null
+  }
+  const speak = () => {
+    quiet()
+    if (!loud || !playing) return
+    audio ??= new AudioContext()
+    const { left, right } = sound(tune.value), buffer = audio.createBuffer(2, left.length, RATE)
+    buffer.copyToChannel(left, 0)
+    buffer.copyToChannel(right, 1)
+    source = audio.createBufferSource()
+    source.buffer = buffer
+    source.connect(audio.destination)
+    source.start(0, now)
+    startedAt = audio.currentTime - now
+  }
+  function show(T) {
+    now = T
+    render(T)
+    scrub.value = Math.round((T / TOTAL) * 1000)
+    readout.textContent = `${clock(T)} / ${clock(TOTAL)}`
+  }
+  function tick(stamp) {
+    const passed = (stamp - last) / 1000
+    last = stamp
+    if (playing) {
+      let next = source && audio ? audio.currentTime - startedAt : now + passed
+      if (next >= TOTAL) {
+        next = 0
+        now = 0
+        speak()
+      }
+      show(next)
+    }
+    requestAnimationFrame(tick)
+  }
+  play.addEventListener('click', () => {
+    playing = !playing
+    play.textContent = playing ? 'Pause' : 'Play'
+    last = performance.now()
+    speak()
+  })
+  toggle.addEventListener('click', () => {
+    loud = !loud
+    toggle.textContent = `Sound: ${loud ? 'on' : 'off'}`
+    toggle.setAttribute('aria-pressed', String(loud))
+    speak()
+  })
+  scrub.addEventListener('input', () => {
+    show((scrub.value / 1000) * TOTAL)
+    speak()
+  })
+  addEventListener('resize', fit)
+
+  window.__total = TOTAL
+  window.__seek = second => show(second)
+  window.__ready = (document.fonts ? Promise.all(['500 16px Geist', '500 16px "Azeret Mono"', '16px DotGothic16'].map(font => document.fonts.load(font))).then(() => document.fonts.ready) : Promise.resolve()).then(() => {
+    fit()
+    show(0)
+    if (!capture) requestAnimationFrame(tick)
+  })
+})()
+</script>
