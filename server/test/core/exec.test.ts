@@ -36,6 +36,15 @@ describe('run', () => {
     assert.deepEqual(errors, ['err 1'])
   })
 
+  it('ends a line at a line end only: not at U+2028 or U+2029, which JSON writes as they are', async () => {
+    const lines: string[] = []
+    await node('console.log(JSON.stringify({ text: "one\\u2028two\\u2029three" })); process.stdout.write("a\\r\\nb\\rc\\nlast")', {
+      onLine: line => lines.push(line),
+    })
+    assert.deepEqual(JSON.parse(lines[0]), { text: 'one\u2028two\u2029three' })
+    assert.deepEqual(lines.slice(1), ['a', 'b', 'c', 'last'])
+  })
+
   it('hands over a line while the command still runs, and the child, to stop it', async () => {
     let child: ChildProcess | undefined
     const result = await node('console.log("ready"); setTimeout(() => {}, 10_000)', {

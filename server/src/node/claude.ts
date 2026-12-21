@@ -182,14 +182,18 @@ export const claudeCode: Agent = {
     const total = result.total_cost_usd ?? 0
     if (!result.session_id) return total
     const file = join(DATA, 'work', task.id, '.cost')
-    let before = 0
+    // By session: a call with a session of its own (the recipe's) comes between the stages' calls, and must not
+    // take the place of what their session had reported, or the next stage would count all of it again.
+    let kept: Record<string, number> = {}
     try {
-      const kept = JSON.parse(readFileSync(file, 'utf8')) as { session: string; total: number }
-      if (kept.session === result.session_id && kept.total <= total) before = kept.total
+      const read = JSON.parse(readFileSync(file, 'utf8')) as { sessions?: Record<string, number>; session?: string; total?: number }
+      // Written before the figures were kept by session: the one session it knew.
+      kept = read.sessions ?? (read.session ? { [read.session]: read.total ?? 0 } : {})
     } catch {
-      // The session's first call.
+      // The task's first call.
     }
-    writeFileSync(file, JSON.stringify({ session: result.session_id, total }))
+    const before = kept[result.session_id] !== undefined && kept[result.session_id] <= total ? kept[result.session_id] : 0
+    writeFileSync(file, JSON.stringify({ sessions: { ...kept, [result.session_id]: total } }))
     return total - before
   },
 }

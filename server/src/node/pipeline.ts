@@ -109,6 +109,8 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
       ran = result
       stage = ran.held || ran.next === END ? undefined : factory.stages.find(entry => entry.id === ran.next)
     }
+    // Stopped after the last stage had ended: the task was told to stop, and does not go to its review.
+    if (stopped.has(taskId)) throw new Error('Stopped.')
     if (last && ran.held) {
       rememberNext(task, last, ran.next)
       // In review with its stage kept: the operator lets it go on, or sends the stage back.
@@ -166,10 +168,13 @@ export async function publish(task: Task, factory: Factory): Promise<void> {
       })
     }
     const title = task.pr_title ?? task.title
+    // The agent may have left the clone on a branch of its own making, or on no branch: what is committed and
+    // pushed is what is checked out, under the task's branch.
+    await git(task, ['checkout', '-q', '-B', task.branch!])
     await git(task, ['add', '-A'])
     const staged = await run('git', ['-c', 'safe.directory=*', 'diff', '--cached', '--quiet'], { cwd: workDir(task) })
     if (staged.code !== 0) {
-      await git(task, ['commit', '-q', '-m', `${title}\n\nCo-Authored-By: Claude <noreply@anthropic.com>`])
+      await git(task, ['commit', '-q', '--no-verify', '-m', `${title}\n\nCo-Authored-By: Claude <noreply@anthropic.com>`])
     }
     task = await renamed(task)
     note(taskId, 'publish', { ja: `${task.branch} を push しています`, en: `Pushing ${task.branch}` })

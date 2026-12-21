@@ -1,5 +1,5 @@
-import { createInterface } from 'node:readline'
 import { useCredentials } from '../core/credentials.ts'
+import { eachLine } from '../core/exec.ts'
 import { logTo } from '../core/logger.ts'
 import { said } from '../core/i18n.ts'
 import { PROTOCOL } from '../core/protocol.ts'
@@ -24,9 +24,7 @@ send({ type: 'hello', protocol: PROTOCOL })
 
 let started = false
 
-const input = createInterface({ input: process.stdin })
-
-input.on('line', line => {
+const heard = (line: string) => {
   if (started) return control(JSON.parse(line) as Downstream)
   started = true
   const job = JSON.parse(line) as Job
@@ -43,9 +41,9 @@ input.on('line', line => {
     value => end({ type: 'done', value }),
     error => end({ type: 'failed', message: said(error) }),
   )
-})
+}
 
-input.on('close', () => {
+eachLine(process.stdin, heard, () => {
   if (!started) process.exit(1)
   control({ type: 'stop' })
 })

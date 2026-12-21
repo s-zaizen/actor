@@ -118,6 +118,9 @@ export async function call(
   prompt: string,
   options: { session: boolean; recipe?: Recipe; schema?: object; minutes?: number },
 ): Promise<Result> {
+  // Stopped while no command of the task was running (a clone, a wait for another task's lock): the flag was set
+  // and there was nothing to end. The agent is not started for a task that was told to stop.
+  if (stopped.has(task.id)) throw new Error('Stopped.')
   const { source, effort, agent } = chosen(task, factory, stage)
   const began = Date.now()
   /** The last tool call the agent made, and when: what was going on if the run ends without a word. */

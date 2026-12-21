@@ -23,7 +23,9 @@ export function gitAuth(): string[] {
 
 /** Host-side git in a task's clone. The container's user may own the files. */
 export function git(task: Task, args: string[]): Promise<string> {
-  return must('git', ['-c', 'safe.directory=*', ...gitAuthor(), ...args], { cwd: workDir(task) })
+  // No hook of the clone runs here: hooks are the repository's code (or the task's), and this is the node, outside
+  // the task's environment and without its tools.
+  return must('git', ['-c', 'safe.directory=*', '-c', 'core.hooksPath=/dev/null', ...gitAuthor(), ...args], { cwd: workDir(task) })
 }
 
 /** The committer of a task's commit, for a host that has no global git config (a container). */
@@ -80,6 +82,13 @@ function mirror(repo: Repository): Promise<string> {
   return alone(path, async () => {
     if (existsSync(path)) {
       await must('git', [...gitAuth(), '-C', path, 'fetch', '-q', '--prune', url, '+refs/heads/*:refs/heads/*'])
+      // The fetch brings the branches and not which of them is the default one. Renamed on GitHub, the copy's HEAD
+      // would name a branch that is gone, and a task of a repository without `base` would clone nothing.
+      if (!repo.base) {
+        const head = await run('git', [...gitAuth(), 'ls-remote', '--symref', url, 'HEAD'])
+        const named = /^ref: (refs\/heads\/\S+)\tHEAD$/m.exec(head.stdout)?.[1]
+        if (head.code === 0 && named) await run('git', ['-C', path, 'symbolic-ref', 'HEAD', named])
+      }
     } else {
       // Cloned beside its place and moved in, so an interrupted clone leaves no half copy behind.
       const partial = `${path}.partial`

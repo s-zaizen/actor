@@ -216,7 +216,7 @@ describe('apply', () => {
 
   it('takes a proposal out of a definition that has changed elsewhere since, and keeps that change', () => {
     saveFactoryText(DEFINITION)
-    proposed('fewer-words', 0, 'Fewer words', [{ old: 'Make the change.', new: '' }])
+    proposed('fewer-words', 0, 'Fewer words', [{ old: ' and write a plan', new: '' }])
     assert.equal(apply('fewer-words'), undefined)
     saveFactoryText(factoryText().replace('model: claude-opus', 'model: claude-sonnet'))
     assert.equal(apply('fewer-words', true), undefined)

@@ -260,6 +260,10 @@ async function provision(
       // Not the outcome.
     }
   }
+  // A container the task already has is taken up again as it is: it holds the task's work, and is no environment
+  // "as created" to save for the tasks to come.
+  const had = await run('docker', ['ps', '-aq', '--filter', `label=devcontainer.local_folder=${workDir(task)}`], { env: containerEnv() })
+  const worked = had.code === 0 && had.stdout.trim() !== ''
   const result = await devcontainer(task, 'up', ['--log-format', 'json'], outcome, line => {
     let entry: { type?: string; text?: string; name?: string }
     try {
@@ -324,7 +328,7 @@ async function provision(
     if (install.code !== 0) return `Claude Code could not be installed.\n${install.stderr.trim()}`
   }
   // Saved before anything of this task is in it; again when Claude Code was added to a saved one.
-  if (!image || (claude && claude.code !== 0)) await saveSnapshot(task, image ?? created, github)
+  if (!worked && (!image || (claude && claude.code !== 0))) await saveSnapshot(task, image ?? created, github)
   // Started from the environment that was saved with what the recipe has installed: there is nothing left to install.
   if (image && image === installed) writeFileSync(installMarker(task), JSON.stringify(install))
   return undefined

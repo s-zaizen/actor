@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
+import { eachLine } from '../core/exec.ts'
 import { inLanguage } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import { isLogLine, log, relay } from '../core/logger.ts'
@@ -111,12 +111,12 @@ export async function runAgent(options: AgentOptions): Promise<never> {
     let stderr = ''
     let ended = false
     // The worker's log goes on as it is; what else it writes there is what it said as it died.
-    createInterface({ input: child.stderr }).on('line', line => {
+    eachLine(child.stderr, line => {
       if (isLogLine(line)) relay(line)
       else stderr = `${stderr}${line}\n`.slice(-2000)
     })
     child.stdin.on('error', () => {})
-    createInterface({ input: child.stdout }).on('line', line => {
+    eachLine(child.stdout, line => {
       let message: Upstream
       try {
         message = JSON.parse(line) as Upstream
