@@ -189,12 +189,30 @@ export function fill(sections: Section[], output: Record<string, unknown>): Fill
     if (type === 'text') return { ...head, type, value: typeof value === 'string' ? value : '' }
     const entries = Array.isArray(value) ? value : []
     if (type === 'list') return { ...head, type, value: entries.map(String) }
-    if (type === 'files') return { ...head, type, value: entries as FileEntry[] }
-    if (type === 'images')
-      return { ...head, type, value: (entries as ImageEntry[]).map(entry => ({ path: String(entry.path ?? ''), caption: entry.caption ?? '' })) }
-    return { ...head, type, value: entries as CheckEntry[] }
+    // An agent that is not held to the form (pi, Codex) may leave a part of an entry out, or write an entry as a word.
+    const parts = entries.filter((entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null)
+    if (type === 'files') return { ...head, type, value: parts.map(entry => ({ path: String(entry.path ?? ''), change: words(entry.change) })) }
+    if (type === 'images') return { ...head, type, value: parts.map(entry => ({ path: String(entry.path ?? ''), caption: words(entry.caption) })) }
+    return {
+      ...head,
+      type,
+      value: parts.map(entry => ({
+        command: String(entry.command ?? ''),
+        // A result that is none of the three was not read as passed.
+        result: entry.result === 'passed' || entry.result === 'failed' ? entry.result : ('skipped' as const),
+        detail: words(entry.detail),
+      })),
+    }
   })
 }
+
+/** A text of an entry as it was given, in one language or in both; nothing where it is something else. */
+const words = (value: unknown): Localized =>
+  typeof value === 'string'
+    ? value
+    : typeof value === 'object' && value !== null && typeof (value as { ja?: unknown }).ja === 'string' && typeof (value as { en?: unknown }).en === 'string'
+      ? (value as Localized)
+      : ''
 
 const RESULT = { passed: '✅ passed', failed: '❌ failed', skipped: '⏭ skipped' }
 

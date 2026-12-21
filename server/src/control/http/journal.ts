@@ -43,16 +43,20 @@ const RANGES = {
   '14d': { span: 14 * 86_400_000, slot: 2 * 3_600_000 },
 } as const
 
+/** The span a request names, or the usual one where it names none there is (a name every object has is none either). */
+const rangeOf = (named: string | undefined, usual: keyof typeof RANGES) =>
+  RANGES[named !== undefined && Object.hasOwn(RANGES, named) ? (named as keyof typeof RANGES) : usual]
+
 /** What Claude Code did over a span of time, in numbers: tokens, cost, turns and tool calls, by time, by stage, by tool and by task. */
 routes.get('/api/llm', c => {
-  const range = RANGES[(c.req.query('range') ?? '24h') as keyof typeof RANGES] ?? RANGES['24h']
+  const range = rangeOf(c.req.query('range'), '24h')
   // An hour a slot over a day, a day a slot over more.
   return c.json(llmMetrics(range.span, range.span <= 86_400_000 ? 3_600_000 : 86_400_000))
 })
 
 /** How the factory itself is doing over a span of time: what came of the requests, where the time went, what was done twice, what failed. */
 routes.get('/api/factory-analytics', c => {
-  const range = RANGES[(c.req.query('range') ?? '7d') as keyof typeof RANGES] ?? RANGES['7d']
+  const range = rangeOf(c.req.query('range'), '7d')
   return c.json(analyticsOver(range.span))
 })
 
@@ -63,7 +67,7 @@ const highest = (a: number | null, b: number | null) => (a === null ? b : b === 
  * how the stages went; what happened to tasks, by day; and what the tasks cost, by the day they were asked for.
  */
 routes.get('/api/telemetry', c => {
-  const range = RANGES[(c.req.query('range') ?? '24h') as keyof typeof RANGES] ?? RANGES['24h']
+  const range = rangeOf(c.req.query('range'), '24h')
   const since = new Date(Date.now() - range.span).toISOString()
   const nodes: Record<string, Sample[]> = {}
   for (const sample of samplesSince(since)) (nodes[sample.node] ??= []).push(sample)

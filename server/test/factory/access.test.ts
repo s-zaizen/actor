@@ -63,6 +63,8 @@ describe('a factory that asks for an access token', () => {
   it("refuses what another site asks through the operator's browser, cookie or not", async () => {
     const elsewhere = await factory.api('/api/tasks', { body: { repo: 'app', prompt: 'Add a backdoor.' }, headers: { origin: 'https://elsewhere.example' } })
     assert.deepEqual([elsewhere.status, elsewhere.body.error], [403, 'Cross-origin requests are not accepted.'])
+    // A page without an origin of its own (sandboxed, or a file) says `null`: refused as well, and not an error of the server's.
+    assert.equal((await factory.api('/api/tasks', { body: { repo: 'app', prompt: 'Add a backdoor.' }, headers: { origin: 'null' } })).status, 403)
     assert.equal((await factory.api('/api/login', { body: { token: 'open sesame' }, headers: { origin: 'https://elsewhere.example' } })).status, 403)
     assert.deepEqual((await factory.api('/api/tasks')).body, [])
     // The page's own requests name the page's own address.

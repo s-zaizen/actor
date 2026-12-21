@@ -11,7 +11,9 @@ const accessCookie = ACCESS_TOKEN && createHash('sha256').update(`actor:${ACCESS
 /** A page on another site must not be able to start tasks or replace credentials through the operator's browser. */
 export const sameOrigin: MiddlewareHandler = async (c, next) => {
   const origin = c.req.header('origin')
-  if (c.req.method !== 'GET' && origin && new URL(origin).host !== c.req.header('host')) {
+  // `Origin: null` (a sandboxed page, a file) and anything else that is no address is another origin too.
+  const from = origin && (URL.canParse(origin) ? new URL(origin).host : null)
+  if (c.req.method !== 'GET' && origin && from !== c.req.header('host')) {
     return c.json({ error: 'Cross-origin requests are not accepted.' }, 403)
   }
   await next()

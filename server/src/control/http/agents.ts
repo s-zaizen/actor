@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { logged } from './logged.ts'
 import { attachmentFile } from '../attachments.ts'
@@ -114,7 +115,8 @@ agents.put('/agent/snapshots/:image', async c => {
   if (!file || !c.req.raw.body) return c.json({ error: 'Not an environment.' }, 400)
   mkdirSync(SNAPSHOTS, { recursive: true })
   // Written beside its place and moved there whole: a transfer cut short leaves nothing a node would load.
-  const draft = `${file}.${process.pid}.part`
+  // Two nodes may send the same environment at once: each writes a draft of its own.
+  const draft = `${file}.${randomUUID()}.part`
   try {
     await pipeline(Readable.fromWeb(c.req.raw.body as import('node:stream/web').ReadableStream), createWriteStream(draft))
     renameSync(draft, file)
@@ -128,7 +130,8 @@ agents.put('/agent/snapshots/:image', async c => {
   const created = `${repository}@${tag.split('-')[0]}`
   const kept = (other: string) => other === `${created}.tar` || (tag.length === 12 && other.startsWith(`${created}-`))
   for (const other of readdirSync(SNAPSHOTS))
-    if (other.startsWith(`${repository}@`) && join(SNAPSHOTS, other) !== file && !kept(other)) rmSync(join(SNAPSHOTS, other), { force: true })
+    if (other.startsWith(`${repository}@`) && !other.endsWith('.part') && join(SNAPSHOTS, other) !== file && !kept(other))
+      rmSync(join(SNAPSHOTS, other), { force: true })
   return c.json({ ok: true })
 })
 

@@ -6,7 +6,11 @@ import type { Recipe } from '../core/recipe.ts'
 
 /** The recipes, kept by the server as files, one per repository. */
 
-export const path = (github: string) => join(DATA, 'recipes', `${github}.json`)
+export function path(github: string): string {
+  // `owner/repo` and nothing that leads out of the recipes' folder, whatever the definition was made to hold.
+  if (!/^[\w.-]+\/[\w.-]+$/.test(github) || github.split('/').some(part => /^\.+$/.test(part))) throw new Error(`not a repository: ${github}`)
+  return join(DATA, 'recipes', `${github}.json`)
+}
 
 export function readRecipe(github: string): Recipe | undefined {
   try {

@@ -94,6 +94,25 @@ describe('fill', () => {
     ])
   })
 
+  it('makes what it can of an entry that lacks a part, and nothing of one that is no entry', () => {
+    // As an agent that is not held to the form may answer.
+    const filled = fill([sections[1], sections[2]], {
+      changes: ['src/a.ts', { path: 'src/b.ts' }],
+      checks: [{ command: 'npm test', result: 'passed' }, { result: 'fine', detail: { ja: '詳細', en: 'Detail' } }, null],
+    })
+    assert.deepEqual(
+      filled.map(section => section.value),
+      [
+        [{ path: 'src/b.ts', change: '' }],
+        [
+          { command: 'npm test', result: 'passed', detail: '' },
+          { command: '', result: 'skipped', detail: { ja: '詳細', en: 'Detail' } },
+        ],
+      ],
+    )
+    assert.doesNotThrow(() => markdownOf(filled))
+  })
+
   it('makes what it can of a picture: its path as text, and no caption where none was given', () => {
     const [screens] = fill([sections[4]], { screens: [{ path: 7 }, { caption: 'The list.' }] })
     assert.deepEqual(screens, {

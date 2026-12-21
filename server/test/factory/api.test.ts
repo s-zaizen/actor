@@ -519,6 +519,9 @@ describe("the page's API", () => {
       const analytics = (await get('/api/factory-analytics')).body
       assert.equal(analytics.funnel.reviewed, 0)
       assert.ok(analytics.funnel.requested > 0)
+      // A span that is not one of the three is the usual one, also when it is a name every object has.
+      assert.equal((await get('/api/telemetry?range=constructor')).status, 200)
+      assert.equal((await get('/api/factory-analytics?range=toString')).status, 200)
       const telemetry = (await get('/api/telemetry?range=7d')).body
       assert.deepEqual([telemetry.nodes, telemetry.stages, telemetry.days.length >= 8], [{}, [], true])
       assert.deepEqual(

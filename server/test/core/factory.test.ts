@@ -64,6 +64,17 @@ describe('parseFactory', () => {
   it("reads a stage's instructions only from a file of this installation", () => {
     assert.throws(() => parseFactory(define('  - id: a\n    title: A\n    prompt: ../../etc/passwd\n')), /must name a file under/)
     assert.throws(() => parseFactory(define('  - id: a\n    title: A\n')), /needs `instructions`/)
+    // `instructions:` with nothing after it is none, and not the word "null".
+    assert.throws(() => parseFactory(define('  - id: a\n    title: A\n    instructions:\n')), /needs `instructions`/)
+    // Nor from what the installation keeps to itself.
+    for (const kept of ['data/secrets.json', 'data/join-token', '.env', '.git/config'])
+      assert.throws(() => parseFactory(define(`  - id: a\n    title: A\n    prompt: ${kept}\n`)), /cannot name a file of actor's data, or a hidden one/, kept)
+  })
+
+  it('refuses a word where on or off is meant, which YAML does not read as true or false', () => {
+    assert.throws(() => parseFactory(`${define(stage('a'))}gates: off\n`), /`gates` is true or false/)
+    assert.throws(() => parseFactory(`${define(stage('a'))}improve:\n  auto: off\n`), /`improve.auto` is true or false/)
+    assert.equal(parseFactory(`${define(stage('a'))}gates: false\nimprove:\n  auto: false\n`).gates, false)
   })
 
   it("keeps a stage's model, effort and conditions, trimmed, and drops empty ones", () => {
@@ -120,6 +131,10 @@ describe('factoryProblem', () => {
     const cases: [string, RegExp][] = [
       [define(stage('a'), 'my app:\n    github: owner/app'), /characters that cannot be used/],
       [define(stage('a'), 'app:\n    github: not-a-repo'), /enter GitHub as owner\/repo/],
+      // A name of dots alone would be a folder above where the repository's files are kept.
+      [define(stage('a'), 'app:\n    github: ../secrets'), /enter GitHub as owner\/repo/],
+      [define(stage('a'), 'app:\n    github: owner/..'), /enter GitHub as owner\/repo/],
+      [define(stage('a'), '"..":\n    github: owner/app'), /characters that cannot be used/],
       [define(stage('a') + stage('a')), /"a" is used twice/],
       [define(stage('review')), /"review" cannot be used/],
       [define(stage('Plan')), /"Plan" cannot be used/],
@@ -215,6 +230,7 @@ describe('parseGithub', () => {
       assert.equal(parseGithub(input), 'owner/repo', input)
     }
     assert.equal(parseGithub('not a repository'), undefined)
+    for (const dots of ['https://github.com/../secrets', 'owner/..', './repo']) assert.equal(parseGithub(dots), undefined, dots)
   })
 })
 

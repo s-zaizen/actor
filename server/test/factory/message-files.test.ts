@@ -31,6 +31,19 @@ describe('files sent with a message', () => {
 
   after(() => factory.stop())
 
+  it('make no task when they come with a request and cannot be kept', async () => {
+    const before = (await factory.api('/api/tasks')).body.length
+    const form = new FormData()
+    form.set('repo', 'app')
+    form.set('prompt', 'Make the greeting quieter.')
+    form.append('files', new File(['PNG'], 'shot.png'))
+    form.set('paths', 'not a list')
+    const refused = await factory.api('/api/tasks', { body: form })
+    assert.equal(refused.status, 400)
+    assert.match(refused.body.error.en, /^The attached files could not be kept: /)
+    assert.equal((await factory.api('/api/tasks')).body.length, before)
+  })
+
   describe('that send a task back', () => {
     let task: Task
 

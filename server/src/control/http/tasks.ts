@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { existsSync, readFileSync } from 'node:fs'
 import { streamSSE } from 'hono/streaming'
-import { MAX_BYTES, MAX_FILES, addAttachments, cleanPath, copyAttachments, saveAttachment } from '../attachments.ts'
+import { MAX_BYTES, MAX_FILES, addAttachments, cleanPath, copyAttachments, removeAttachments, saveAttachment } from '../attachments.ts'
 import { comparison, originalOf } from '../comparison.ts'
 import { createTask, eventsAfter, getDiff, getEvent, getTask, listTasks, updateTask } from '../db.ts'
 import { loadFactory } from '../definition.ts'
@@ -84,16 +84,25 @@ routes.post('/api/tasks', async c => {
   // Whether its stages judge their gates, where the task is not to go as the definition says.
   const gates = body.gates?.trim() || null
   if (gates && gates !== 'on' && gates !== 'off') return c.json({ error: { ja: 'gates は on か off です。', en: 'gates is on or off.' } }, 400)
-  let task = createTask({ id, title, prompt, repo: body.repo, hold: body.hold || null, ...choice, gates })
+  // The files are kept before the task is: one that cannot be kept (a name the disk does not take, paths that are
+  // no list) must not leave a task behind that waits without ever having been started.
+  const attachments = new Map<string, Attachment>()
   if (files.length) {
-    const paths = JSON.parse(String(fields?.paths ?? '[]')) as string[]
-    const attachments = new Map<string, Attachment>()
-    for (const [index, file] of files.entries()) {
-      const path = cleanPath(paths[index] ?? file.name)
-      if (path) attachments.set(path, saveAttachment(id, path, new Uint8Array(await file.arrayBuffer())))
+    try {
+      const paths = JSON.parse(String(fields?.paths ?? '[]')) as unknown
+      if (!Array.isArray(paths)) throw new Error('`paths` is a list')
+      for (const [index, file] of files.entries()) {
+        const path = cleanPath(typeof paths[index] === 'string' ? paths[index] : file.name)
+        if (path) attachments.set(path, saveAttachment(id, path, new Uint8Array(await file.arrayBuffer())))
+      }
+    } catch (cause) {
+      removeAttachments(id)
+      const why = cause instanceof Error ? cause.message : String(cause)
+      return c.json({ error: { ja: `添付を保存できませんでした: ${why}`, en: `The attached files could not be kept: ${why}` } }, 400)
     }
-    task = updateTask(id, { attachments: JSON.stringify([...attachments.values()]) })
   }
+  let task = createTask({ id, title, prompt, repo: body.repo, hold: body.hold || null, ...choice, gates })
+  if (attachments.size) task = updateTask(id, { attachments: JSON.stringify([...attachments.values()]) })
   start(id)
   return c.json(task, 201)
 })

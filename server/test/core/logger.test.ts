@@ -49,6 +49,17 @@ describe('log', () => {
     assert.match(error.stack[0], /^at /)
   })
 
+  it("keeps an error's message out of its stack, where a message of several lines would stand unhidden", () => {
+    log.error('http.failed', {
+      error: new Error(
+        "git clone exited with 128\nfatal: unable to access 'https://x-access-token:ghp_abcdefghijklmnop1234@github.com/o/r/'\nGH_TOKEN=ghp_abcdefghijklmnop1234",
+      ),
+    })
+    const error = lines()[0].error as { message: string; stack: string[] }
+    assert.ok(error.stack.length > 0 && error.stack.every(line => line.startsWith('at ')))
+    assert.doesNotMatch(JSON.stringify(error), /ghp_abcdefghijklmnop1234/)
+  })
+
   it('hides what looks like a secret in a text and in an error it is given', () => {
     log.warn('command.failed', {
       output: 'fatal: unable to access https://x-access-token:ghs_abcdefghijklmnop1234@github.com/acme/app.git',

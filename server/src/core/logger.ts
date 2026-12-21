@@ -51,10 +51,14 @@ export function shown(text: string): string {
 /** A value as a line holds it: an error as its message and the top of its stack, a text without its secrets. */
 function plain(value: unknown): unknown {
   if (value instanceof Error) {
+    // The frames only: a message of several lines (a command's output) stands at the head of the stack as well,
+    // and would go into the log there as it is.
     const stack = value.stack
       ?.split('\n')
-      .slice(1, 9)
       .map(line => line.trim())
+      .filter(line => line.startsWith('at '))
+      .slice(0, 8)
+      .map(shown)
     return { message: shown(value.message), ...(stack?.length ? { stack } : {}) }
   }
   return typeof value === 'string' ? shown(value) : value

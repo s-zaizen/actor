@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { resolve, sep } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
 import { parse } from 'yaml'
 import { HARNESSES } from './credentials.ts'
 import type { Harness } from './credentials.ts'
@@ -8,7 +8,7 @@ import { complete, each, inLanguage, readLocalized } from './i18n.ts'
 import type { Localized } from './i18n.ts'
 import { logProblem } from './log.ts'
 import type { LogLine } from './log.ts'
-import { ROOT } from './paths.ts'
+import { DATA, ROOT } from './paths.ts'
 import { sectionsProblem } from './report.ts'
 import type { Section } from './report.ts'
 import { DEFAULT_BRANCH_RULE, DEFAULT_TEMPLATE, DEFAULT_TITLE_RULE, templateProblem } from './template.ts'
@@ -59,8 +59,12 @@ export function parseGithub(input: string): string | undefined {
     .trim()
     .replace(/^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])/, '')
     .match(/^([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/.*)?$/)
-  return match ? `${match[1]}/${match[2]}` : undefined
+  // The owner and the name become folders here; one that is only dots would be another folder than its own.
+  return match && !DOTS.test(match[1]) && !DOTS.test(match[2]) ? `${match[1]}/${match[2]}` : undefined
 }
+
+/** A name made of dots alone, which as a part of a path means the folder itself or the one above. */
+const DOTS = /^\.+$/
 
 export interface Stage {
   id: string
@@ -204,12 +208,25 @@ type StageEntry = {
 /** A stage as it is written: its instructions inline, or `prompt` naming a file of this installation that holds them. */
 export function readStage(stage: Partial<StageEntry> | undefined): Stage {
   const file = resolve(ROOT, String(stage?.prompt ?? ''))
-  if (stage?.instructions === undefined && !stage?.prompt) throw new Error(`stage ${stage?.id} needs \`instructions\``)
-  if (stage?.instructions === undefined && !file.startsWith(ROOT + sep)) throw new Error(`stage ${stage?.id}: \`prompt\` must name a file under ${ROOT}`)
+  // `instructions:` with nothing after it is no instructions, not the word "null".
+  const inline = stage?.instructions ?? undefined
+  if (inline === undefined && !stage?.prompt) throw new Error(`stage ${stage?.id} needs \`instructions\``)
+  if (inline === undefined && !file.startsWith(ROOT + sep)) throw new Error(`stage ${stage?.id}: \`prompt\` must name a file under ${ROOT}`)
+  // What the installation keeps to itself is no stage's instructions: its data (the saved credentials among them)
+  // and its hidden files (`.env`) would go to the page and to the model as they are.
+  if (
+    inline === undefined &&
+    (file === DATA ||
+      file.startsWith(DATA + sep) ||
+      relative(ROOT, file)
+        .split(sep)
+        .some(part => part.startsWith('.')))
+  )
+    throw new Error(`stage ${stage?.id}: \`prompt\` cannot name a file of actor's data, or a hidden one`)
   return {
     id: String(stage?.id ?? ''),
     title: readLocalized(stage?.title),
-    prompt: stage?.instructions === undefined ? readFileSync(file, 'utf8') : String(stage.instructions),
+    prompt: inline === undefined ? readFileSync(file, 'utf8') : String(inline),
     ...(Array.isArray(stage?.report) && stage.report.length
       ? {
           report: stage.report.map(section => ({
@@ -277,6 +294,10 @@ export function parseFactory(text: string): Factory {
   if (!raw?.repositories || typeof raw.repositories !== 'object' || !Array.isArray(raw.stages) || raw.stages.length === 0) {
     throw new Error('factory.yaml needs `repositories` and at least one entry in `stages`')
   }
+  // YAML reads `off` and `no` as words; taken for "not false", they would leave on what was meant to be turned off.
+  if (raw.gates !== undefined && raw.gates !== null && typeof raw.gates !== 'boolean') throw new Error('`gates` is true or false')
+  const auto = (raw.improve as { auto?: unknown } | null | undefined)?.auto
+  if (auto !== undefined && auto !== null && typeof auto !== 'boolean') throw new Error('`improve.auto` is true or false')
   return {
     repositories: Object.fromEntries(
       Object.entries(raw.repositories).map(([name, repo]) => [
@@ -377,12 +398,12 @@ export function factoryProblem(factory: Factory): Localized | undefined {
   if (names.length === 0) return { ja: 'リポジトリが 1 つは要ります。', en: 'At least one repository is needed.' }
   for (const [name, repo] of Object.entries(factory.repositories)) {
     if (!name) return { ja: '名前のないリポジトリがあります。', en: 'A repository has no name.' }
-    if (!/^[\w.-]+$/.test(name))
+    if (!/^[\w.-]+$/.test(name) || DOTS.test(name))
       return {
         ja: `リポジトリの名前「${name}」に使えない文字があります（英数字と . _ - のみ）。`,
         en: `The repository name "${name}" has characters that cannot be used (letters, digits and . _ - only).`,
       }
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repo.github ?? ''))
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo.github ?? '') || repo.github.split('/').some(part => DOTS.test(part)))
       return { ja: `${name}: GitHub は owner/repo の形で入れてください。`, en: `${name}: enter GitHub as owner/repo.` }
     if (repo.base && !/^[\w./-]+$/.test(repo.base))
       return { ja: `${name}: ベースブランチの名前に使えない文字があります。`, en: `${name}: the base branch's name has characters that cannot be used.` }
