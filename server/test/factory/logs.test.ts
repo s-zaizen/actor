@@ -62,8 +62,10 @@ describe("actor's own log", () => {
     assert.ok(said('journal.start').some(line => line.source === 'server'))
   })
 
-  it("follows the task's job from the server to its node and back", () => {
+  it("follows the task's job from the server to its node and back", async () => {
     const mine = (event: string) => said(event).filter(line => line.task === task.id && line.op === 'run')
+    // The task waits for review a moment before the server writes that the job is done.
+    await factory.eventually(() => mine('job.done').length > 0, 'the server to hear that the job is done')
     const [handed] = mine('job.handed')
     assert.deepEqual([handed.node, handed.level], ['local', 'info'])
     // The node says when it took the job up and when it was through; the server, when it heard so.
