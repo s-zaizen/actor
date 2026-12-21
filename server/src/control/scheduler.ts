@@ -4,6 +4,7 @@ import { loadFactory } from './definition.ts'
 import { equipment } from './equipment.ts'
 import { bus, emit, note, set } from './events.ts'
 import { attendance } from './fleet.ts'
+import { record } from './journal.ts'
 import { isThere, launch, listen, watch } from './nodes.ts'
 import type { Handle } from './nodes.ts'
 import { GIB, forgetStatuses, nodeOf, place, running } from './placement.ts'
@@ -228,8 +229,16 @@ export function start(taskId: string): void {
 /** Send a task back with the operator's words, and the files that came with them: from review, or from the stage it is held after. */
 export function rework(taskId: string, feedback: string, attachments: Attachment[] = []): void {
   const held = getTask(taskId)?.stage ?? undefined
-  set(taskId, { status: 'queued', error: null })
+  const task = set(taskId, { status: 'queued', error: null })
   emit(taskId, held ?? null, { type: 'actor', level: 'feedback', text: feedback, ...(attachments.length ? { attachments } : {}) })
+  // Self improvement counts these: work the operator sent back says the most about the factory.
+  record(
+    'info',
+    'server',
+    'rework',
+    { ja: `${task.title}: 差し戻し`, en: `${task.title}: sent back` },
+    { task: taskId, data: { stage: held ?? null, repo: task.repo } },
+  )
   waiting.push({ taskId, rework: withAttachments(feedback, attachments), at: held })
   void pump()
 }

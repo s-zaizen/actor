@@ -4,13 +4,23 @@ import { Page, ViewTab, ViewTabs } from "@/components/page"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { ConnectionsSection } from "@/features/factory/connections"
 import { DefinitionProvider, LinePanel, RepositoriesPanel, SaveBar, useDefinition, YamlPanel } from "@/features/factory/definition/definition"
+import { ImprovePanel } from "@/features/factory/definition/improve"
 import { EquipmentSection } from "@/features/factory/equipment"
 import { NodesSection } from "@/features/factory/nodes"
 import { t } from "@/i18n"
 
-const VIEWS = ["connections", "nodes", "equipment", "repositories", "line", "yaml"] as const
+const VIEWS = ["connections", "nodes", "equipment", "repositories", "line", "improve", "yaml"] as const
 type View = (typeof VIEWS)[number]
 const STORED = "actor.factory.view"
+
+/** Have the settings open on a view the next time they are opened: for a link from another page to one of them. */
+export function openOn(view: View): void {
+  try {
+    localStorage.setItem(STORED, view)
+  } catch {
+    // Without storage the settings open on their first view.
+  }
+}
 
 /** The view shown the last time on this browser, else the first. */
 function remembered(): View {
@@ -50,11 +60,7 @@ export function FactoryPage() {
   const [view, setView] = useState(remembered)
   const show = (next: View) => {
     setView(next)
-    try {
-      localStorage.setItem(STORED, next)
-    } catch {
-      // The view still opens; it is only not remembered.
-    }
+    openOn(next)
   }
   return (
     <Page wide>
@@ -78,6 +84,9 @@ export function FactoryPage() {
           </TabsContent>
           <TabsContent value="line">
             <LinePanel />
+          </TabsContent>
+          <TabsContent value="improve">
+            <ImprovePanel />
           </TabsContent>
           <TabsContent value="yaml">
             <YamlPanel />

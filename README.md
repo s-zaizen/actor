@@ -22,7 +22,7 @@ The pictures show the factory `npm run demo` starts: stand-ins for Docker, Claud
 ![Board](docs/demo/board.jpg)
 
 ### Self Improvement
--- collects what Claude Code proposes to change in the definition, from the tasks' records: the factory improving itself. Only what you approve goes in.
+-- collects what Claude Code proposes to change in the definition, from the tasks' records: the factory improving itself. It looks by itself once enough tasks were sent back or failed. Only what you approve goes in.
 
 ![Self Improvement](docs/demo/improve.jpg)
 

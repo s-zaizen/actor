@@ -13,6 +13,7 @@ import { routes as improve } from './control/http/improve.ts'
 import { routes as journal } from './control/http/journal.ts'
 import { logged } from './control/http/logged.ts'
 import { startFleet } from './control/fleet.ts'
+import { startImproving } from './control/improve.ts'
 import { record } from './control/journal.ts'
 import { routes as nodes } from './control/http/nodes.ts'
 import { routes as tasks } from './control/http/tasks.ts'
@@ -68,11 +69,12 @@ if (existsSync(dist)) {
 }
 
 // The server's own rounds, started before any agent can ask for work: the jobs of silent nodes, the line of
-// waiting tasks, the nodes' attendance and samples, and the pull requests and the journal.
+// waiting tasks, the nodes' attendance and samples, the pull requests and the journal, and self improvement's own looks.
 startNodes()
 startScheduler()
 startFleet()
 startUpkeep()
+startImproving()
 
 // A node hands over a saved environment of gigabytes in one request: no limit on how long a request may take to arrive.
 serve({ fetch: agents.fetch, hostname: AGENT_HOST, port: AGENT_PORT, serverOptions: { requestTimeout: 0 } }, info => {

@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { apply, improvements, lastLook, reject, startLook, stopLook } from '../improve.ts'
+import { apply, improvements, lastLook, lookOnRecord, reject, standing, startLook, stopLook, waiting } from '../improve.ts'
 import { claudeToken } from '../../core/credentials.ts'
 
 /** Self improvement: the changes to the definition that were proposed from the tasks' records, and the operator's answer to each. */
@@ -8,10 +8,15 @@ export const routes = new Hono()
 routes.get('/api/improvements', c =>
   c.json({
     proposals: improvements(),
-    look: lastLook() ?? null,
+    look: lastLook() ?? lookOnRecord() ?? null,
+    // Whether the factory makes looks by itself, and how far it is from the next.
+    auto: standing(),
     signedIn: Boolean(claudeToken()),
   }),
 )
+
+/** How many proposals wait for an answer: what the navigation shows on every page. */
+routes.get('/api/improvements/waiting', c => c.json({ waiting: waiting() }))
 
 /** Have Claude Code read the records and propose. Answers at once; the proposals appear when it is done. */
 routes.post('/api/improvements/look', c => {

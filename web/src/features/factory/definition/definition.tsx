@@ -32,6 +32,7 @@ const pick = (config: FactoryConfig): Definition => ({
   harness: config.harness,
   subagents: config.subagents,
   gates: config.gates,
+  improve: config.improve,
 })
 
 /** The definition as it is being edited: one draft behind the views of the settings page, saved as one. */

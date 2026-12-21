@@ -5,8 +5,10 @@ import { toast } from "sonner"
 
 import { Page } from "@/components/page"
 import { SpendButton } from "@/components/spend-button"
+import { openOn } from "@/features/factory/page"
 import { ReviewCard } from "@/features/improve/card"
 import { History } from "@/features/improve/history"
+import { useFactory } from "@/hooks/use-factory"
 import { usePolling } from "@/hooks/use-polling"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
@@ -15,7 +17,7 @@ import { cost, timeAgo } from "@/lib/format"
 import type { Improvements } from "@/lib/types"
 
 /** What stands where the card would, when nothing waits: where proposals come from. It takes the focus when the last one was just answered. */
-function Empty({ focus }: { focus: boolean }) {
+function Empty({ focus, auto }: { focus: boolean; auto: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (focus) heading.current?.focus()
@@ -25,8 +27,87 @@ function Empty({ focus }: { focus: boolean }) {
       <h2 ref={heading} tabIndex={-1} className="font-sans text-base tracking-normal outline-none">
         {t("improve.none")}
       </h2>
-      <p className="max-w-prose text-sm text-muted-foreground">{t("improve.noneHint")}</p>
+      <p className="max-w-prose text-sm text-muted-foreground">{t(auto ? "improve.noneHint" : "improve.noneHintAsked")}</p>
     </div>
+  )
+}
+
+/** How far a count is from starting a look: in words, and as a bar for the eye. A count of many tasks is one bar, not a bar a task. */
+function Progress({ label, have, need, bar }: { label: string; have: number; need: number; bar: boolean }) {
+  const reached = Math.min(have, need)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="flex items-baseline gap-2 text-xs">
+        <span className="min-w-0 flex-1 text-muted-foreground">{label}</span>
+        <span className="code-text tabular-nums">{t("improve.auto.progress", { have: reached, need })}</span>
+      </p>
+      {bar &&
+        (need <= 12 ? (
+          <div aria-hidden className="grid gap-1" style={{ gridTemplateColumns: `repeat(${need}, minmax(0, 1fr))` }}>
+            {Array.from({ length: need }, (_, at) => (
+              <div key={at} className={cn("h-1", at < reached ? "bg-foreground" : "bg-border")} />
+            ))}
+          </div>
+        ) : (
+          <div aria-hidden className="h-1 bg-border">
+            <div className="h-full bg-foreground" style={{ width: `${(reached / need) * 100}%` }} />
+          </div>
+        ))}
+    </div>
+  )
+}
+
+/**
+ * Where the factory stands with making proposals by itself: whether it does, how the last look went, and how much
+ * has come of what starts the next. The settings are a tab of the factory's settings.
+ */
+function Standing({ auto, look, running }: { auto: Improvements["auto"]; look: Improvements["look"]; running: boolean }) {
+  const counts = [
+    auto.setbacks && { key: "setbacks", label: t("improve.auto.setbacks"), ...auto.setbacks },
+    auto.finished && { key: "finished", label: t("improve.auto.finished"), ...auto.finished },
+  ].filter(count => count !== null)
+  const waits = auto.on && counts.length > 0
+  const outcome =
+    !look || running ? "" : look.error ? localize(look.error) : `${t("improve.found", { count: look.found ?? 0 })}${look.cost ? ` · ${cost(look.cost)}` : ""}`
+  return (
+    <section className="flex flex-wrap items-center gap-x-6 gap-y-3 border bg-card px-4 py-3">
+      <div className="flex min-w-56 flex-1 flex-col gap-0.5">
+        <h2 className="flex items-center gap-2 font-sans text-sm font-medium tracking-normal">
+          <span aria-hidden className={cn("size-1.5 shrink-0", waits ? "bg-added" : "border border-foreground/40")} />
+          {t(waits ? "improve.auto.on" : "improve.auto.off")}
+        </h2>
+        {!waits && <p className="text-xs text-muted-foreground">{t(auto.on ? "improve.auto.noTriggers" : "improve.auto.offNote")}</p>}
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+          {look && !running && <span>{t(look.cause ? "improve.lookedByItself" : "improve.looked", { when: timeAgo(look.at) })}</span>}
+          {/* How the last look came out: it changes when a look ends and not as time passes, so it is the part read out. */}
+          <span role="status" className={cn(look?.error && "text-destructive")}>
+            {outcome}
+          </span>
+        </p>
+      </div>
+      {waits && (
+        <div className="flex w-72 max-w-full flex-col gap-2">
+          <p className="label">{t("improve.auto.next")}</p>
+          {counts.map((count, at) => (
+            <Progress
+              key={count.key}
+              label={at === 0 ? count.label : `${t("improve.auto.or")} ${count.label}`}
+              have={count.have}
+              need={count.need}
+              bar={at === 0}
+            />
+          ))}
+          {auto.spent && <p className="text-xs text-muted-foreground">{t("improve.auto.spent")}</p>}
+        </div>
+      )}
+      <a
+        href={href({ page: "factory" })}
+        onClick={() => openOn("improve")}
+        className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+      >
+        {t("improve.auto.settings")}
+      </a>
+    </section>
   )
 }
 
@@ -40,12 +121,15 @@ export function ImprovePage() {
   const position = useId()
   const [data, setData] = useState<Improvements>()
   const [failed, setFailed] = useState<string>()
+  const { refreshProposals } = useFactory()
   const load = useCallback(() => {
     api.improvements().then(
       next => (setData(next), setFailed(undefined)),
       cause => setFailed((cause as Error).message),
     )
-  }, [])
+    // The navigation counts what waits here: an answer given on this page shows there at once.
+    refreshProposals()
+  }, [refreshProposals])
   const running = Boolean(data?.look?.running)
   usePolling(load, running ? 3000 : 15000)
 
@@ -72,8 +156,6 @@ export function ImprovePage() {
   const decided = data?.proposals.filter(proposal => proposal.status !== "proposed") ?? []
   const look = data?.look
   const note = look?.note && localize(look.note)
-  const outcome =
-    !look || running ? "" : look.error ? localize(look.error) : `${t("improve.found", { count: look.found ?? 0 })}${look.cost ? ` · ${cost(look.cost)}` : ""}`
   return (
     <Page>
       <div className="flex flex-col gap-3.5">
@@ -98,6 +180,8 @@ export function ImprovePage() {
         {failed && !data && <p className="text-sm text-destructive">{failed}</p>}
       </div>
 
+      {data && <Standing auto={data.auto} look={data.look} running={running} />}
+
       {data &&
         (item ? (
           // Keyed by the proposal, so the next one comes in as a new card and an answer's form does not carry over.
@@ -111,7 +195,7 @@ export function ImprovePage() {
             onLater={items.length > 1 ? () => choose((index + 1) % items.length) : undefined}
           />
         ) : (
-          <Empty focus={moved} />
+          <Empty focus={moved} auto={data.auto.on} />
         ))}
 
       {upNext.length > 0 && (
@@ -142,7 +226,7 @@ export function ImprovePage() {
               <SpendButton
                 label={t("improve.look")}
                 icon={<SparklesIcon />}
-                confirm={t("improve.lookConfirm")}
+                confirm={t("improve.lookConfirm", { days: data.auto.days })}
                 running={running}
                 runningLabel={t("improve.looking")}
                 disabled={!data.signedIn}
@@ -150,19 +234,13 @@ export function ImprovePage() {
                 onStart={() => void api.lookForImprovements().then(load, cause => toast.error((cause as Error).message))}
                 onStop={() => void api.stopLook().then(load, cause => toast.error((cause as Error).message))}
               />
-              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <span>
-                  {running ? t("improve.lookingNote") : !data.signedIn ? t("improve.signedOut") : look && t("improve.looked", { when: timeAgo(look.at) })}
-                </span>
-                {/* How the last look came out: it changes when a look ends and not as time passes, so it is the part read out. */}
-                <span role="status" className={cn(look?.error && "text-sm text-destructive")}>
-                  {outcome}
-                </span>
-              </div>
+              <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                {running ? t("improve.lookingNote") : !data.signedIn ? t("improve.signedOut") : null}
+              </p>
             </div>
             {note && !running && <p className="max-w-prose border-l-2 pl-3 text-sm text-muted-foreground">{note}</p>}
             <p className="max-w-prose text-xs text-muted-foreground">
-              {t("improve.lookAbout")}{" "}
+              {t("improve.lookAbout", { days: data.auto.days })}{" "}
               <a href={href({ page: "journal" })} className="underline underline-offset-4 hover:text-foreground">
                 {t("improve.figures")}
               </a>

@@ -35,11 +35,26 @@ Scoring starts when the operator asks for it. One `claude -p` call on the server
 
 ## Self Improvement
 
-The Self Improvement page has Claude Code read what the tasks of the last 14 days left behind (the figures, what the operator said when sending work back, the errors, the stages' reports) and propose changes to the definition. Each proposal is a replacement in the definition's YAML, with the problem it answers, what it should change and the tasks it rests on.
+Self Improvement has Claude Code read what the tasks of the last 14 days left behind (the figures, what the operator said when sending work back, the errors, the stages' reports) and propose changes to the definition. Each proposal is a replacement in the definition's YAML, with the problem it answers, what it should change and the tasks it rests on.
 
-Nothing changes until the operator approves a proposal. An approved one is written into the definition for the next task, and can be taken out again; one whose text no longer stands in the definition cannot be approved. A rejection, with the reason given, is told to the next look. The look is one `claude -p` call on the server, without tools, on the model and the effort of the definition; it starts when the operator asks for it.
+Nothing changes until the operator approves a proposal. An approved one is written into the definition for the next task, and can be taken out again; one whose text no longer stands in the definition cannot be approved. A rejection, with the reason given, is told to the next look. The look is one `claude -p` call on the server, without tools, on the model and the effort of the definition.
 
-Self Improvement is the factory's own: what it proposes changes the definition, which the tasks of every repository run on, and nothing that belongs to one repository. Whatever waits is decided one at a time: the page shows one proposal whole, with what is there now beside what would be there once it is approved, and answering it brings up the next; the others wait in a short list under it, and one can be left for later. Under them the operator asks for a look and sees how the last one came out. What was decided stays at the foot of the page, folded away, with the change it was decided on.
+The factory makes a look by itself once enough has come since the last one that gave an answer: three tasks sent back, failed or discarded, or ten tasks that came to their end (a pull request opened, failed, or discarded). Repeats are not counted. It makes one such look a day at most; the operator can ask for one at any time on the page, which is not counted. A proposal the factory made by itself says what had it look, and the navigation shows how many proposals wait. The page says how far the counts are from the next look.
+
+`improve` in the definition sets this, and the settings page has it under Self Improvement. What is left out is as written here:
+
+```yaml
+improve:
+  auto: true          # false: a look is made only when the operator asks
+  after:
+    setbacks: 3       # tasks sent back, failed or discarded; false for none
+    finished: 10      # tasks that came to their end; false for none
+  daily: 1            # the most looks the factory makes by itself in a day
+  days: 14            # how many days of records a look reads
+  model: claude-...   # the model a look asks, at its own default effort; the definition's when left out
+```
+
+Self Improvement is the factory's own: what it proposes changes the definition, which the tasks of every repository run on, and nothing that belongs to one repository. Whatever waits is decided one at a time: the page shows one proposal whole, with what is there now beside what would be there once it is approved, and answering it brings up the next; the others wait in a short list under it, and one can be left for later. Above them the page says whether the factory looks by itself, how the last look came out and how much has come towards the next; under them the operator asks for a look now. What was decided stays at the foot of the page, folded away, with the change it was decided on.
 
 ## Comparing runs
 

@@ -149,6 +149,10 @@ repositories:
 
 The stage a line ends with (the last one, or the one before it when the last can be skipped) fills in the pull request, so a stage that runs what the template's checklist asks for belongs at the end. The settings page shows such a line in the repository's row; it is edited in the YAML.
 
+## Self improvement
+
+`improve` at the top of the definition says when the factory looks at its own records for changes to this definition, without being asked, and what a look reads: `auto`, `after.setbacks`, `after.finished`, `daily`, `days` and `model`. The settings page has them under Self Improvement. What each means, and what applies where they are left out, is in [Measuring and improving](improvement.md#self-improvement).
+
 ## The pull request
 
 On approval actor commits the reviewed changes, pushes the branch and opens a draft pull request.

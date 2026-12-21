@@ -1,7 +1,15 @@
 /** The settings page: the factory's definition, its repositories, model and stages. */
 export const definition = {
   page: {
-    views: { connections: "接続", nodes: "実行場所", equipment: "スキルと道具", repositories: "リポジトリ", line: "モデルとワークフロー", yaml: "YAML" },
+    views: {
+      connections: "接続",
+      nodes: "実行場所",
+      equipment: "スキルと道具",
+      repositories: "リポジトリ",
+      line: "モデルとワークフロー",
+      improve: "自己改善",
+      yaml: "YAML",
+    },
     title: "工場設定",
   },
   /** Between the entries of a list written in one line. */
@@ -298,9 +306,35 @@ export const definition = {
     gated: "確認条件のあるワークフロー",
     noGates: "確認条件のあるワークフローはありません。条件は YAML の gate で書きます。",
   },
+  /** The settings of self improvement: when the factory looks at its records by itself, and what a look reads. */
+  improve: {
+    auto: "工場が自動で提案を作る",
+    autoHelp: "きっかけがたまると、タスクの記録を読んで定義の直し方を提案します。切ると、自己改善のページのボタンを押したときだけ作ります。",
+    triggers: "きっかけ",
+    triggersHelp: "前に提案を作ってから、どれか 1 つがたまると、提案を作ります。",
+    setbacks: "差し戻し・失敗・破棄がたまったとき",
+    finished: "タスクが終わった数がたまったとき",
+    tasks: "件",
+    noTriggers: "きっかけが 1 つも選ばれていないので、自動では作りません。",
+    limits: "上限と読む範囲",
+    daily: "自動で作る回数",
+    dailyHelp: "上限に達した日は、きっかけがたまっても翌日まで待ちます。ボタンを押して作る分は数えません。",
+    dailyBefore: "1 日に",
+    dailyAfter: "回まで",
+    days: "読む記録",
+    daysHelp: "差し戻し・失敗・破棄のあったタスクを先に、最大 60 件まで読みます。",
+    daysBefore: "直近",
+    daysAfter: "日",
+    model: "提案を作るモデル",
+    modelHelp: "空のときは、定義のモデルを使います。",
+    approval: "承認",
+    approvalText: "提案は、人が承認するまで定義に入りません。",
+    approvalHelp: "ここは設定できません。定義の変更はすべてのタスクに効くので、自動では入れません。",
+    fixed: "固定",
+  },
   yaml: {
     label: "定義（YAML）",
-    help: "repositories（名前ごとに github、base、pr_template）、agent.model、agent.effort、agent.subagents、gates（false で確認条件を判断しない）、stages（id、title、instructions）を書きます。コメントも含めて書いたとおりに保存されます。",
+    help: "repositories（名前ごとに github、base、pr_template）、agent.model、agent.effort、agent.subagents、gates（false で確認条件を判断しない）、improve（自己改善: auto、after.setbacks、after.finished、daily、days、model）、stages（id、title、instructions）を書きます。コメントも含めて書いたとおりに保存されます。",
     save: "YAML を保存",
     saving: "保存中…",
     discard: "変更を捨てる",

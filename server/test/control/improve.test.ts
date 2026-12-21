@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { addEvent, addImprovement, createTask, getImprovement, listLogs, updateTask } from '../../src/control/db.ts'
 import { factoryText, resetFactory, saveFactoryText } from '../../src/control/definition.ts'
-import { apply, improvements, lastLook, reject, stageLines, startLook, stopLook } from '../../src/control/improve.ts'
+import { set } from '../../src/control/events.ts'
+import { apply, consider, improvements, lastLook, lookOnRecord, reject, standing, stageLines, startLook, stopLook, waiting } from '../../src/control/improve.ts'
+import { record } from '../../src/control/journal.ts'
 import { claudeToken } from '../../src/core/credentials.ts'
 import { inLanguage } from '../../src/core/i18n.ts'
 import type { Localized } from '../../src/core/i18n.ts'
@@ -370,5 +372,123 @@ describe('startLook', () => {
     await settled()
     assert.equal(lastLook(), undefined)
     assert.equal(listLogs({})[0]?.seq ?? 0, newest)
+  })
+})
+
+describe('the looks the factory makes by itself', () => {
+  const settled = () => new Promise(resolve => setImmediate(resolve))
+  const NOT_CONNECTED = { ja: 'Claude が未接続です。工場設定で接続してください。', en: 'Claude is not connected. Connect it in the factory settings.' }
+
+  /** A task that came to an end, as the journal has it. */
+  function ended(id: string, minute: number, status: 'done' | 'failed' | 'discarded'): void {
+    at(minute)
+    asked(id)
+    set(id, { status })
+  }
+
+  /** A task the operator sent back, as the scheduler notes it. */
+  function sentBack(id: string, minute: number): void {
+    at(minute)
+    asked(id)
+    record('info', 'server', 'rework', { ja: `${id}: 差し戻し`, en: `${id}: sent back` }, { task: id })
+  }
+
+  /** A look that gave an answer, as it leaves its line in the journal. */
+  function looked(minute: number, found: number): void {
+    at(minute)
+    record(
+      'info',
+      'server',
+      'improve',
+      { ja: '自己改善: 提案を作りました', en: 'Self improvement: made proposals' },
+      { data: { look: iso(minute), found, dropped: 0 } },
+    )
+  }
+
+  it('count the tasks sent back, failed or discarded and the tasks that came to their end, since the last look that answered', () => {
+    ended('auto-old-a', 0, 'failed')
+    sentBack('auto-old-b', 1)
+    looked(2, 1)
+    ended('auto-a', 3, 'failed')
+    ended('auto-b', 4, 'discarded')
+    ended('auto-c', 5, 'done')
+    sentBack('auto-d', 6)
+    // A repeat is a measurement: discarding it is its only end and says nothing about the factory.
+    at(7)
+    createTask({ id: 'auto-repeat', title: 'Again', prompt: 'Change it.', repo: 'app', hold: null, model: null, effort: null, repeats: 'auto-c' })
+    set('auto-repeat', { status: 'discarded' })
+    assert.deepEqual(standing(), { on: true, setbacks: { have: 3, need: 3 }, finished: { have: 3, need: 10 }, daily: 1, days: 14, spent: false })
+    assert.deepEqual(lookOnRecord(), { at: iso(2), running: false, found: 1, dropped: 0 })
+  })
+
+  it('make one once enough has come, say in the journal that the factory made it, and make no second one that day', async () => {
+    ended('auto-e', 0, 'failed')
+    ended('auto-f', 1, 'failed')
+    at(2)
+    consider()
+    // Two are not enough.
+    assert.notEqual(lastLook()?.at, iso(2))
+    ended('auto-g', 3, 'discarded')
+    at(5)
+    consider()
+    const cause = { kind: 'setbacks', count: 3 }
+    assert.deepEqual(lastLook(), { at: iso(5), running: true, cause })
+    await settled()
+    assert.deepEqual(lastLook(), { at: iso(5), running: false, cause, error: NOT_CONNECTED })
+    const [line] = listLogs({ level: 'error' })
+    assert.deepEqual(
+      [line.text, line.data],
+      [
+        {
+          ja: `自己改善（自動）: 提案を作れませんでした: ${NOT_CONNECTED.ja}`,
+          en: `Self improvement (by itself): no proposals could be made: ${NOT_CONNECTED.en}`,
+        },
+        { look: iso(5), error: NOT_CONNECTED, cause },
+      ],
+    )
+    // A look without an answer leaves what had come standing; today's looks are used up all the same.
+    assert.deepEqual([standing().setbacks, standing().spent], [{ have: 3, need: 3 }, true])
+    at(6)
+    consider()
+    assert.equal(lastLook()?.at, iso(5))
+    // The next day it is tried again.
+    at(24 * 60 + 6)
+    consider()
+    assert.deepEqual(lastLook(), { at: iso(24 * 60 + 6), running: true, cause })
+    await settled()
+  })
+
+  it('follow the definition: the counts it names, a count turned off, and no look at all', async () => {
+    saveFactoryText(`${DEFINITION}improve:\n  after: { setbacks: false, finished: 2 }\n  days: 7\n`)
+    ended('auto-h', 0, 'failed')
+    ended('auto-i', 1, 'done')
+    assert.deepEqual(standing(), { on: true, setbacks: null, finished: { have: 2, need: 2 }, daily: 1, days: 7, spent: false })
+    saveFactoryText(`${DEFINITION}improve:\n  auto: false\n  after: { finished: 2 }\n`)
+    at(2)
+    consider()
+    assert.notEqual(lastLook()?.at, iso(2))
+    saveFactoryText(`${DEFINITION}improve:\n  after: { finished: 2 }\n`)
+    consider()
+    assert.deepEqual(lastLook(), { at: iso(2), running: true, cause: { kind: 'finished', count: 2 } })
+    await settled()
+  })
+
+  it("leave the operator's own look as it was: no cause on it, and it does not use up the day", async () => {
+    at(0)
+    assert.equal(startLook(), undefined)
+    await settled()
+    assert.deepEqual(lastLook(), { at: iso(0), running: false, error: NOT_CONNECTED })
+    assert.equal(standing().spent, false)
+  })
+})
+
+describe('waiting', () => {
+  it('counts the proposals the operator has not answered', () => {
+    const before = waiting()
+    proposed('waits-a', 0, 'Plan in fewer words', [{ old: 'write a plan.', new: 'write a short plan.' }])
+    proposed('waits-b', 1, 'Run the touched tests', [{ old: 'Make the change.', new: 'Make the change, and run its tests.' }])
+    assert.equal(waiting(), before + 2)
+    assert.equal(reject('waits-a', ''), undefined)
+    assert.equal(waiting(), before + 1)
   })
 })

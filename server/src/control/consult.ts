@@ -57,10 +57,11 @@ export function taskRecord(flow: TaskFlow): string {
 }
 
 /**
- * One question to the model the definition names, without tools: the records go in, the form `schema` describes
- * comes out. How it is asked follows from where that model is asked (`models.ts`).
+ * One question to the model the definition names, or to `model`, without tools: the records go in, the form
+ * `schema` describes comes out. How it is asked follows from where that model is asked (`models.ts`).
  */
-export async function consult<T>(text: string, schema: object, onStart?: (end: () => void) => void): Promise<{ output: T; cost?: number }> {
+export async function consult<T>(text: string, schema: object, onStart?: (end: () => void) => void, model?: string): Promise<{ output: T; cost?: number }> {
   const { agent } = loadFactory()
-  return ask<T>(sourceOf(agent.model), text, schema, { effort: agent.effort, onStart })
+  // The definition's effort was chosen for the definition's model: another model is asked at its own.
+  return ask<T>(sourceOf(model ?? agent.model), text, schema, { effort: model ? undefined : agent.effort, onStart })
 }

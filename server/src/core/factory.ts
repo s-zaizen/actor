@@ -95,6 +95,68 @@ export interface Factory {
   stages: Stage[]
   /** False: no stage's `gate` holds a task, unless the task was asked to judge them. Left out, the gates hold. */
   gates?: false
+  /** When the factory looks at its own records for changes to this definition, and what a look reads. */
+  improve?: Improve
+}
+
+/** Self improvement as the definition sets it (`control/improve.ts`); what is left out is as `IMPROVE` has it. */
+export interface Improve {
+  /** False: a look is made only when the operator asks for one. Left out, the factory also makes them by itself. */
+  auto?: false
+  /**
+   * How many have to come since the last look for the factory to make the next: tasks sent back, failed or
+   * discarded (`setbacks`), and tasks that came to their end (`finished`). `false` for a count that starts none.
+   */
+  after?: { setbacks?: number | false; finished?: number | false }
+  /** The most looks the factory makes by itself in a day. */
+  daily?: number
+  /** How many days of records a look reads. */
+  days?: number
+  /** The model a look asks; the definition's `agent` model when left out. */
+  model?: string
+}
+
+/** Self improvement where the definition says nothing about it. */
+export const IMPROVE = { setbacks: 3, finished: 10, daily: 1, days: 14 } as const
+
+/** Self improvement in full: what the definition sets, and `IMPROVE` for the rest. A count that starts no look is null. */
+export function improveOf(factory: Pick<Factory, 'improve'>) {
+  const { auto, after, daily, days, model } = factory.improve ?? {}
+  const count = (own: number | false | undefined, usual: number) => (own === false ? null : (own ?? usual))
+  return {
+    auto: auto !== false,
+    setbacks: count(after?.setbacks, IMPROVE.setbacks),
+    finished: count(after?.finished, IMPROVE.finished),
+    daily: daily ?? IMPROVE.daily,
+    days: days ?? IMPROVE.days,
+    model: model ?? null,
+  }
+}
+
+/** Self improvement as it is written: a count as a number, or `false` (or 0) for none. */
+function readImprove(raw: unknown): Improve | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const { auto, after, daily, days, model } = raw as {
+    auto?: unknown
+    after?: { setbacks?: unknown; finished?: unknown } | null
+    daily?: unknown
+    days?: unknown
+    model?: unknown
+  }
+  // Checked by `factoryProblem`, which says what a count may be.
+  const count = (value: unknown): number | false => (value === false || value === 0 ? false : Number(value))
+  const counts = {
+    ...(after?.setbacks !== undefined && after.setbacks !== null ? { setbacks: count(after.setbacks) } : {}),
+    ...(after?.finished !== undefined && after.finished !== null ? { finished: count(after.finished) } : {}),
+  }
+  const improve: Improve = {
+    ...(auto === false ? { auto: false as const } : {}),
+    ...(Object.keys(counts).length ? { after: counts } : {}),
+    ...(daily !== undefined && daily !== null ? { daily: Number(daily) } : {}),
+    ...(days !== undefined && days !== null ? { days: Number(days) } : {}),
+    ...(model ? { model: String(model).trim() } : {}),
+  }
+  return Object.keys(improve).length ? improve : undefined
 }
 
 /** Whether a task's stages judge their gates: the task's own choice, else the definition's. */
@@ -194,6 +256,7 @@ export function parseFactory(text: string): Factory {
         agent?: { model?: string; effort?: string; harness?: string; subagents?: string }
         stages?: Partial<StageEntry>[]
         gates?: unknown
+        improve?: unknown
       }
     | undefined
   if (!raw?.repositories || typeof raw.repositories !== 'object' || !Array.isArray(raw.stages) || raw.stages.length === 0) {
@@ -225,7 +288,26 @@ export function parseFactory(text: string): Factory {
     },
     stages: raw.stages.map(readStage),
     ...(raw.gates === false ? { gates: false as const } : {}),
+    ...(readImprove(raw.improve) ? { improve: readImprove(raw.improve) } : {}),
   }
+}
+
+/** What is wrong with the settings of self improvement, if anything. */
+function improveProblem(improve: Improve): Localized | undefined {
+  const whole = (value: number | false | undefined, most: number) =>
+    value === undefined || value === false || (Number.isInteger(value) && value >= 1 && value <= most)
+  if (!whole(improve.after?.setbacks, 1000) || !whole(improve.after?.finished, 1000))
+    return {
+      ja: '自己改善のきっかけの件数は、1 から 1000 までの整数です。',
+      en: 'A count that starts a look of self improvement is a whole number from 1 to 1000.',
+    }
+  if (!whole(improve.daily, 24))
+    return { ja: '自己改善を自動で作る回数は、1 日に 1 回から 24 回までです。', en: 'Self improvement makes from 1 to 24 looks a day by itself.' }
+  if (!whole(improve.days, 90))
+    return { ja: '自己改善が読む記録は、直近 1 日から 90 日までです。', en: 'Self improvement reads the records of the last 1 to 90 days.' }
+  if (improve.model && /\s/.test(improve.model))
+    return { ja: '自己改善のモデル名に空白は使えません。', en: 'The model name of self improvement cannot have spaces.' }
+  return undefined
 }
 
 /** Names actor uses for its own steps; a stage cannot take one. */
@@ -306,6 +388,8 @@ export function factoryProblem(factory: Factory): Localized | undefined {
     return { ja: `effort は ${EFFORTS.join('、')} のどれかです。`, en: `effort is one of ${EFFORTS.join(', ')}.` }
   if (factory.agent.harness && !HARNESSES.includes(factory.agent.harness))
     return { ja: `harness は ${HARNESSES.join('、')} のどれかです。`, en: `harness is one of ${HARNESSES.join(', ')}.` }
+  const unfit = factory.improve && improveProblem(factory.improve)
+  if (unfit) return unfit
   const problem = stagesProblem(factory.stages)
   if (problem) return problem
   for (const [name, repo] of Object.entries(factory.repositories)) {

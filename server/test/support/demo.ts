@@ -139,17 +139,36 @@ factory.claude([
 ])
 await reviewed('Rename greet to hello.')
 
+// What Self Improvement proposes. The factory asks by itself once three tasks were sent back, failed or discarded,
+// which the discarded one below makes: from there on the stand-in has this answer.
+const proposes = {
+  prompt: 'to propose changes to its definition',
+  answer: {
+    proposals: [
+      {
+        title: both('検証で lint も走らせる', 'Run the lint in verify too'),
+        problem: both('lint が 1 件のタスクで飛ばされました。', 'The lint was skipped in one task.'),
+        change: both('検証の指示に lint を足します。', 'Adds the lint to the instructions of verify.'),
+        expected: both('飛ばされる検査が減ります。', 'Fewer checks are skipped.'),
+        tasks: [published.id],
+        edits: [{ old: 'title:\n      ja: 検証\n      en: Verify\n', new: 'title:\n      ja: 検証\n      en: Verify and lint\n' }],
+      },
+    ],
+    note: both('5 件のタスクを読みました。', 'Read five tasks.'),
+  },
+}
+
 // One that failed, one that was discarded, and one that is at work for as long as this runs.
 factory.claude([{ stage: 'implement', error: 'API Error: 529 Overloaded', times: 1 }])
 await reviewed('Remove the greeting.')
-factory.claude([])
+factory.claude([proposes])
 const discarded = await reviewed('Add a farewell.')
 await factory.act(discarded, 'discard')
-factory.claude([{ stage: 'implement', hold: 'never', ...worked('greet.js') }])
+factory.claude([{ stage: 'implement', hold: 'never', ...worked('greet.js') }, proposes])
 const working: Task = await factory.request('app', 'Add a test for the greeting.')
 await factory.eventually(() => factory.stages(working.id).some(call => call.kind === 'implement'), 'the last task to be at work')
 
-// The scorers' labels, and a proposal of Self Improvement.
+// The scorers' labels; and the proposal of Self Improvement, which the factory asked for by itself.
 factory.claude([
   {
     prompt: 'You are scoring the results',
@@ -165,27 +184,11 @@ factory.claude([
       ]),
     },
   },
-  {
-    prompt: 'to propose changes to its definition',
-    answer: {
-      proposals: [
-        {
-          title: both('検証で lint も走らせる', 'Run the lint in verify too'),
-          problem: both('lint が 1 件のタスクで飛ばされました。', 'The lint was skipped in one task.'),
-          change: both('検証の指示に lint を足します。', 'Adds the lint to the instructions of verify.'),
-          expected: both('飛ばされる検査が減ります。', 'Fewer checks are skipped.'),
-          tasks: [published.id],
-          edits: [{ old: 'title:\n      ja: 検証\n      en: Verify\n', new: 'title:\n      ja: 検証\n      en: Verify and lint\n' }],
-        },
-      ],
-      note: both('5 件のタスクを読みました。', 'Read five tasks.'),
-    },
-  },
+  proposes,
   { stage: 'implement', hold: 'never' },
 ])
 await post('/api/scores/run')
 await factory.eventually(async () => (await factory.api('/api/scores')).body.run?.running === false, 'the scoring to end')
-await post('/api/improvements/look')
 await factory.eventually(async () => (await factory.api('/api/improvements')).body.look?.running === false, 'the look to end')
 
 const built = existsSync(join(import.meta.dirname, '../../../web/dist/index.html'))

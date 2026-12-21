@@ -71,7 +71,7 @@ function RecentTask({ task, current }: { task: Task; current: boolean }) {
 }
 
 export function AppShell({ route, children }: { route: Route; children: React.ReactNode }) {
-  const { config, tasks, error } = useFactory()
+  const { config, tasks, error, proposals } = useFactory()
   const { theme, setTheme } = useTheme()
   const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
   const waiting = tasks.filter(needsAttention).length
@@ -144,7 +144,7 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
           <NavLink to={{ page: "board" }} current={route.page === "board"} icon={Columns3Icon}>
             {t("shell.frame.board")}
           </NavLink>
-          <NavLink to={{ page: "improve" }} current={route.page === "improve"} icon={TrendingUpIcon}>
+          <NavLink to={{ page: "improve" }} current={route.page === "improve"} icon={TrendingUpIcon} count={proposals}>
             {t("shell.frame.improve")}
           </NavLink>
           <NavLink to={{ page: "journal" }} current={route.page === "journal"} icon={ActivityIcon}>

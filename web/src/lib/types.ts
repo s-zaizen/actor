@@ -347,6 +347,7 @@ export interface FactoryConfig {
   subagents: string | null
   /** Whether the stages' gates hold a task that was not asked otherwise. */
   gates: boolean
+  improve: ImproveSettings
   signedIn: boolean
   /** Saved from the settings page, as opposed to read from `factory.yaml`. */
   custom: boolean
@@ -425,6 +426,27 @@ export interface RoutedProvider {
   output: number
 }
 
+/**
+ * Self improvement as the definition sets it: whether the factory looks at its records by itself, how many tasks
+ * sent back, failed or discarded (`setbacks`) or come to their end (`finished`) start a look (null for a count
+ * that starts none), the most looks it makes by itself in a day, how many days of records a look reads, and the
+ * model a look asks (null for the definition's).
+ */
+export interface ImproveSettings {
+  auto: boolean
+  setbacks: number | null
+  finished: number | null
+  daily: number
+  days: number
+  model: string | null
+}
+
+/** What had the factory look at its records by itself, and how many of them had come. */
+export interface LookCause {
+  kind: "setbacks" | "finished"
+  count: number
+}
+
 /** A change to the definition that Claude Code proposed from the tasks' records. */
 export interface Improvement {
   id: string
@@ -441,6 +463,8 @@ export interface Improvement {
   tasks: { id: string; title: string | null }[]
   /** Replacements in the definition's YAML. */
   edits: { old: string; new: string }[]
+  /** What had the factory make it by itself; none on a proposal the operator asked for. */
+  cause?: LookCause
 }
 
 /** The scorers with what they found in the tasks' results, and how the last scoring went. */
@@ -464,8 +488,20 @@ export interface Scores {
 
 export interface Improvements {
   proposals: Improvement[]
-  /** How the last look at the records went; null when there has been none since the server started. */
-  look: { at: string; running: boolean; found?: number; dropped?: number; note?: Localized; cost?: number; error?: Localized } | null
+  /** How the last look at the records went; null when there has been none. */
+  look: { at: string; running: boolean; found?: number; dropped?: number; note?: Localized; cost?: number; error?: Localized; cause?: LookCause } | null
+  /**
+   * Where the factory stands with looking by itself: whether it does, how much has come since the last look of what
+   * starts one (null for a count that starts none), and whether the looks of the day are used up (`spent`).
+   */
+  auto: {
+    on: boolean
+    setbacks: { have: number; need: number } | null
+    finished: { have: number; need: number } | null
+    daily: number
+    days: number
+    spent: boolean
+  }
   signedIn: boolean
 }
 

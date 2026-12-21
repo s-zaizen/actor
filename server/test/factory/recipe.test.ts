@@ -255,7 +255,7 @@ describe("a repository's recipe", () => {
       assert.deepEqual((await recipeOf('plain')).setup, [])
       assert.ok(!factory.notes(task.id).some(note => /recipe/i.test(note)), factory.notes(task.id).join('\n'))
       assert.equal((await post('/api/recipes/plain/proposal', { accept: true })).status, 404)
-      assert.deepEqual(Object.keys((await factory.api('/api/improvements')).body).sort(), ['look', 'proposals', 'signedIn'])
+      assert.deepEqual(Object.keys((await factory.api('/api/improvements')).body).sort(), ['auto', 'look', 'proposals', 'signedIn'])
     })
   })
 

@@ -9,6 +9,7 @@ import type {
   FactoryConfig,
   FoundSkill,
   Improvements,
+  ImproveSettings,
   ListedModel,
   LlmMetrics,
   LogEntry,
@@ -76,6 +77,7 @@ export const api = {
     harness: string | null
     subagents: string | null
     gates: boolean
+    improve: ImproveSettings
   }) => request<{ ok: true }>("/api/factory", definition),
   /** A repository's own pull request template, read from GitHub. */
   prTemplate: (github: string, base: string) => request<{ path: string; template: string }>("/api/github/pr-template", { github, base }),
@@ -107,6 +109,8 @@ export const api = {
   runScores: () => request<{ ok: true }>("/api/scores/run", {}),
   stopScores: () => request<{ ok: true }>("/api/scores/stop", {}),
   improvements: () => request<Improvements>("/api/improvements"),
+  /** How many proposals wait for an answer. */
+  waitingImprovements: () => request<{ waiting: number }>("/api/improvements/waiting"),
   lookForImprovements: () => request<{ ok: true }>("/api/improvements/look", {}),
   stopLook: () => request<{ ok: true }>("/api/improvements/look/stop", {}),
   approveImprovement: (id: string) => request<{ ok: true }>(`/api/improvements/${id}/approve`, {}),

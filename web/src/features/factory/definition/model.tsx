@@ -100,7 +100,7 @@ export function EffortPicker({
 /**
  * Which model the agent runs: its default, the newest of a family, or one model there is to choose. With
  * `subagents` it chooses the model of the subagents a stage starts, whose default is the stage's own model; with
- * `stage` a stage's own, whose default is the definition's (`inherited`).
+ * `stage` a stage's own, and with `look` the one self improvement asks, whose default is the definition's (`inherited`).
  */
 export function ModelPicker({
   value,
@@ -110,14 +110,14 @@ export function ModelPicker({
 }: {
   value: string | null
   onChange: (next: string | null) => void
-  kind?: "definition" | "subagents" | "stage"
+  kind?: "definition" | "subagents" | "stage" | "look"
   inherited?: string | null
 }) {
   const { models, error } = useModels()
   const unset =
     kind === "subagents"
       ? t("definition.model.sameAsStage")
-      : kind === "stage"
+      : kind === "stage" || kind === "look"
         ? t("definition.model.asDefinition", { value: inherited ?? t("definition.model.default") })
         : t("definition.model.default")
   // Only the families the account has; all of them while the list is not there.
@@ -125,17 +125,27 @@ export function ModelPicker({
   const listed = value === null || aliases.includes(value) || models?.some(model => model.id === value)
   return (
     <Choice
-      label={kind === "subagents" ? t("definition.model.labelSubagents") : kind === "stage" ? t("definition.model.labelStage") : t("definition.model.label")}
+      label={
+        kind === "subagents"
+          ? t("definition.model.labelSubagents")
+          : kind === "stage"
+            ? t("definition.model.labelStage")
+            : kind === "look"
+              ? t("definition.improve.model")
+              : t("definition.model.label")
+      }
       help={
         kind === "subagents"
           ? t("definition.model.helpSubagents")
           : kind === "stage"
             ? t("definition.model.helpStage")
-            : error
-              ? t("definition.model.aliasesStill", { error })
-              : models
-                ? t("definition.model.helpListed")
-                : t("definition.model.helpLoading")
+            : kind === "look"
+              ? t("definition.improve.modelHelp")
+              : error
+                ? t("definition.model.aliasesStill", { error })
+                : models
+                  ? t("definition.model.helpListed")
+                  : t("definition.model.helpLoading")
       }
       value={value}
       onChange={onChange}

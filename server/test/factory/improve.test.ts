@@ -211,7 +211,9 @@ describe("what the server asks Claude Code about the tasks' records", () => {
       assert.match(prompt, /- rejected \(the operator wrote: Haiku will do\.\): Use Sonnet — Runs on a smaller model\./)
       assert.match(prompt, /- reverted: Use Opus — /)
       assert.equal((await factory.api('/api/improvements/look/stop', { method: 'POST' })).status, 200)
-      assert.equal((await factory.api('/api/improvements')).body.look, null)
+      // Nothing is left of the look that was stopped: the last one on record is the one that answered.
+      const { look } = (await factory.api('/api/improvements')).body
+      assert.deepEqual({ running: look.running, found: look.found, cost: look.cost }, { running: false, found: 2, cost: 0.9 })
     })
 
     it('notes in the journal what it proposed and what was written into the definition', async () => {

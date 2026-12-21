@@ -64,6 +64,7 @@ const factoryYaml = (factory: Factory) =>
       ),
       agent: factory.agent,
       ...(factory.gates === false ? { gates: false } : {}),
+      ...(factory.improve ? { improve: factory.improve } : {}),
       stages: factory.stages.map(written),
     },
     // No folding: a prompt keeps the line breaks it was written with.

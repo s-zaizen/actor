@@ -109,6 +109,13 @@ export function ReviewCard({
         </h2>
         <span className="text-xs text-muted-foreground">{timeAgo(proposal.created_at)}</span>
       </div>
+      {/* Made without being asked for: what had come that had the factory make it. */}
+      {proposal.cause && (
+        <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
+          <span className="label border px-1.5 py-0.5 text-foreground">{t("improve.auto.cause")}</span>
+          {t(proposal.cause.kind === "setbacks" ? "improve.auto.causeSetbacks" : "improve.auto.causeFinished", { count: proposal.cause.count })}
+        </p>
+      )}
       <Body proposal={proposal} />
       <p className="max-w-prose text-sm text-muted-foreground">{t("improve.effect")}</p>
       <footer className="border-t pt-5">

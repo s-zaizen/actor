@@ -5,8 +5,8 @@ import { readRecipe, removeRecipe, saveRecipe } from '../recipes.ts'
 import { claudeToken, ghEnv, repositoryEnv, saveRepositoryEnv } from '../../core/credentials.ts'
 import { run } from '../../core/exec.ts'
 import { DEFAULT_TEMPLATE, DEFAULT_TITLE_RULE } from '../../core/template.ts'
-import { flowOf, labelOf, parseFactory, parseGithub, PR_LABEL, repositoryOf, stagesOf } from '../../core/factory.ts'
-import type { Factory } from '../../core/factory.ts'
+import { flowOf, IMPROVE, improveOf, labelOf, parseFactory, parseGithub, PR_LABEL, repositoryOf, stagesOf } from '../../core/factory.ts'
+import type { Factory, Improve } from '../../core/factory.ts'
 import { inLanguage, mapped, readLocalized, said } from '../../core/i18n.ts'
 import type { Localized } from '../../core/i18n.ts'
 import { ENV_NAME, requested } from '../../core/recipe.ts'
@@ -44,6 +44,8 @@ routes.get('/api/config', c => {
     subagents: factory.agent.subagents ?? null,
     // Whether the stages' gates hold a task that was not asked otherwise.
     gates: factory.gates !== false,
+    // Self improvement in full: when the factory looks at its records by itself, and what a look reads.
+    improve: improveOf(factory),
     signedIn: Boolean(claudeToken()),
     // Saved from the settings page, as opposed to read from factory.yaml.
     custom: factoryIsCustom(),
@@ -52,6 +54,30 @@ routes.get('/api/config', c => {
     prTitleDefault: DEFAULT_TITLE_RULE,
   })
 })
+
+/** Self improvement as the definition keeps it: only what differs from `IMPROVE`, so a definition that changes nothing says nothing. */
+function written(improve: {
+  auto?: boolean
+  setbacks?: number | null
+  finished?: number | null
+  daily?: number
+  days?: number
+  model?: string | null
+}): Improve | undefined {
+  // A count the page turned off comes as null; one it does not know is left as usual.
+  const count = (own: number | null | undefined, usual: number) =>
+    own === null ? { value: false as const } : own !== undefined && own !== usual ? { value: own } : undefined
+  const setbacks = count(improve.setbacks, IMPROVE.setbacks)
+  const finished = count(improve.finished, IMPROVE.finished)
+  const kept: Improve = {
+    ...(improve.auto === false ? { auto: false as const } : {}),
+    ...(setbacks || finished ? { after: { ...(setbacks ? { setbacks: setbacks.value } : {}), ...(finished ? { finished: finished.value } : {}) } } : {}),
+    ...(improve.daily !== undefined && improve.daily !== IMPROVE.daily ? { daily: improve.daily } : {}),
+    ...(improve.days !== undefined && improve.days !== IMPROVE.days ? { days: improve.days } : {}),
+    ...(improve.model?.trim() ? { model: improve.model.trim() } : {}),
+  }
+  return Object.keys(kept).length ? kept : undefined
+}
 
 routes.post('/api/factory', async c => {
   const body = (await c.req.json()) as {
@@ -62,6 +88,7 @@ routes.post('/api/factory', async c => {
     subagents?: string | null
     stages?: Factory['stages']
     gates?: boolean
+    improve?: { auto?: boolean; setbacks?: number | null; finished?: number | null; daily?: number; days?: number; model?: string | null }
   }
   const repositories: Factory['repositories'] = {}
   const before = loadFactory()
@@ -120,6 +147,8 @@ routes.post('/api/factory', async c => {
       ...(body.subagents?.trim() ? { subagents: body.subagents.trim() } : {}),
     },
     ...(body.gates === false ? { gates: false as const } : {}),
+    // A page loaded before self improvement had settings sends none: they stay as the definition has them.
+    ...((body.improve ? written(body.improve) : before.improve) ? { improve: body.improve ? written(body.improve) : before.improve } : {}),
     // A title comes as one text or as a map of the languages, and is kept as it came.
     stages: (body.stages ?? []).map(stage => ({
       id: stage.id,
