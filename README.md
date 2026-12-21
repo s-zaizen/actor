@@ -4,6 +4,10 @@
 
 ## Demo
 
+[![actor in 44 seconds: a request, the stages, the review, the board and Self Improvement](docs/demo/intro.jpg)](docs/demo/intro.mp4)
+
+▶ [actor in 44 seconds](docs/demo/intro.mp4): a request, the stages, the review and the pull request, the board, and the factory improving itself. The film is an illustration drawn in HTML ([how it is made](docs/demo/film/README.md)), not a recording.
+
 The pictures show the factory `npm run demo` starts: stand-ins for Docker, Claude Code and GitHub, with tasks in the states a real one has.
 
 ### Home
