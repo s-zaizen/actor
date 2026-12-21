@@ -122,7 +122,8 @@ function begin(task: Task, entry: Reentry, { node, resources, pool, ceiling }: P
           ? `## Note from actor\n\nThis stage was started before and ended early: ${entry.from!.error.split('\n')[0]}\nWhat you did then is in this session. Look at the state it left and carry on from there; do not repeat what is already done.`
           : '',
     },
-    message => relay(task.id, repo.github, message),
+    // A run the task was taken from (stopped while its node was away) has nothing more to say about it.
+    message => running.get(task.id)?.handle === handle && relay(task.id, repo.github, message),
   )
   follow(task.id, repo.github, node.name, resources, handle)
 }
@@ -188,6 +189,8 @@ async function pump(): Promise<void> {
         drop()
         // Its containers may be on their way down for the wait it just left.
         await resting.get(task.id)
+        // Stopped or discarded in that while: it is no longer in the queue, and must not be started.
+        if (getTask(task.id)?.status !== 'queued') continue
         begin(task, entry, placed)
       } catch (error) {
         drop()
@@ -204,7 +207,7 @@ async function pump(): Promise<void> {
  * at, or sent back with comments no stage has heard yet. Read from its events, since the failure may have come in a later
  * run's preparation.
  */
-function interrupted(task: Task): Reentry {
+function interrupted(task: Pick<Task, 'id' | 'error'>): Reentry {
   for (const event of eventsAfter(task.id, 0).reverse()) {
     const data = event.data as { type?: string; level?: string; text?: Localized; queued?: boolean; after?: string; attachments?: Attachment[] }
     if (data.type !== 'actor') continue
@@ -271,7 +274,9 @@ const STOPPED: Localized = { ja: '止めました。', en: 'Stopped.' }
 export function stop(taskId: string): void {
   const job = running.get(taskId)
   if (job && !isThere(job.node)) {
-    // Nobody is there to stop it; the task is given up here, whatever the node still does.
+    // Nobody is there to stop it; the task is given up here, whatever the node still does. The stop waits for the
+    // node all the same: back, it ends the run, and nothing that run says changes the task any more.
+    job.handle.tell({ type: 'stop' })
     running.delete(taskId)
     note(
       taskId,
@@ -366,8 +371,10 @@ export async function publish(taskId: string): Promise<void> {
 
 export async function discard(taskId: string): Promise<void> {
   const job = running.get(taskId)
+  // A run on a node that is away may never end; the task is not kept waiting for it.
+  const ends = job && isThere(job.node)
   stop(taskId)
-  await job?.handle.done.catch(() => {})
+  if (ends) await job.handle.done.catch(() => {})
   const task = set(taskId, { status: 'discarded', stage: null })
   removeAttachments(taskId)
   // Never placed, it left nothing anywhere.
@@ -405,18 +412,23 @@ function adopt(node: string, job: Report, handle: Handle): void {
   const task = job.task ? getTask(job.task) : undefined
   if (!task || running.has(task.id) || !['preparing', 'running'].includes(task.status)) return
   const github = loadFactory().repositories[task.repo]?.github ?? ''
-  listen(job.id, message => relay(task.id, github, message))
+  listen(job.id, message => running.get(task.id)?.handle === handle && relay(task.id, github, message))
   follow(task.id, github, node, job.resources ?? requested(readRecipe(github)), handle)
 }
 
 /**
- * Pick up after a restart. Tasks that waited for a node wait again. A task that
+ * Pick up after a restart. Tasks that waited for a node wait again, each for what it waited for: sent back with the
+ * operator's words, let go on after a stage, or run again after a failure, as its record says. A task that
  * was at work is still at work on its node, whose agent says so within a
  * minute; one no agent claims by then has been lost.
  */
 export function resume(): void {
   for (const task of listTasks()) {
-    if (task.status === 'queued') waiting.push({ taskId: task.id })
+    if (task.status === 'queued') {
+      const where = interrupted(task)
+      // Going on from a stage needs the session that stage was in, as `start` asks of a failed task.
+      waiting.push({ taskId: task.id, ...('from' in where && !task.session_id ? {} : where) })
+    }
     // The commit and the pull request may have been made; the operator looks and approves again if not.
     if (task.status === 'publishing')
       set(task.id, {

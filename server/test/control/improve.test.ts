@@ -422,6 +422,53 @@ describe('the looks the factory makes by itself', () => {
     assert.deepEqual(lookOnRecord(), { at: iso(2), running: false, found: 1, dropped: 0 })
   })
 
+  it('count a task once, however many lines the journal has about it', () => {
+    // Discarding a task fails it first; this one was sent back twice before.
+    sentBack('auto-twice', 0)
+    at(1)
+    record('info', 'server', 'rework', { ja: 'auto-twice: 差し戻し', en: 'auto-twice: sent back' }, { task: 'auto-twice' })
+    at(2)
+    set('auto-twice', { status: 'failed' })
+    set('auto-twice', { status: 'discarded' })
+    // One that failed, was run again and then came to its end is one task that ended.
+    ended('auto-again', 3, 'failed')
+    at(4)
+    set('auto-again', { status: 'done' })
+    assert.deepEqual(
+      [standing().setbacks, standing().finished],
+      [
+        { have: 2, need: 3 },
+        { have: 2, need: 10 },
+      ],
+    )
+  })
+
+  it('do not make again that day a look of their own that the operator stopped', async () => {
+    ended('auto-s1', 0, 'failed')
+    ended('auto-s2', 1, 'failed')
+    ended('auto-s3', 2, 'failed')
+    at(5)
+    consider()
+    const cause = { kind: 'setbacks', count: 3 }
+    assert.deepEqual(lastLook(), { at: iso(5), running: true, cause })
+    stopLook()
+    await settled()
+    assert.equal(lastLook(), undefined)
+    const [line] = listLogs()
+    assert.deepEqual(
+      [line.text, line.data],
+      [
+        { ja: '自己改善（自動）: 止めました', en: 'Self improvement (by itself): stopped' },
+        { look: iso(5), stopped: true, cause },
+      ],
+    )
+    // What had come still stands, the day's look is used up, and the stopped look is not the one the page tells of.
+    assert.deepEqual([standing().setbacks, standing().spent, lookOnRecord()], [{ have: 3, need: 3 }, true, undefined])
+    at(6)
+    consider()
+    assert.equal(lastLook(), undefined)
+  })
+
   it('make one once enough has come, say in the journal that the factory made it, and make no second one that day', async () => {
     ended('auto-e', 0, 'failed')
     ended('auto-f', 1, 'failed')
@@ -483,6 +530,17 @@ describe('the looks the factory makes by itself', () => {
   })
 })
 
+describe('a look whose start fails', () => {
+  it('is not left as under way: the next one can be started', () => {
+    // A proposal kept from before without its title is what the question to the model cannot be written from.
+    at(0)
+    addImprovement('broken', { problem: { ja: '問題', en: 'A problem.' }, tasks: [], edits: [] } as never)
+    assert.throws(() => startLook())
+    assert.equal(lastLook()?.running ?? false, false)
+    assert.throws(() => startLook())
+  })
+})
+
 describe('waiting', () => {
   it('counts the proposals the operator has not answered', () => {
     const before = waiting()
@@ -532,6 +590,37 @@ describe('the figure a change is measured by', () => {
       need: 5,
       before: { value: 3, count: 4 },
       after: { value: 5, count: 2 },
+    })
+  })
+  it("is counted, where it is a stage's, over that stage's runs of tasks, and not over a repeat's", () => {
+    const ran = (id: string, minute: number, cost: number) => {
+      at(minute)
+      record(
+        'info',
+        'server',
+        'stage',
+        { ja: 'x', en: 'x' },
+        { task: id, data: { stage: 'implement', seconds: 30, cost, repo: 'app', version: { instructions: 'h', model: 'm', effort: null } } },
+      )
+    }
+    at(0)
+    asked('staged-a')
+    ran('staged-a', 1, 1)
+    // Approved at minute 10. One task runs the stage afterwards; the rest are repeats of the first one on another model.
+    at(11)
+    asked('staged-b')
+    ran('staged-b', 12, 2)
+    for (const [index, id] of ['staged-r1', 'staged-r2'].entries()) {
+      at(13 + index)
+      createTask({ id, title: id, prompt: 'Change it.', repo: 'app', hold: null, model: 'another-model', effort: null, repeats: 'staged-a' })
+      ran(id, 14 + index, 9)
+    }
+    at(20)
+    assert.deepEqual(watchOf('staged', { metric: 'stage_cost', stage: 'implement' }, iso(10), 3, 14, true), {
+      have: 1,
+      need: 3,
+      before: { value: 1, count: 1 },
+      after: { value: 2, count: 1 },
     })
   })
 })

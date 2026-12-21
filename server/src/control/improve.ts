@@ -298,6 +298,19 @@ function stageTitles(factory: Factory): Map<string, Localized> {
   return titles
 }
 
+const isText = (value: unknown): value is Text =>
+  typeof value === 'object' && value !== null && typeof (value as Text).ja === 'string' && typeof (value as Text).en === 'string'
+
+/** Whether an answer's proposal has every part the pages and the approval read. */
+const wellFormed = (proposal: Proposal): boolean =>
+  typeof proposal === 'object' &&
+  proposal !== null &&
+  [proposal.title, proposal.problem, proposal.change, proposal.expected].every(isText) &&
+  Array.isArray(proposal.tasks) &&
+  proposal.tasks.every(id => typeof id === 'string') &&
+  Array.isArray(proposal.edits) &&
+  proposal.edits.every(edit => typeof edit?.old === 'string' && typeof edit?.new === 'string')
+
 /** A look's line in the journal says by whom it was made. */
 const BY_ITSELF: Text = { ja: '自己改善（自動）', en: 'Self improvement (by itself)' }
 const ASKED: Text = { ja: '自己改善', en: 'Self improvement' }
@@ -308,12 +321,14 @@ const ASKED: Text = { ja: '自己改善', en: 'Self improvement' }
  */
 export function startLook(cause?: Cause): Localized | undefined {
   if (look?.running) return { ja: 'いま提案を作っているところです。', en: 'Proposals are being made right now.' }
-  const began: Look = { at: new Date().toISOString(), running: true, ...(cause ? { cause } : {}) }
-  look = began
+  // Read before the look counts as under way: a definition that cannot be read must not leave one running for ever.
   const definition = factoryText()
   const { days, model } = improveOf(loadFactory())
+  const question = prompt(definition, days)
+  const began: Look = { at: new Date().toISOString(), running: true, ...(cause ? { cause } : {}) }
+  look = began
   const who = cause ? BY_ITSELF : ASKED
-  void ask(prompt(definition, days), model ?? undefined)
+  void ask(question, model ?? undefined)
     .then(({ output, cost }) => {
       // Stopped by the operator while the answer was on its way: nothing is kept of it.
       if (look !== began) return
@@ -321,6 +336,8 @@ export function startLook(cause?: Cause): Localized | undefined {
       const stages = [...stageTitles(parseFactory(definition)).keys()]
       let found = 0
       output.proposals.forEach((proposal, index) => {
+        // A model that is not held to the form may leave a part out; such a proposal could be neither shown nor approved.
+        if (!wellFormed(proposal)) return
         // A proposal whose edits do not fit the definition it was made for cannot be approved either.
         if ('problem' in edited(definition, proposal.edits)) return
         // A measure that names no figure there is, or a stage there is not, is left out: the change is then not judged.
@@ -362,19 +379,26 @@ export function startLook(cause?: Cause): Localized | undefined {
   return undefined
 }
 
-/** End the look that is under way. What it had read so far is lost, and so is what it cost. */
+/**
+ * End the look that is under way. What it had read so far is lost, and so is what it cost. One the factory made by
+ * itself leaves a line saying it was stopped: it counts among the day's looks, or what started it would start it
+ * again within the minute.
+ */
 export function stopLook(): void {
   if (!look?.running) return
+  const { at, cause } = look
   look = undefined
   endLook?.()
+  if (cause)
+    record('info', 'server', 'improve', { ja: `${BY_ITSELF.ja}: 止めました`, en: `${BY_ITSELF.en}: stopped` }, { data: { look: at, stopped: true, cause } })
 }
 
 /** A look as the journal has it: when it began, how it ended, and what had the factory make it. */
-type Recorded = { look?: string; found?: number; dropped?: number; cost?: number; note?: Localized; error?: Localized; cause?: Cause }
+type Recorded = { look?: string; found?: number; dropped?: number; cost?: number; note?: Localized; error?: Localized; cause?: Cause; stopped?: boolean }
 
 /**
- * The looks that ended since a time, oldest first. A look that was stopped left no line; one from before its line
- * said when it began is taken to have begun when it ended.
+ * The looks that ended since a time, oldest first. A look the operator asked for and stopped left no line; one from
+ * before its line said when it began is taken to have begun when it ended.
  */
 const looksSince = (since: number) =>
   logsSince('improve', new Date(since).toISOString())
@@ -386,7 +410,9 @@ const looksSince = (since: number) =>
 
 /** How the last look ended, by the journal: what `lastLook` no longer knows after a restart. */
 export function lookOnRecord(): Look | undefined {
-  const last = looksSince(Date.now() - 90 * DAY).at(-1)
+  const last = looksSince(Date.now() - 90 * DAY)
+    .filter(entry => !entry.stopped)
+    .at(-1)
   if (!last) return undefined
   const { look: at, ...rest } = last
   return { at, running: false, ...rest }
@@ -399,7 +425,7 @@ export function lookOnRecord(): Look | undefined {
 function signs(days: number): { setbacks: number; finished: number } {
   const from = Date.now() - days * DAY
   const answered = looksSince(from)
-    .filter(entry => !entry.error)
+    .filter(entry => !entry.error && !entry.stopped)
     .at(-1)
   const since = new Date(Math.max(from, answered ? Date.parse(answered.look) : 0)).toISOString()
   const repeats = new Set(
@@ -407,10 +433,13 @@ function signs(days: number): { setbacks: number; finished: number } {
       .filter(task => task.repeats)
       .map(task => task.id),
   )
-  const counted = (kind: string) => logsSince(kind, since).filter(entry => !entry.task_id || !repeats.has(entry.task_id))
-  const ends = counted('status').map(entry => (entry.data as { to?: string } | null)?.to)
-  const lost = ends.filter(to => to === 'failed' || to === 'discarded').length
-  return { setbacks: counted('rework').length + lost, finished: lost + ends.filter(to => to === 'done').length }
+  // Tasks are counted, not the lines about them: one that failed and was then discarded is one task, and so is one sent back twice.
+  const tasks = (kind: string, ...to: string[]) =>
+    logsSince(kind, since)
+      .filter(entry => entry.task_id && !repeats.has(entry.task_id) && (to.length === 0 || to.includes((entry.data as { to?: string } | null)?.to ?? '')))
+      .map(entry => entry.task_id!)
+  const lost = tasks('status', 'failed', 'discarded')
+  return { setbacks: new Set([...tasks('rework'), ...lost]).size, finished: new Set([...lost, ...tasks('status', 'done')]).size }
 }
 
 /** The looks the factory made by itself in the last day, whether or not they gave an answer: a look that fails is not made again at once. */

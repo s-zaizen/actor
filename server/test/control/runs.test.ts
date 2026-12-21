@@ -29,6 +29,27 @@ describe('stageRuns', () => {
     )
   })
 
+  it('goes on through a question to the task and its answer, which may come while a later stage runs', () => {
+    const runs = stageRuns([
+      begins('plan'),
+      result('plan', 's1', 1),
+      event(null, { type: 'actor', level: 'question', text: 'Why this way?' }),
+      begins('implement'),
+      event('implement', { type: 'assistant' }),
+      // Asked in the review, answered once the task had been sent back and was at work again.
+      event(null, { type: 'actor', level: 'answer', text: 'Because of the tests.' }),
+      event('implement', { type: 'assistant' }),
+      result('implement', 's1', 2.5),
+    ])
+    assert.deepEqual(
+      runs.map(run => [run.stage, run.events.length, run.cost]),
+      [
+        ['plan', 1, 1],
+        ['implement', 3, 1.5],
+      ],
+    )
+  })
+
   it('gives each run its share of what a continued session reports in all', () => {
     const runs = stageRuns([begins('plan'), result('plan', 's1', 1.5), begins('implement'), result('implement', 's1', 4), result('implement', 's1', 5)])
     assert.deepEqual(

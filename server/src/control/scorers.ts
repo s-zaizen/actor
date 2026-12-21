@@ -161,7 +161,8 @@ export function startScoring(): Localized | undefined {
   const due = waiting(scorers).slice(0, MOST)
   const flows = due.map(entry => entry.flow)
   if (flows.length === 0) return { ja: '採点するタスクがありません。', en: 'There is no task to score.' }
-  run = { at: new Date().toISOString(), running: true }
+  const began: Run = { at: new Date().toISOString(), running: true }
+  run = began
   const text = [
     INSTRUCTIONS,
     `## The scorers\n\n${scorers.map(scorer => `- \`${scorer.id}\` (${scorer.title.en}): ${scorer.criteria}`).join('\n')}`,
@@ -169,6 +170,8 @@ export function startScoring(): Localized | undefined {
   ].join('\n\n')
   void consult<{ scores?: { task: string; scorer: string; label: ScoreRow['label']; reason: Text }[] }>(text, schemaFor(scorers), end => (endRun = end))
     .then(({ output, cost }) => {
+      // Stopped by the operator while the answer was on its way, or stopped and started again: nothing is kept of it.
+      if (run !== began) return
       const asked = new Set(due.flatMap(entry => entry.scorers.map(scorer => `${entry.flow.id} ${scorer.id}`)))
       let scored = 0
       for (const score of output.scores ?? []) {
@@ -176,7 +179,7 @@ export function startScoring(): Localized | undefined {
         saveScore(score.task, score.scorer, score.label, score.reason)
         scored++
       }
-      run = { at: run!.at, running: false, scored, cost }
+      run = { at: began.at, running: false, scored, cost }
       record(
         'info',
         'server',
@@ -187,8 +190,8 @@ export function startScoring(): Localized | undefined {
     })
     .catch(cause => {
       // Stopped by the operator: that is not a failure to report.
-      if (!run?.running) return
-      run = { at: run!.at, running: false, error: said(cause) }
+      if (run !== began) return
+      run = { at: began.at, running: false, error: said(cause) }
       record('error', 'server', 'score', {
         ja: `採点できませんでした: ${inLanguage(said(cause), 'ja')}`,
         en: `Scoring failed: ${inLanguage(said(cause), 'en')}`,

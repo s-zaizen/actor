@@ -62,6 +62,31 @@ describe('the server restarts while its node works on', () => {
     })
   })
 
+  it('starts a task that was sent back and waited for room where it was sent back to, with the words', async () => {
+    worker.claude([{ stage: 'implement', write: { 'greet.js': 'export const greet = name => `Hello, ${name}?!`\n' } }])
+    let sentBack = await factory.until((await factory.request('app', 'Add both marks.')).id, 'review')
+    // Another task takes the node's room and holds it.
+    worker.claude([
+      { stage: 'implement', prompt: 'Add a colon', hold: 'colon', times: 1 },
+      { stage: 'implement', write: { 'greet.js': 'export const greet = name => `Hello, ${name}!?`\n' } },
+    ])
+    const atWork = await factory.request('app', 'Add a colon.')
+    await factory.eventually(() => worker.stages(atWork.id).some(call => call.kind === 'implement'), 'the implement stage to start')
+    await factory.act(sentBack, 'message', { text: 'The other way round.' })
+    await factory.eventually(() => factory.notes(sentBack.id).some(note => note.includes('Waiting for room')), 'the sent-back task to wait')
+    await factory.restart()
+    worker.release('colon')
+    await factory.until(atWork.id, 'review')
+    sentBack = await factory.until(sentBack.id, 'review')
+    const calls = worker.stages(sentBack.id)
+    // Planning is not repeated, and the stage it starts with hears what the operator wrote.
+    assert.deepEqual(
+      calls.map(call => call.kind),
+      ['plan', 'implement', 'verify', 'implement', 'verify'],
+    )
+    assert.match(calls[3].prompt as string, /The other way round\./)
+  })
+
   it('keeps a task that waits for review, and can still open its pull request', async () => {
     worker.claude([{ stage: 'implement', write: { 'greet.js': 'export const greet = name => `Hi, ${name}`\n' } }])
     let task = await factory.until((await factory.request('app', 'Say hi.')).id, 'review')

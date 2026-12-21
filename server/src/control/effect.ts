@@ -1,5 +1,5 @@
 import { consult, cut, taskRecord } from './consult.ts'
-import { getImprovement, keepImprovement, listImprovements, logsSince } from './db.ts'
+import { getImprovement, keepImprovement, listImprovements, listTasks, logsSince } from './db.ts'
 import type { ImprovementRow } from './db.ts'
 import { loadFactory } from './definition.ts'
 import { analyticsOver } from './flows.ts'
@@ -80,8 +80,16 @@ function values(
   const from = since - days * DAY
   if (measure.stage) {
     type Run = { stage?: string; seconds?: number | null; cost?: number | null; version?: { model: string | null; effort: string | null } | null }
+    // A repeat is a measurement on a model of its own, and says nothing about the change: its runs are left out here
+    // as its task is left out of the figures of tasks.
+    const repeats = new Set(
+      listTasks()
+        .filter(task => task.repeats)
+        .map(task => task.id),
+    )
     const runs = logsSince('stage', new Date(from).toISOString())
-      .map(entry => ({ ended: Date.parse(entry.at), task: entry.task_id ?? '', run: entry.data as Run }))
+      .filter(entry => entry.task_id && !repeats.has(entry.task_id))
+      .map(entry => ({ ended: Date.parse(entry.at), task: entry.task_id!, run: entry.data as Run }))
       .filter(({ run }) => run.stage === measure.stage && run.seconds !== null && run.seconds !== undefined)
       // A run is of the definition it began under.
       .map(({ ended, task, run }) => ({

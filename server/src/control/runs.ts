@@ -50,6 +50,9 @@ export function stageRuns(events: TaskEvent[]): StageRun[] {
   const used = new Map<string, Record<string, ModelUsage>>()
   for (const event of events) {
     const data = event.data as { type?: string; level?: string; text?: Localized }
+    // A question to the task and its answer stand where the question was asked, and the answer comes when the model
+    // has it: by then the task may be in a later stage, whose run they are no part of and do not end.
+    if (data.type === 'actor' && (data.level === 'question' || data.level === 'answer')) continue
     if (data.type === 'actor' && data.level === 'stage' && event.stage) {
       current = { stage: event.stage, title: data.text ?? event.stage, seq: event.seq, events: [] }
       runs.push(current)
