@@ -327,14 +327,21 @@ export const definition = {
     daysAfter: "日",
     model: "提案を作るモデル",
     modelHelp: "空のときは、定義のモデルを使います。",
+    effects: "効果の判定",
+    effect: "承認した変更の効果を判定する",
+    effectHelp:
+      "承認のあと、タスクがたまったところで、その変更が効いたかをモデルに判定させます。変更 1 つにつき 1 回、提案を作るモデルを呼びます。切ると、承認したあとは何もしません。",
+    effectAfter: "判定までのタスク数",
+    effectAfterHelp:
+      "ワークフローの費用や時間で測る変更は、そのワークフローを通ったタスクを数えます。ほかは、承認のあとに依頼されたタスクを数えます。少ないほど早く分かり、揺れに弱くなります。",
     approval: "承認",
     approvalText: "提案は、人が承認するまで定義に入りません。",
-    approvalHelp: "ここは設定できません。定義の変更はすべてのタスクに効くので、自動では入れません。",
+    approvalHelp: "ここは設定できません。定義の変更はすべてのタスクに効くので、自動では入れません。効かなかった変更を戻すのも、人が決めます。",
     fixed: "固定",
   },
   yaml: {
     label: "定義（YAML）",
-    help: "repositories（名前ごとに github、base、pr_template）、agent.model、agent.effort、agent.subagents、gates（false で確認条件を判断しない）、improve（自己改善: auto、after.setbacks、after.finished、daily、days、model）、stages（id、title、instructions）を書きます。コメントも含めて書いたとおりに保存されます。",
+    help: "repositories（名前ごとに github、base、pr_template）、agent.model、agent.effort、agent.subagents、gates（false で確認条件を判断しない）、improve（自己改善: auto、after.setbacks、after.finished、daily、days、model、effect.after）、stages（id、title、instructions）を書きます。コメントも含めて書いたとおりに保存されます。",
     save: "YAML を保存",
     saving: "保存中…",
     discard: "変更を捨てる",

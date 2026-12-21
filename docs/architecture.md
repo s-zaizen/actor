@@ -168,6 +168,7 @@ flowchart LR
 ```
 
 - A look starts by itself once enough tasks were sent back, failed or discarded, or came to their end, since the last one (`improve` in the definition; the journal's lines are what is counted), and when the operator asks for it on the Self Improvement page. It reads the last 14 days, the tasks that were sent back or lost first.
+- An approved proposal is watched: after ten tasks the figure it named is compared before and after, and a model judges whether the change worked (`control/effect.ts`). One that did nothing or harm is put to the operator.
 - A proposal to the definition is a replacement in its YAML. One whose text no longer stands in the definition cannot be approved; an approved one can be taken out again.
 - What is improved is the factory itself: the definition every repository's tasks run on. A repository's recipe is no part of it, and changes only by the operator's hand.
 

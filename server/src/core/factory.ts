@@ -114,14 +114,22 @@ export interface Improve {
   days?: number
   /** The model a look asks; the definition's `agent` model when left out. */
   model?: string
+  /**
+   * How many tasks have to come after a change is approved for the factory to judge whether it did what it was
+   * made for (`control/effect.ts`). `false`: approved changes are not judged.
+   */
+  effect?: { after?: number } | false
 }
 
 /** Self improvement where the definition says nothing about it. */
-export const IMPROVE = { setbacks: 3, finished: 10, daily: 1, days: 14 } as const
+export const IMPROVE = { setbacks: 3, finished: 10, daily: 1, days: 14, effect: 10 } as const
 
-/** Self improvement in full: what the definition sets, and `IMPROVE` for the rest. A count that starts no look is null. */
+/**
+ * Self improvement in full: what the definition sets, and `IMPROVE` for the rest. A count that starts no look is
+ * null, and so is `effect` where approved changes are not judged.
+ */
 export function improveOf(factory: Pick<Factory, 'improve'>) {
-  const { auto, after, daily, days, model } = factory.improve ?? {}
+  const { auto, after, daily, days, model, effect } = factory.improve ?? {}
   const count = (own: number | false | undefined, usual: number) => (own === false ? null : (own ?? usual))
   return {
     auto: auto !== false,
@@ -130,18 +138,20 @@ export function improveOf(factory: Pick<Factory, 'improve'>) {
     daily: daily ?? IMPROVE.daily,
     days: days ?? IMPROVE.days,
     model: model ?? null,
+    effect: effect === false ? null : (effect?.after ?? IMPROVE.effect),
   }
 }
 
 /** Self improvement as it is written: a count as a number, or `false` (or 0) for none. */
 function readImprove(raw: unknown): Improve | undefined {
   if (!raw || typeof raw !== 'object') return undefined
-  const { auto, after, daily, days, model } = raw as {
+  const { auto, after, daily, days, model, effect } = raw as {
     auto?: unknown
     after?: { setbacks?: unknown; finished?: unknown } | null
     daily?: unknown
     days?: unknown
     model?: unknown
+    effect?: { after?: unknown } | false | null
   }
   // Checked by `factoryProblem`, which says what a count may be.
   const count = (value: unknown): number | false => (value === false || value === 0 ? false : Number(value))
@@ -155,6 +165,11 @@ function readImprove(raw: unknown): Improve | undefined {
     ...(daily !== undefined && daily !== null ? { daily: Number(daily) } : {}),
     ...(days !== undefined && days !== null ? { days: Number(days) } : {}),
     ...(model ? { model: String(model).trim() } : {}),
+    ...(effect === false
+      ? { effect: false as const }
+      : effect?.after !== undefined && effect.after !== null
+        ? { effect: { after: Number(effect.after) } }
+        : {}),
   }
   return Object.keys(improve).length ? improve : undefined
 }
@@ -305,6 +320,11 @@ function improveProblem(improve: Improve): Localized | undefined {
     return { ja: '自己改善を自動で作る回数は、1 日に 1 回から 24 回までです。', en: 'Self improvement makes from 1 to 24 looks a day by itself.' }
   if (!whole(improve.days, 90))
     return { ja: '自己改善が読む記録は、直近 1 日から 90 日までです。', en: 'Self improvement reads the records of the last 1 to 90 days.' }
+  if (improve.effect && !whole(improve.effect.after, 1000))
+    return {
+      ja: '自己改善の効果を判定するまでのタスク数は、1 から 1000 までの整数です。',
+      en: 'Self improvement judges the effect of a change after a whole number of tasks, from 1 to 1000.',
+    }
   if (improve.model && /\s/.test(improve.model))
     return { ja: '自己改善のモデル名に空白は使えません。', en: 'The model name of self improvement cannot have spaces.' }
   return undefined

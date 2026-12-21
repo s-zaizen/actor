@@ -41,7 +41,17 @@ Nothing changes until the operator approves a proposal. An approved one is writt
 
 The factory makes a look by itself once enough has come since the last one that gave an answer: three tasks sent back, failed or discarded, or ten tasks that came to their end (a pull request opened, failed, or discarded). Repeats are not counted. It makes one such look a day at most; the operator can ask for one at any time on the page, which is not counted. A proposal the factory made by itself says what had it look, and the navigation shows how many proposals wait. The page says how far the counts are from the next look.
 
-`improve` in the definition sets this, and the settings page has it under Self Improvement. What is left out is as written here:
+### Whether a change worked
+
+A proposal names the one figure it should lower, its measure: the cost or the time of one run of a stage, the cost of a task, the share of the tasks sent back, or the share that failed or were discarded. The page shows it on the proposal before the operator decides.
+
+An approved change is then watched. Once ten tasks have come after the approval (tasks that ran the stage, where the measure is a stage's; tasks requested since, for the others), the factory sets the figure of the tasks before beside the figure of the tasks after and has a model judge it, with what the later tasks left behind: one call, on the model that makes the proposals. There are four verdicts: effective, no change, worse, and unclear (too few tasks, values that vary too much, or another change to the same stage since). A change without a measure is not judged.
+
+The page lists the watched changes with the figure of both sides and how far the watching is. A change found to do nothing or harm waits there for the operator, who takes it out of the definition or keeps it, and it counts among what waits in the navigation. The factory takes nothing out by itself. What was judged effective or unclear goes to what was decided, with its verdict.
+
+### Settings
+
+`improve` in the definition sets all of this, and the settings page has it under Self Improvement. What is left out is as written here:
 
 ```yaml
 improve:
@@ -52,6 +62,8 @@ improve:
   daily: 1            # the most looks the factory makes by itself in a day
   days: 14            # how many days of records a look reads
   model: claude-...   # the model a look asks, at its own default effort; the definition's when left out
+  effect:
+    after: 10         # tasks after an approval before its effect is judged; `effect: false` for no judging
 ```
 
 Self Improvement is the factory's own: what it proposes changes the definition, which the tasks of every repository run on, and nothing that belongs to one repository. Whatever waits is decided one at a time: the page shows one proposal whole, with what is there now beside what would be there once it is approved, and answering it brings up the next; the others wait in a short list under it, and one can be left for later. Above them the page says whether the factory looks by itself, how the last look came out and how much has come towards the next; under them the operator asks for a look now. What was decided stays at the foot of the page, folded away, with the change it was decided on.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { addEvent, addImprovement, createTask, getImprovement, listLogs, updateTask } from '../../src/control/db.ts'
 import { factoryText, resetFactory, saveFactoryText } from '../../src/control/definition.ts'
+import { measureOf, watchOf } from '../../src/control/effect.ts'
 import { set } from '../../src/control/events.ts'
 import { apply, consider, improvements, lastLook, lookOnRecord, reject, standing, stageLines, startLook, stopLook, waiting } from '../../src/control/improve.ts'
 import { record } from '../../src/control/journal.ts'
@@ -417,7 +418,7 @@ describe('the looks the factory makes by itself', () => {
     at(7)
     createTask({ id: 'auto-repeat', title: 'Again', prompt: 'Change it.', repo: 'app', hold: null, model: null, effort: null, repeats: 'auto-c' })
     set('auto-repeat', { status: 'discarded' })
-    assert.deepEqual(standing(), { on: true, setbacks: { have: 3, need: 3 }, finished: { have: 3, need: 10 }, daily: 1, days: 14, spent: false })
+    assert.deepEqual(standing(), { on: true, setbacks: { have: 3, need: 3 }, finished: { have: 3, need: 10 }, daily: 1, days: 14, spent: false, effect: 10 })
     assert.deepEqual(lookOnRecord(), { at: iso(2), running: false, found: 1, dropped: 0 })
   })
 
@@ -462,7 +463,7 @@ describe('the looks the factory makes by itself', () => {
     saveFactoryText(`${DEFINITION}improve:\n  after: { setbacks: false, finished: 2 }\n  days: 7\n`)
     ended('auto-h', 0, 'failed')
     ended('auto-i', 1, 'done')
-    assert.deepEqual(standing(), { on: true, setbacks: null, finished: { have: 2, need: 2 }, daily: 1, days: 7, spent: false })
+    assert.deepEqual(standing(), { on: true, setbacks: null, finished: { have: 2, need: 2 }, daily: 1, days: 7, spent: false, effect: 10 })
     saveFactoryText(`${DEFINITION}improve:\n  auto: false\n  after: { finished: 2 }\n`)
     at(2)
     consider()
@@ -490,5 +491,47 @@ describe('waiting', () => {
     assert.equal(waiting(), before + 2)
     assert.equal(reject('waits-a', ''), undefined)
     assert.equal(waiting(), before + 1)
+  })
+})
+
+describe('the figure a change is measured by', () => {
+  it('is one there is, of a stage the definition has where it is a figure of a stage', () => {
+    const stages = ['plan', 'implement']
+    assert.deepEqual(measureOf({ metric: 'stage_cost', stage: 'implement' }, stages), { metric: 'stage_cost', stage: 'implement' })
+    assert.deepEqual(measureOf({ metric: 'sent_back', stage: '' }, stages), { metric: 'sent_back' })
+    // The stage of a figure that is not a stage's is left out.
+    assert.deepEqual(measureOf({ metric: 'task_cost', stage: 'plan' }, stages), { metric: 'task_cost' })
+    for (const not of [{ metric: 'stage_seconds', stage: 'deploy' }, { metric: 'stage_cost' }, { metric: 'happiness', stage: '' }, undefined, 'lost'])
+      assert.equal(measureOf(not, stages), undefined)
+  })
+
+  it('is counted over the tasks that came to something before the approval and after it, a task still at work left out', () => {
+    const ended = (id: string, minute: number, status: 'done' | 'failed' | 'discarded' | 'review', cost = 0) => {
+      at(minute)
+      asked(id)
+      updateTask(id, { status, cost_usd: cost })
+    }
+    ended('measured-a', 0, 'failed', 1)
+    ended('measured-b', 1, 'done', 3)
+    ended('measured-c', 2, 'discarded', 2)
+    ended('measured-d', 3, 'review', 4)
+    // Approved at minute 10.
+    ended('measured-e', 11, 'done', 1)
+    ended('measured-f', 12, 'failed', 5)
+    at(13)
+    asked('measured-g')
+    at(14)
+    assert.deepEqual(watchOf('measured-lost', { metric: 'lost' }, iso(10), 5, 14), {
+      have: 2,
+      need: 5,
+      before: { value: 0.5, count: 4 },
+      after: { value: 0.5, count: 2 },
+    })
+    assert.deepEqual(watchOf('measured-cost', { metric: 'task_cost' }, iso(10), 5, 14), {
+      have: 2,
+      need: 5,
+      before: { value: 3, count: 4 },
+      after: { value: 5, count: 2 },
+    })
   })
 })

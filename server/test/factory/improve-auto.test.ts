@@ -46,7 +46,7 @@ describe('Self Improvement by itself', () => {
 
   it('waits while nothing has come: a task that reached its review starts no look', async () => {
     const { auto, look, proposals } = await improvements()
-    assert.deepEqual(auto, { on: true, setbacks: { have: 0, need: 1 }, finished: { have: 0, need: 10 }, daily: 1, days: 14, spent: false })
+    assert.deepEqual(auto, { on: true, setbacks: { have: 0, need: 1 }, finished: { have: 0, need: 10 }, daily: 1, days: 14, spent: false, effect: 10 })
     assert.deepEqual([look, proposals], [null, []])
   })
 
@@ -97,7 +97,7 @@ describe('Self Improvement by itself', () => {
       })
     }
     const yaml = async () => (await factory.api('/api/factory/yaml')).body.text as string
-    const USUAL = { auto: true, setbacks: 3, finished: 10, daily: 1, days: 14, model: null }
+    const USUAL = { auto: true, setbacks: 3, finished: 10, daily: 1, days: 14, model: null, effect: 10 }
 
     it('come to the settings page in full, what the definition leaves out as usual', async () => {
       assert.deepEqual((await factory.api('/api/config')).body.improve, { ...USUAL, setbacks: 1 })
@@ -110,8 +110,22 @@ describe('Self Improvement by itself', () => {
 
     it('are saved from the settings page, the file saying only what differs from the usual', async () => {
       assert.equal((await save({ ...USUAL, auto: false, setbacks: null, finished: 5, daily: 2, model: 'claude-haiku' })).status, 200)
-      assert.deepEqual((await factory.api('/api/config')).body.improve, { auto: false, setbacks: null, finished: 5, daily: 2, days: 14, model: 'claude-haiku' })
+      assert.deepEqual((await factory.api('/api/config')).body.improve, {
+        auto: false,
+        setbacks: null,
+        finished: 5,
+        daily: 2,
+        days: 14,
+        model: 'claude-haiku',
+        effect: 10,
+      })
       assert.match(await yaml(), /^improve:\n  auto: false\n  after:\n    setbacks: false\n    finished: 5\n  daily: 2\n  model: claude-haiku\n/m)
+      // Whether approved changes are judged, and after how many tasks.
+      assert.equal((await save({ ...USUAL, effect: null })).status, 200)
+      assert.equal((await factory.api('/api/config')).body.improve.effect, null)
+      assert.match(await yaml(), /^improve:\n  effect: false\n/m)
+      assert.equal((await save({ ...USUAL, effect: 25 })).status, 200)
+      assert.match(await yaml(), /^improve:\n  effect:\n    after: 25\n/m)
       assert.equal((await save(USUAL)).status, 200)
       assert.doesNotMatch(await yaml(), /^improve:/m)
     })
@@ -121,6 +135,11 @@ describe('Self Improvement by itself', () => {
       assert.deepEqual([daily.status, daily.body.error.en], [400, 'Self improvement makes from 1 to 24 looks a day by itself.'])
       const count = await save({ ...USUAL, finished: 2.5 })
       assert.deepEqual([count.status, count.body.error.en], [400, 'A count that starts a look of self improvement is a whole number from 1 to 1000.'])
+      const effect = await save({ ...USUAL, effect: 0 })
+      assert.deepEqual(
+        [effect.status, effect.body.error.en],
+        [400, 'Self improvement judges the effect of a change after a whole number of tasks, from 1 to 1000.'],
+      )
       const days = await save({ ...USUAL, days: 120 })
       assert.deepEqual([days.status, days.body.error.en], [400, 'Self improvement reads the records of the last 1 to 90 days.'])
     })

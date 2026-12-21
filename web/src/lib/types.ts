@@ -439,6 +439,17 @@ export interface ImproveSettings {
   daily: number
   days: number
   model: string | null
+  /** After how many tasks an approved change is judged for its effect; null where none is. */
+  effect: number | null
+}
+
+/** The figures a change to the definition can be measured by; each is better the lower it is. */
+export type ImproveMetric = "stage_cost" | "stage_seconds" | "task_cost" | "sent_back" | "lost"
+
+/** A figure over some tasks: a median cost (dollars) or time (seconds), or a share of the tasks; null where there were none. */
+export interface FigureSide {
+  value: number | null
+  count: number
 }
 
 /** What had the factory look at its records by itself, and how many of them had come. */
@@ -465,6 +476,20 @@ export interface Improvement {
   edits: { old: string; new: string }[]
   /** What had the factory make it by itself; none on a proposal the operator asked for. */
   cause?: LookCause
+  /** The figure it should lower, by which its effect is judged once approved; `title` is its stage's name. */
+  measure?: { metric: ImproveMetric; stage?: string; title?: Localized }
+  /** While an approved change waits to be judged: the tasks that came since, of those it takes, and the figure before and so far. */
+  watch?: { have: number; need: number; before: FigureSide; after: FigureSide }
+  /** How an approved change came out. `kept` once the operator answered that it stays although it did nothing or harm. */
+  effect?: {
+    verdict: "effective" | "unchanged" | "worse" | "unclear"
+    finding: Localized
+    before: FigureSide
+    after: FigureSide
+    at: string
+    cost?: number
+    kept?: true
+  }
 }
 
 /** The scorers with what they found in the tasks' results, and how the last scoring went. */
@@ -501,6 +526,8 @@ export interface Improvements {
     daily: number
     days: number
     spent: boolean
+    /** After how many tasks an approved change is judged; null where none is. */
+    effect: number | null
   }
   signedIn: boolean
 }

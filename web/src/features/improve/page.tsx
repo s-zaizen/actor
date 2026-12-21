@@ -7,6 +7,7 @@ import { Page } from "@/components/page"
 import { SpendButton } from "@/components/spend-button"
 import { openOn } from "@/features/factory/page"
 import { ReviewCard } from "@/features/improve/card"
+import { Ledger, watched } from "@/features/improve/effects"
 import { History } from "@/features/improve/history"
 import { useFactory } from "@/hooks/use-factory"
 import { usePolling } from "@/hooks/use-polling"
@@ -153,7 +154,8 @@ export function ImprovePage() {
   const others = items.map((entry, at) => ({ entry, at })).filter(({ at }) => at !== index)
   const upNext = [...others.filter(({ at }) => at > index), ...others.filter(({ at }) => at < index)]
 
-  const decided = data?.proposals.filter(proposal => proposal.status !== "proposed") ?? []
+  // The approved changes still watched have a list of their own; what was decided is the rest.
+  const decided = data?.proposals.filter(proposal => proposal.status !== "proposed" && !watched(proposal)) ?? []
   const look = data?.look
   const note = look?.note && localize(look.note)
   return (
@@ -191,6 +193,7 @@ export function ImprovePage() {
             next={items.length > 1}
             position={position}
             focus={moved}
+            judgedAfter={data.auto.effect}
             onDone={() => (setMoved(true), load())}
             onLater={items.length > 1 ? () => choose((index + 1) % items.length) : undefined}
           />
@@ -218,6 +221,8 @@ export function ImprovePage() {
           </ol>
         </section>
       )}
+
+      {data && <Ledger proposals={data.proposals} onDone={load} />}
 
       {data && (
         <>

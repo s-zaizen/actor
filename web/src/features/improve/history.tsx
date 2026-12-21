@@ -4,6 +4,7 @@ import { ChevronRightIcon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { figure, metricName, Verdict } from "@/features/improve/effects"
 import { Body } from "@/features/improve/proposal"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
@@ -31,10 +32,25 @@ function Decided({ proposal, onDone }: { proposal: Improvement; onDone: () => vo
           />
           <span className={cn("label w-12 shrink-0 normal-case", STATE[proposal.status])}>{t(`improve.status.${proposal.status}`)}</span>
           <span className="min-w-0 flex-1">{localize(proposal.title)}</span>
+          {proposal.effect && <Verdict proposal={proposal} />}
           <span className="text-xs text-muted-foreground">{timeAgo(proposal.decided_at ?? proposal.created_at)}</span>
         </summary>
         <div className="flex flex-col gap-5 px-4 pt-2 pb-5 @xl/page:pl-[2.625rem]">
           {proposal.note && <p className="border-l-2 pl-3 text-sm text-muted-foreground">{t("improve.note", { note: proposal.note })}</p>}
+          {/* How it came out once it was judged: the figure of both sides, and the fact that decided it. */}
+          {proposal.effect && proposal.measure && (
+            <div className="flex flex-col gap-1 border-l-2 pl-3 text-sm">
+              <p className="tabular-nums">
+                {t("improve.effect.line", {
+                  metric: metricName(proposal.measure),
+                  before: figure(proposal.measure, proposal.effect.before),
+                  after: figure(proposal.measure, proposal.effect.after),
+                  count: proposal.effect.after.count,
+                })}
+              </p>
+              {localize(proposal.effect.finding) && <p className="max-w-prose text-muted-foreground">{localize(proposal.effect.finding)}</p>}
+            </div>
+          )}
           <Body proposal={proposal} />
           {proposal.status === "approved" && (
             <div>

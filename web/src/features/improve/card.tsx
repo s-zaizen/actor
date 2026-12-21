@@ -4,6 +4,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { metricName } from "@/features/improve/effects"
 import { Body } from "@/features/improve/proposal"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
@@ -85,6 +86,7 @@ export function ReviewCard({
   next,
   position,
   focus,
+  judgedAfter,
   onDone,
   onLater,
 }: {
@@ -92,6 +94,8 @@ export function ReviewCard({
   next: boolean
   position: string
   focus: boolean
+  /** After how many tasks an approved change is judged; null where none is. */
+  judgedAfter: number | null
   onDone: () => void
   onLater?: () => void
 }) {
@@ -117,7 +121,19 @@ export function ReviewCard({
         </p>
       )}
       <Body proposal={proposal} />
-      <p className="max-w-prose text-sm text-muted-foreground">{t("improve.effect")}</p>
+      {/* What the change will be judged by once it is approved: said before the operator approves it. */}
+      {proposal.measure && (
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border border-foreground/30 px-3.5 py-3">
+          <span className="label text-foreground">{t("improve.effect.measure")}</span>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-sm">{t("improve.effect.lower", { metric: metricName(proposal.measure) })}</span>
+            <span className="text-xs text-muted-foreground">
+              {judgedAfter === null ? t("improve.effect.measureOff") : t("improve.effect.measureNote", { count: judgedAfter })}
+            </span>
+          </div>
+        </div>
+      )}
+      <p className="max-w-prose text-sm text-muted-foreground">{t("improve.approving")}</p>
       <footer className="border-t pt-5">
         <Answer proposal={proposal} about={title} next={next} onDone={onDone} onLater={onLater} />
       </footer>

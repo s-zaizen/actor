@@ -327,14 +327,22 @@ export const definition: typeof ja.definition = {
     daysAfter: "days",
     model: "Model that makes the proposals",
     modelHelp: "Left empty, the definition's model is used.",
+    effects: "Judging the effect",
+    effect: "Judge the effect of approved changes",
+    effectHelp:
+      "Some tasks after an approval, a model is asked whether the change did what it was made for: one call a change, on the model that makes the proposals. Turned off, nothing happens after an approval.",
+    effectAfter: "Tasks before it is judged",
+    effectAfterHelp:
+      "A change measured by a workflow's cost or time counts the tasks that went through that workflow; the others count the tasks requested after the approval. Fewer tasks tell sooner and are thrown off more easily.",
     approval: "Approval",
     approvalText: "A proposal is not written into the definition until a person approves it.",
-    approvalHelp: "This cannot be set. A change to the definition affects every task, so none is made automatically.",
+    approvalHelp:
+      "This cannot be set. A change to the definition affects every task, so none is made automatically. Taking out a change that did not work is a person's decision too.",
     fixed: "Fixed",
   },
   yaml: {
     label: "Definition (YAML)",
-    help: "Write repositories (github, base and pr_template for each name), agent.model, agent.effort, agent.subagents, gates (false: no workflow judges its review condition), improve (self improvement: auto, after.setbacks, after.finished, daily, days, model) and stages (the workflows: id, title, instructions). It is saved exactly as written, comments included.",
+    help: "Write repositories (github, base and pr_template for each name), agent.model, agent.effort, agent.subagents, gates (false: no workflow judges its review condition), improve (self improvement: auto, after.setbacks, after.finished, daily, days, model, effect.after) and stages (the workflows: id, title, instructions). It is saved exactly as written, comments included.",
     save: "Save YAML",
     saving: "Saving…",
     discard: "Discard changes",

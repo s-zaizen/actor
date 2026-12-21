@@ -151,7 +151,7 @@ The stage a line ends with (the last one, or the one before it when the last can
 
 ## Self improvement
 
-`improve` at the top of the definition says when the factory looks at its own records for changes to this definition, without being asked, and what a look reads: `auto`, `after.setbacks`, `after.finished`, `daily`, `days` and `model`. The settings page has them under Self Improvement. What each means, and what applies where they are left out, is in [Measuring and improving](improvement.md#self-improvement).
+`improve` at the top of the definition says when the factory looks at its own records for changes to this definition, without being asked, and what a look reads: `auto`, `after.setbacks`, `after.finished`, `daily`, `days`, `model` and `effect.after`. The settings page has them under Self Improvement. What each means, and what applies where they are left out, is in [Measuring and improving](improvement.md#self-improvement).
 
 ## The pull request
 

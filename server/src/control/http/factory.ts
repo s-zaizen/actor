@@ -63,6 +63,7 @@ function written(improve: {
   daily?: number
   days?: number
   model?: string | null
+  effect?: number | null
 }): Improve | undefined {
   // A count the page turned off comes as null; one it does not know is left as usual.
   const count = (own: number | null | undefined, usual: number) =>
@@ -75,6 +76,12 @@ function written(improve: {
     ...(improve.daily !== undefined && improve.daily !== IMPROVE.daily ? { daily: improve.daily } : {}),
     ...(improve.days !== undefined && improve.days !== IMPROVE.days ? { days: improve.days } : {}),
     ...(improve.model?.trim() ? { model: improve.model.trim() } : {}),
+    // Null: approved changes are not judged. A page that does not know the setting leaves it as usual.
+    ...(improve.effect === null
+      ? { effect: false as const }
+      : improve.effect !== undefined && improve.effect !== IMPROVE.effect
+        ? { effect: { after: improve.effect } }
+        : {}),
   }
   return Object.keys(kept).length ? kept : undefined
 }
@@ -88,7 +95,7 @@ routes.post('/api/factory', async c => {
     subagents?: string | null
     stages?: Factory['stages']
     gates?: boolean
-    improve?: { auto?: boolean; setbacks?: number | null; finished?: number | null; daily?: number; days?: number; model?: string | null }
+    improve?: Parameters<typeof written>[0]
   }
   const repositories: Factory['repositories'] = {}
   const before = loadFactory()

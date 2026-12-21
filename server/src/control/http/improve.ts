@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { keep } from '../effect.ts'
 import { apply, improvements, lastLook, lookOnRecord, reject, standing, startLook, stopLook, waiting } from '../improve.ts'
 import { claudeToken } from '../../core/credentials.ts'
 
@@ -37,6 +38,12 @@ routes.post('/api/improvements/:id/approve', c => {
 /** Take an approved proposal out of the definition again. */
 routes.post('/api/improvements/:id/revert', c => {
   const problem = apply(c.req.param('id'), true)
+  return problem ? c.json({ error: problem }, 409) : c.json({ ok: true })
+})
+
+/** Answer that an approved change stays in the definition, although it was found to do nothing or harm. */
+routes.post('/api/improvements/:id/keep', c => {
+  const problem = keep(c.req.param('id'))
   return problem ? c.json({ error: problem }, 409) : c.json({ ok: true })
 })
 

@@ -116,6 +116,8 @@ export const api = {
   approveImprovement: (id: string) => request<{ ok: true }>(`/api/improvements/${id}/approve`, {}),
   rejectImprovement: (id: string, note: string) => request<{ ok: true }>(`/api/improvements/${id}/reject`, { note }),
   revertImprovement: (id: string) => request<{ ok: true }>(`/api/improvements/${id}/revert`, {}),
+  /** Answer that an approved change stays, although it was found to do nothing or harm. */
+  keepImprovement: (id: string) => request<{ ok: true }>(`/api/improvements/${id}/keep`, {}),
   factoryAnalytics: (range = "7d") => request<FactoryAnalytics>(`/api/factory-analytics?range=${range}`),
   llm: (range = "24h") => request<LlmMetrics>(`/api/llm?range=${range}`),
   telemetry: (range = "24h") => request<Telemetry>(`/api/telemetry?range=${range}`),

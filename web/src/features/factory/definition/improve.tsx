@@ -8,7 +8,7 @@ import { t } from "@/i18n"
 import type { ImproveSettings } from "@/lib/types"
 
 /** What a count is turned on with when it was never set here: as the server has it where the definition says nothing. */
-const USUAL = { setbacks: 3, finished: 10 }
+const USUAL = { setbacks: 3, finished: 10, effect: 10 }
 
 /**
  * A whole number between two bounds, typed. The field holds what is typed, so that it can be emptied on the way to
@@ -198,6 +198,41 @@ export function ImprovePanel() {
           <li className="px-4 py-3">
             <ModelPicker kind="look" value={improve.model} inherited={draft.model} onChange={model => change({ model })} />
           </li>
+        </ul>
+      </section>
+
+      <section className="flex flex-col gap-2.5">
+        <h2 className="font-sans text-base font-medium tracking-normal">{t("definition.improve.effects")}</h2>
+        <ul role="list" className="flex flex-col divide-y border">
+          <Row title={t("definition.improve.effect")} help={t("definition.improve.effectHelp")}>
+            {ids => (
+              <input
+                type="checkbox"
+                role="switch"
+                {...({ switch: "" } as Record<string, string>)}
+                checked={improve.effect !== null}
+                onChange={event => change({ effect: event.target.checked ? USUAL.effect : null })}
+                aria-labelledby={ids.title}
+                aria-describedby={ids.help}
+                className="size-4 shrink-0 cursor-pointer accent-foreground"
+              />
+            )}
+          </Row>
+          <Row title={t("definition.improve.effectAfter")} help={t("definition.improve.effectAfterHelp")}>
+            {ids => (
+              <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Count
+                  aria-labelledby={ids.title}
+                  aria-describedby={ids.help}
+                  value={improve.effect ?? USUAL.effect}
+                  most={1000}
+                  disabled={improve.effect === null}
+                  onChange={effect => change({ effect })}
+                />
+                {t("definition.improve.tasks")}
+              </span>
+            )}
+          </Row>
         </ul>
       </section>
 
