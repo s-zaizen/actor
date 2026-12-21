@@ -1,6 +1,6 @@
-![actor: a software factory for Claude Code](docs/readme-banner.svg)
+![actor: a small, self-hosted software factory](docs/readme-banner.svg)
 
-**actor** is a small, self-hosted software factory for Claude Code. You write a request and pick a repository. actor clones the repository, starts the environment the repository's own development setup describes, runs Claude Code in it stage by stage, shows you each stage's report and the diff, and opens a draft pull request when you approve.
+**actor** is a small, self-hosted software factory. You write a request and pick a repository. actor clones the repository, starts the environment the repository's own development setup describes, runs a coding agent in it stage by stage, shows you each stage's report and the diff, and opens a draft pull request when you approve. The agent is [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) or [pi](https://pi.dev), on Claude's models, a model you serve yourself, or one of [OpenRouter](https://openrouter.ai)'s.
 
 ## Demo
 
@@ -26,27 +26,27 @@ The pictures show the factory `npm run demo` starts: stand-ins for Docker, Claud
 ![Board](docs/demo/board.jpg)
 
 ### Self Improvement
--- collects what Claude Code proposes to change in the definition, from the tasks' records: the factory improving itself. It looks by itself once enough tasks were sent back or failed. Only what you approve goes in.
+-- collects the changes to the definition that a model proposes from the tasks' records: the factory improving itself. It looks by itself once enough tasks were sent back or failed, and checks afterwards whether an approved change worked. Only what you approve goes in.
 
 ![Self Improvement](docs/demo/improve.jpg)
 
 ### Journal
--- counts what came of the requests and what Claude Code spent: how many passed at the first try, where the time went, what each stage costs.
+-- counts what came of the requests and what the agents spent: how many passed at the first try, where the time went, what each stage costs.
 
 ![Journal](docs/demo/journal.jpg)
 
 ### Factory settings
--- connects Claude Code and GitHub, lists the nodes tasks run on, turns skills and tools on, and holds the definition.
+-- connects the models (Claude, a model of your own, OpenRouter) and GitHub, lists the nodes tasks run on, turns skills and tools on, and holds the definition.
 
 ![Factory settings](docs/demo/settings.jpg)
 
 ## What it is
 
-- **The agent is Claude Code itself**: the unmodified CLI (`claude -p`), signed in with your Claude account. actor does not call model APIs to do the work. A stage can run on a model you serve yourself, or on one of [OpenRouter](https://openrouter.ai)'s, instead, with [pi](https://pi.dev) or Claude Code, or for OpenRouter [Codex](https://github.com/openai/codex), pointed at it as its agent ([configuration](docs/configuration.md#a-model-of-your-own)).
-- **The environment is the repository's own**: its devcontainer, Compose file or Dockerfile, else a standard image. What has to run beside it (a database, a backend from another repository) and how the project is set up and checked is worked out once, by Claude Code, as the repository's recipe.
+- **The agent is a coding agent as it ships**: Claude Code, Codex or pi, as the unmodified CLI. actor does not call model APIs to do the work. With Claude's models the agent is Claude Code, signed in with your Claude account. A stage can run on a model you serve yourself instead, with pi or Claude Code, or on one of OpenRouter's, with pi, Claude Code or Codex ([configuration](docs/configuration.md#a-model-of-your-own)).
+- **The environment is the repository's own**: its devcontainer, Compose file or Dockerfile, else a standard image. What has to run beside it (a database, a backend from another repository) and how the project is set up and checked is worked out once, by the agent, as the repository's recipe.
 - **Reports, not chatter**: every stage ends in a report of fixed sections (the plan, the changes, the checks with their results, screenshots of what changed) that the review and the pull request show the same way.
 - **You decide**: a task can wait for you after a stage, a stage can hold it for you when a condition you wrote holds, and you approve the result or send it back with what to change.
-- **It measures itself**: what came of the requests and what Claude Code spent, scorers that judge the results, proposals to improve the definition that go in only when you approve them, and requests run again under another model to compare.
+- **It measures itself**: what came of the requests and what the agents spent, scorers that judge the results, proposals to improve the definition that go in only when you approve them, and requests run again under another model to compare.
 - **More machines when you need them**: tasks run on nodes, and a machine joins with one command and Docker.
 
 The pages are in English and Japanese.
@@ -78,8 +78,8 @@ This starts the server and, beside it, the machine's agent as its first node. Th
 ## How a task runs
 
 1. **Environment**: a clone of the repository on a branch of its own, and its development environment started with the devcontainer CLI, with nothing published on the host and nothing shared with other tasks but the caches the recipe names. ([Environments and recipes](docs/environments.md))
-2. **Recipe**: the services that run beside the repository are started on the task's own network, and the project's setup runs. In a repository's first task, Claude Code works the recipe out, and corrects it when a start fails.
-3. **Stages**: one `claude -p` call per stage, all in one Claude Code session. The shipped line goes from the request to the pull request: triage, plan, implement, verify, and the preparation of the pull request, which runs what the CI runs; each ends in a report of fixed sections. A message you send while a stage runs reaches the next stage. ([The definition](docs/definition.md))
+2. **Recipe**: the services that run beside the repository are started on the task's own network, and the project's setup runs. In a repository's first task, the agent works the recipe out, and corrects it when a start fails.
+3. **Stages**: one call of the agent per stage (`claude -p` for Claude Code), all in one session of it. The shipped line goes from the request to the pull request: triage, plan, implement, verify, and the preparation of the pull request, which runs what the CI runs; each ends in a report of fixed sections. A message you send while a stage runs reaches the next stage. ([The definition](docs/definition.md))
 4. **Review**: the task waits with its reports and its diff. Approve it, or write what to fix and send it back: the stages run again from the second one. A question asked there is answered from the task's record (the request, the reports, what was said, the diff) on the model of its last stage, without starting anything, and the task goes on waiting.
 5. **Pull request**: on approval actor commits, pushes the branch, opens a draft pull request written into the repository's template, and removes the task's containers and clone.
 
@@ -121,7 +121,7 @@ A repository can have a line of stages of its own, a pull request template, and 
 
 ## Security
 
-Whoever reaches the page can run code with your Claude account and on every node's Docker daemon. The server listens on `127.0.0.1` by default; set `ACTOR_ACCESS_TOKEN` before you let anyone else reach it, and open the agents' listener only to the nodes' network. Claude Code runs without permission prompts inside each task's environment: the environment is the sandbox, so run actor only on machines and with repositories you trust it with. See [SECURITY.md](SECURITY.md) for the details and for reporting a vulnerability.
+Whoever reaches the page can run code with your Claude account and your model keys, and on every node's Docker daemon. The server listens on `127.0.0.1` by default; set `ACTOR_ACCESS_TOKEN` before you let anyone else reach it, and open the agents' listener only to the nodes' network. The agent runs without permission prompts inside each task's environment: the environment is the sandbox, so run actor only on machines and with repositories you trust it with. See [SECURITY.md](SECURITY.md) for the details and for reporting a vulnerability.
 
 ## Limits
 
@@ -129,7 +129,7 @@ Whoever reaches the page can run code with your Claude account and on every node
 - Companion services are started for every task of the repository, also for one that would not need them. Each task starts their environments again, from the saved image where there is one; only the folders listed as caches carry their data over.
 - A task runs on one node; nothing moves it to another. Without a pool, the memory limit applies to each container, so a task with several busy containers can hold more than it asked for.
 - Repositories are on GitHub: the pull request is opened with `gh`.
-- A restart of a node's agent fails the tasks that were running there. A restart of the server does not; "Run again" continues a failed task in the same checkout and Claude Code session, from the stage it was in.
+- A restart of a node's agent fails the tasks that were running there. A restart of the server does not; "Run again" continues a failed task in the same checkout and agent session, from the stage it was in.
 
 ## Development
 

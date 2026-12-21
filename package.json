@@ -1,7 +1,7 @@
 {
   "name": "actor",
   "private": true,
-  "description": "A small, self-hosted software factory for Claude Code",
+  "description": "A small, self-hosted software factory",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=22.19.0"
