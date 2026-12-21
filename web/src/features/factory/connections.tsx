@@ -710,9 +710,10 @@ export function ConnectionsSection({ version = 0 }: { version?: number }) {
                   onSave={token => save("claude", { token }).then(saved)}
                   label={
                     <>
-                      {t("shell.connections.claudeToken.before")}
+                      {/* The words around the command, whichever side of it a language puts them. */}
+                      {t("shell.connections.claudeToken").split("{command}")[0]}
                       <code className="font-mono text-xs">claude setup-token</code>
-                      {t("shell.connections.claudeToken.after")}
+                      {t("shell.connections.claudeToken").split("{command}")[1]}
                       <button
                         type="button"
                         aria-label={t("shell.connections.copyCommand")}

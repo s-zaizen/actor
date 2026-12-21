@@ -131,10 +131,7 @@ export const shell: typeof ja.shell = {
     replace: "Replace",
     cancel: "Cancel",
     connect: "Connect",
-    claudeToken: {
-      before: "Token printed by ",
-      after: "",
-    },
+    claudeToken: "Token printed by {command}",
     copyCommand: "Copy the command",
     cannotPush: "@{{login}} · cannot push to {{repositories}}",
     canPush: "@{{login}} · can push to {{repositories}}",

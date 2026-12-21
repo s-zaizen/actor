@@ -129,10 +129,8 @@ export const shell = {
     replace: "入れ替える",
     cancel: "やめる",
     connect: "接続",
-    claudeToken: {
-      before: "コマンド ",
-      after: " が出力するトークン",
-    },
+    // `{command}` is where the command stands.
+    claudeToken: "コマンド {command} が出力するトークン",
     copyCommand: "コマンドをコピー",
     cannotPush: "@{{login}} · {{repositories}} に push できません",
     canPush: "@{{login}} · {{repositories}} に push できます",
