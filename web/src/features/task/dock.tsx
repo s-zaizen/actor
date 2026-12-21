@@ -42,9 +42,10 @@ function MessageBox({
   placeholder: string
   submitLabel: string
   /** The words, and the files picked, dropped or pasted with them. */
-  onSend: (text: string, files: Attached[]) => Promise<void>
+  /** Answers whether the message was taken; what was not taken stays in the box. */
+  onSend: (text: string, files: Attached[]) => Promise<boolean>
   /** Given where what is written can also go as a question, which leaves the task where it is. A question takes no files. */
-  onAsk?: (text: string) => Promise<void>
+  onAsk?: (text: string) => Promise<boolean>
   children?: React.ReactNode
 }) {
   const [text, setText] = useState(() => {
@@ -69,7 +70,7 @@ function MessageBox({
   const ready = Boolean(text.trim() || files.length)
   const send = async () => {
     if (!ready) return
-    await onSend(text.trim(), files)
+    if (!(await onSend(text.trim(), files))) return
     write("")
     attachments.clear()
   }
@@ -77,7 +78,7 @@ function MessageBox({
     if (!onAsk || !text.trim()) return
     // The question is answered from the task's record, which a file sent with it would not be in.
     if (files.length) return void toast.info(t("task.dock.askWithoutFiles"))
-    await onAsk(text.trim())
+    if (!(await onAsk(text.trim()))) return
     write("")
   }
   return (
@@ -286,7 +287,7 @@ export function Dock({
   held?: string
   hasChanges: boolean
   briefing: Briefing
-  act: (action: Action, body?: Record<string, string>, files?: Attached[]) => Promise<void>
+  act: (action: Action, body?: Record<string, string>, files?: Attached[]) => Promise<boolean>
   onApprove: () => void
   onDiscard: () => void
   /** Given while the changes are not on screen, to bring them up. */
@@ -295,16 +296,28 @@ export function Dock({
   const say = (text: string, files: Attached[]) => act("message", { text }, files)
   const ask = (text: string) => act("ask", { text })
   const draft = `actor.draft.${task.id}`
+  // Back in review after an approval that could not be carried out, or after a restart in the middle of one: why.
+  const problem = task.status === "review" && task.error != null && (
+    <p role="alert" className="border border-destructive/60 px-3 py-2 text-sm text-destructive">
+      {localize(task.error)}
+    </p>
+  )
+  // The message box is the third child in each of the states that have one: a task that goes from running to its
+  // review keeps the box, and with it the files attached but not yet sent.
   switch (task.status) {
     case "review":
       // Held after a stage: its report is what there is to read, and approving lets the next stage start.
       if (task.stage) {
         return (
           <div className="flex flex-col gap-2">
-            <p className="px-1 text-sm">
-              <span className="font-medium">{t("task.dock.stageReview", { stage: held ?? task.stage })}</span>{" "}
-              <span className="text-muted-foreground">{t("task.dock.stageReviewHint")}</span>
-            </p>
+            <div className="flex flex-col gap-2">
+              {problem}
+              <p className="px-1 text-sm">
+                <span className="font-medium">{t("task.dock.stageReview", { stage: held ?? task.stage })}</span>{" "}
+                <span className="text-muted-foreground">{t("task.dock.stageReviewHint")}</span>
+              </p>
+            </div>
+            {null}
             <MessageBox draft={draft} placeholder={t("task.dock.sendBackPlaceholder")} submitLabel={t("task.dock.sendBack")} onSend={say} onAsk={ask}>
               <InputGroupButton variant="default" size="sm" className="bg-brand text-brand-foreground hover:bg-brand/90" onClick={() => void act("approve")}>
                 <ArrowRightIcon /> {t("task.dock.proceed")}
@@ -315,17 +328,20 @@ export function Dock({
       }
       return (
         <div className="flex flex-col gap-2">
-          <p className="px-1 text-sm">
-            <span className="font-medium">{task.repeats ? t("task.dock.repeatReview") : t("task.dock.review")}</span>{" "}
-            <span className="text-muted-foreground">
-              {task.repeats ? t("task.dock.repeatReviewHint") : hasChanges ? t("task.dock.reviewChanges") : t("task.dock.reviewNoChanges")}
-            </span>{" "}
-            {hasChanges && onShowChanges && (
-              <button type="button" onClick={onShowChanges} className="cursor-pointer underline underline-offset-4 hover:text-brand">
-                {t("task.dock.openChanges")}
-              </button>
-            )}
-          </p>
+          <div className="flex flex-col gap-2">
+            {problem}
+            <p className="px-1 text-sm">
+              <span className="font-medium">{task.repeats ? t("task.dock.repeatReview") : t("task.dock.review")}</span>{" "}
+              <span className="text-muted-foreground">
+                {task.repeats ? t("task.dock.repeatReviewHint") : hasChanges ? t("task.dock.reviewChanges") : t("task.dock.reviewNoChanges")}
+              </span>{" "}
+              {hasChanges && onShowChanges && (
+                <button type="button" onClick={onShowChanges} className="cursor-pointer underline underline-offset-4 hover:text-brand">
+                  {t("task.dock.openChanges")}
+                </button>
+              )}
+            </p>
+          </div>
           <BriefingBar briefing={briefing} />
           <MessageBox draft={draft} placeholder={t("task.dock.sendBackPlaceholder")} submitLabel={t("task.dock.sendBack")} onSend={say} onAsk={ask}>
             {task.repeats ? (
@@ -350,11 +366,15 @@ export function Dock({
     case "preparing":
     case "running":
       return (
-        <MessageBox draft={draft} placeholder={t("task.dock.messagePlaceholder")} submitLabel={t("task.dock.send")} onSend={say}>
-          <InputGroupButton variant="ghost" size="sm" onClick={() => void act("stop")}>
-            <SquareIcon /> {t("task.dock.stop")}
-          </InputGroupButton>
-        </MessageBox>
+        <div className="flex flex-col gap-2">
+          {null}
+          {null}
+          <MessageBox draft={draft} placeholder={t("task.dock.messagePlaceholder")} submitLabel={t("task.dock.send")} onSend={say}>
+            <InputGroupButton variant="ghost" size="sm" onClick={() => void act("stop")}>
+              <SquareIcon /> {t("task.dock.stop")}
+            </InputGroupButton>
+          </MessageBox>
+        </div>
       )
     case "failed":
       return <Failure error={task.error == null ? t("task.failure.fallback") : localize(task.error)} onRetry={() => void act("retry")} />

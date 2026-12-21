@@ -15,6 +15,9 @@ import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import type { FactoryAnalytics, LlmMetrics, LogEntry, Scores, Telemetry } from "@/lib/types"
 
+/** As many lines of the journal as the server hands out at a time. */
+const PAGE = 200
+
 /** What Claude Code did in the factory's tasks, in numbers; under them, folded, the factory's own journal and its nodes. */
 export function JournalPage() {
   const [metrics, setMetrics] = useState<LlmMetrics>()
@@ -22,6 +25,8 @@ export function JournalPage() {
   const [scores, setScores] = useState<Scores>()
   const [view, setView] = useState<"factory" | "llm">("factory")
   const [entries, setEntries] = useState<LogEntry[]>()
+  // Whether there are older lines than the ones read: a full page came back. Not known before the first reading.
+  const [older, setOlder] = useState<boolean>()
   const [telemetry, setTelemetry] = useState<Telemetry>()
   const [errors, setErrors] = useState(false)
   const [range, setRange] = useState<Range>("7d")
@@ -35,11 +40,13 @@ export function JournalPage() {
     api.scores().then(setScores, () => undefined)
     api.journal(errors ? "error" : undefined).then(
       // Only the newest lines are read again: the older ones the operator asked for with "more" stay under them.
-      next =>
+      next => {
+        setOlder(known => known ?? next.entries.length >= PAGE)
         setEntries(current => {
           const oldest = next.entries.at(-1)?.seq
           return oldest === undefined ? next.entries : [...next.entries, ...(current ?? []).filter(entry => entry.seq < oldest)]
-        }),
+        })
+      },
       () => undefined,
     )
     api.telemetry(range).then(setTelemetry, () => undefined)
@@ -48,7 +55,11 @@ export function JournalPage() {
 
   const more = () => {
     const before = entries?.at(-1)?.seq
-    if (before) void api.journal(errors ? "error" : undefined, before).then(next => setEntries(current => [...(current ?? []), ...next.entries]))
+    if (before)
+      void api.journal(errors ? "error" : undefined, before).then(next => {
+        setOlder(next.entries.length >= PAGE)
+        setEntries(current => [...(current ?? []), ...next.entries])
+      })
   }
   return (
     <Page wide>
@@ -110,7 +121,13 @@ export function JournalPage() {
       <section className="flex flex-col gap-3 border-t pt-6">
         <details>
           <summary className={FOLD}>{t("journal.log.title")}</summary>
-          <Events entries={entries} errors={errors} onErrors={only => (setEntries(undefined), setErrors(only))} onMore={more} />
+          <Events
+            entries={entries}
+            errors={errors}
+            older={older ?? false}
+            onErrors={only => (setEntries(undefined), setOlder(undefined), setErrors(only))}
+            onMore={more}
+          />
         </details>
         {telemetry && Object.keys(telemetry.nodes).length > 0 && (
           <details>

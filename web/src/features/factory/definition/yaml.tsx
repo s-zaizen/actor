@@ -79,7 +79,11 @@ export function Yaml({ onSave }: { onSave: (text: string) => Promise<boolean> })
             disabled={busy || text === saved}
             onClick={() => {
               setBusy(true)
-              void onSave(text).finally(() => setBusy(false))
+              // Saved, this text is what the editor compares with from now on: it may differ from the settings only
+              // in what they do not show (a comment, a repository's own stages), and would else still read as unsaved.
+              void onSave(text)
+                .then(ok => ok && (setSaved(text), setImported(undefined)))
+                .finally(() => setBusy(false))
             }}
             className={ACTION}
           >

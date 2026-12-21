@@ -72,8 +72,11 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
       // A discarded repeat leaves its figures in the comparison, on the page of the task it repeats.
       if (action === "discard") window.location.hash = href(task.repeats ? { page: "task", id: task.repeats } : { page: "home" })
       refresh()
+      return true
     } catch (cause) {
       toast.error((cause as Error).message)
+      // Whoever asked keeps what was to be sent: the words and the files are still theirs to send again.
+      return false
     }
   }
 
@@ -92,7 +95,14 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]")) return
+      // Not where the arrows mean something of their own: a field, a dialog (the enlarged picture, a confirmation), a menu, a part that scrolls by keyboard.
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest(
+          "input, textarea, select, [contenteditable], dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=region]",
+        )
+      )
+        return
       const move = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0
       const next = steps[steps.findIndex(candidate => candidate.id === selected) + move]
       if (!move || !next) return

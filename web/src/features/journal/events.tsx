@@ -15,11 +15,14 @@ const LEVEL: Record<LogEntry["level"], string> = {
 export function Events({
   entries,
   errors,
+  older,
   onErrors,
   onMore,
 }: {
   entries: LogEntry[] | undefined
   errors: boolean
+  /** Whether there are older lines to ask for. */
+  older: boolean
   onErrors: (only: boolean) => void
   onMore: () => void
 }) {
@@ -79,7 +82,7 @@ export function Events({
           })}
         </ol>
       )}
-      {entries && entries.length >= 200 && entries.length % 200 === 0 && (
+      {entries && older && (
         <button type="button" onClick={onMore} className="w-fit border px-3 py-1.5 text-xs hover:bg-muted">
           {t("journal.log.more")}
         </button>

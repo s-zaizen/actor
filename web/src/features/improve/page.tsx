@@ -122,7 +122,7 @@ export function ImprovePage() {
   const position = useId()
   const [data, setData] = useState<Improvements>()
   const [failed, setFailed] = useState<string>()
-  const { refreshProposals } = useFactory()
+  const { refreshProposals, refreshConfig } = useFactory()
   const load = useCallback(() => {
     api.improvements().then(
       next => (setData(next), setFailed(undefined)),
@@ -131,6 +131,12 @@ export function ImprovePage() {
     // The navigation counts what waits here: an answer given on this page shows there at once.
     refreshProposals()
   }, [refreshProposals])
+  // An approval or a taking out rewrites the definition on the server. The settings hold the one they read when the
+  // page opened, and saving anything there would write that old one back over the change.
+  const answered = useCallback(() => {
+    load()
+    refreshConfig()
+  }, [load, refreshConfig])
   const running = Boolean(data?.look?.running)
   usePolling(load, running ? 3000 : 15000)
 
@@ -194,7 +200,7 @@ export function ImprovePage() {
             position={position}
             focus={moved}
             judgedAfter={data.auto.effect}
-            onDone={() => (setMoved(true), load())}
+            onDone={() => (setMoved(true), answered())}
             onLater={items.length > 1 ? () => choose((index + 1) % items.length) : undefined}
           />
         ) : (
@@ -222,7 +228,7 @@ export function ImprovePage() {
         </section>
       )}
 
-      {data && <Ledger proposals={data.proposals} onDone={load} />}
+      {data && <Ledger proposals={data.proposals} onDone={answered} />}
 
       {data && (
         <>
@@ -252,7 +258,7 @@ export function ImprovePage() {
             </p>
           </section>
 
-          {decided.length > 0 && <History proposals={decided} onDone={load} />}
+          {decided.length > 0 && <History proposals={decided} onDone={answered} />}
         </>
       )}
     </Page>

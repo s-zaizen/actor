@@ -88,7 +88,8 @@ export function FactoryPage() {
           <TabsContent value="improve">
             <ImprovePanel />
           </TabsContent>
-          <TabsContent value="yaml">
+          {/* Kept while another view is shown: the text typed here is in no draft but the editor's own. */}
+          <TabsContent value="yaml" keepMounted>
             <YamlPanel />
           </TabsContent>
         </Tabs>

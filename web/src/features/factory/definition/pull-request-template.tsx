@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { DownloadIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -34,13 +34,19 @@ export function PullRequestTemplate({
   const id = useId()
   const [error, setError] = useState<string>()
   const [reading, setReading] = useState(false)
+  // Reading takes a while, and the operator may go on typing: the answer is written into the draft as it stands
+  // when it arrives, not as it stood at the click.
+  const latest = useRef(onChange)
+  useEffect(() => {
+    latest.current = onChange
+  })
   const read = () => {
     setReading(true)
     setError(undefined)
     api
       .prTemplate(github, base)
       .then(
-        found => onChange(found.template),
+        found => latest.current(found.template),
         cause => setError((cause as Error).message),
       )
       .finally(() => setReading(false))

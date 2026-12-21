@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from "react"
+import { createContext, useContext, useEffect, useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { EffortPicker, harnessName, HarnessPicker, ModelPicker } from "@/features/factory/definition/model"
@@ -63,6 +63,9 @@ export function DefinitionProvider({ onSaved, children }: { onSaved: () => void;
   const [draft, setDraft] = useState(saved)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
+  // Read anew when the settings open: the definition may have been changed since the page loaded, by a proposal
+  // that was approved, by the factory's own file, or in another tab.
+  useEffect(refreshConfig, [refreshConfig])
   // A definition that arrives from the server replaces the draft: after a save, a reset, or the first load.
   const [arrived, setArrived] = useState(saved)
   if (saved !== arrived) {
