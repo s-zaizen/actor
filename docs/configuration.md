@@ -8,7 +8,7 @@ Most of actor is configured on its settings page: the definition, the credential
 | --- | --- | --- |
 | `ACTOR_DATA` | `data/` of the installation | Where the server keeps what it knows (below). Under Compose, an absolute host path. |
 | `ACTOR_HOST`, `ACTOR_PORT` | `127.0.0.1`, `12000` | Where the page and its API listen. |
-| `ACTOR_ACCESS_TOKEN` | none | When set, the page asks for this token before it shows anything. |
+| `ACTOR_ACCESS_TOKEN` | none | When set, the page asks for this token before it shows anything. Without it, the API answers only at the machine's own address (`localhost`, `127.0.0.1`), so set it for any other address or a reverse proxy. |
 | `ACTOR_AGENT_HOST`, `ACTOR_AGENT_PORT` | `127.0.0.1`, the page's port plus one | Where the nodes' agents reach the server: a listener of its own, to be opened to the nodes' network only. |
 | `ACTOR_AGENT_URL` | `http://<agent host>:<agent port>` | The address a joining machine is told to use. |
 | `ACTOR_AGENT_ALLOW` | any | IPv4 ranges the agents' listener answers, separated by commas (`10.0.0.0/8,192.168.1.0/24`). |

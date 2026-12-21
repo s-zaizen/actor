@@ -8,6 +8,28 @@ const ACCESS_TOKEN = process.env.ACTOR_ACCESS_TOKEN?.trim() || undefined
 
 const accessCookie = ACCESS_TOKEN && createHash('sha256').update(`actor:${ACCESS_TOKEN}`).digest('hex')
 
+/** The names a browser on this machine reaches it by: `localhost` and what ends in it, and the loopback addresses. */
+const OWN_HOST = /^(?:localhost|[\w-]+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i
+
+/**
+ * Without an access token, only this machine is answered, and only under its own name. Listening on 127.0.0.1 keeps
+ * other machines out, but not another site's page in the operator's browser whose name is made to point here (DNS
+ * rebinding): its requests arrive from this machine, and name that site as their host. With a token they would
+ * lack the cookie, which the browser keeps for the page's real address.
+ */
+export const ownHost: MiddlewareHandler = async (c, next) => {
+  if (ACCESS_TOKEN || OWN_HOST.test((c.req.header('host') ?? '').replace(/:\d+$/, ''))) return next()
+  return c.json(
+    {
+      error: {
+        ja: 'アクセストークンのない actor は、このマシン自身のアドレス（localhost）でだけ応答します。ほかのアドレスから使うには ACTOR_ACCESS_TOKEN を設定してください。',
+        en: "Without an access token, actor answers only at this machine's own address (localhost). Set ACTOR_ACCESS_TOKEN to use it at another.",
+      },
+    },
+    403,
+  )
+}
+
 /** A page on another site must not be able to start tasks or replace credentials through the operator's browser. */
 export const sameOrigin: MiddlewareHandler = async (c, next) => {
   const origin = c.req.header('origin')

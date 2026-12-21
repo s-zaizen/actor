@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { request } from 'node:http'
 import { after, before, describe, it } from 'node:test'
 import { Factory } from '../support/factory.ts'
 
@@ -92,6 +93,38 @@ describe('a factory that asks for an access token', () => {
     assert.equal((await fetch(`${factory.agentUrl}/`)).status, 404)
     // The page's cookie is nothing there.
     assert.equal((await fetch(`${factory.agentUrl}/agent/poll`, { method: 'POST', headers: factory.signedIn, body: '{}' })).status, 401)
+  })
+})
+
+describe('a factory without an access token', () => {
+  let factory: Factory
+
+  before(async () => {
+    factory = await Factory.start({ repositories: { 'acme/app': { 'README.md': '# app\n' } }, local: false })
+  })
+
+  after(() => factory.stop())
+
+  /** A request as a browser sends it to the name the page was opened under: its status, and what it was answered. */
+  const under = (host: string, path = '/api/nodes') =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+      request(`${factory.url}${path}`, { headers: { host } }, answer => {
+        let body = ''
+        answer.on('data', chunk => (body += chunk)).on('end', () => resolve({ status: answer.statusCode ?? 0, body }))
+      })
+        .on('error', reject)
+        .end()
+    })
+
+  it("answers at the machine's own names, and at no other: a site whose name was pointed here reads nothing", async () => {
+    const port = new URL(factory.url).port
+    for (const own of [`127.0.0.1:${port}`, `localhost:${port}`, `actor.localhost:${port}`, `[::1]:${port}`, 'localhost'])
+      assert.equal((await under(own)).status, 200, own)
+    // The join token is among what `/api/nodes` tells.
+    for (const other of [`evil.example:${port}`, `192.168.1.20:${port}`, `localhost.evil.example:${port}`, `127.0.0.1.evil.example:${port}`])
+      assert.equal((await under(other)).status, 403, other)
+    const refused = JSON.parse((await under(`evil.example:${port}`, '/api/tasks')).body) as { error: { en: string } }
+    assert.match(refused.error.en, /^Without an access token, actor answers only at this machine's own address/)
   })
 })
 

@@ -4,7 +4,7 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { compress } from 'hono/compress'
-import { gate, login, sameOrigin } from './control/http/access.ts'
+import { gate, login, ownHost, sameOrigin } from './control/http/access.ts'
 import { AGENT_HOST, AGENT_PORT, agents } from './control/http/agents.ts'
 import { routes as connections } from './control/http/connections.ts'
 import { routes as equipment } from './control/http/equipment.ts'
@@ -57,6 +57,7 @@ app.use('*', logged('page'))
 const squeeze = compress()
 app.use('*', (c, next) => (c.req.path.endsWith('/events') ? next() : squeeze(c, next)))
 
+app.use('/api/*', ownHost)
 app.use('/api/*', sameOrigin)
 app.post('/api/login', login)
 app.use('/api/*', gate)
