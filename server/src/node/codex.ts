@@ -24,7 +24,7 @@ import { ASKED_AGAIN, formIn, formRequest } from './pi.ts'
 
 /**
  * The release an environment without Codex gets, and the checksums GitHub publishes for its archives: a week old
- * or more when it was chosen, as actor's own dependencies are (CONTRIBUTING.md).
+ * or more when it was chosen, as actor's own dependencies are (docs/development.md).
  */
 const CODEX = {
   version: '0.177.1',

@@ -38,11 +38,12 @@ With Docker Compose instead: `ACTOR_DATA="$PWD/data" docker compose up --build` 
 - [Nodes](docs/nodes.md): more machines, and where a task goes
 - [Measuring and improving](docs/improvement.md): the Journal, scorers, Self Improvement, comparing runs
 - [Configuration](docs/configuration.md): environment variables, models of your own and OpenRouter's, Compose
-- [Testing](docs/testing.md) and [CONTRIBUTING.md](CONTRIBUTING.md): the tests and their stand-ins, and how the code is laid out
+- [Security](docs/security.md): what actor can do, and what keeps it out of other hands
+- [Working on actor](docs/development.md) and [Testing](docs/testing.md): how the code is laid out, the tests and their stand-ins
 
 ## Security
 
-Whoever reaches the page can run code with your model accounts and on every node's Docker daemon, and the agent runs without permission prompts inside a task's environment. The server listens on `127.0.0.1` by default; set `ACTOR_ACCESS_TOKEN` before you let anyone else reach it. [SECURITY.md](SECURITY.md) has the details, and how to report a vulnerability.
+Whoever reaches the page can run code with your model accounts and on every node's Docker daemon, and the agent runs without permission prompts inside a task's environment. The server listens on `127.0.0.1` by default; set `ACTOR_ACCESS_TOKEN` before you let anyone else reach it. [Security](docs/security.md) has the details; [SECURITY.md](SECURITY.md) says how to report a vulnerability.
 
 ## License
 
