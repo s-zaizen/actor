@@ -3,9 +3,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { streamSSE } from 'hono/streaming'
 import { MAX_BYTES, MAX_FILES, addAttachments, cleanPath, copyAttachments, removeAttachments, saveAttachment } from '../attachments.ts'
 import { comparison, originalOf } from '../comparison.ts'
-import { createTask, eventsAfter, getDiff, getEvent, getTask, listTasks, updateTask } from '../db.ts'
+import { createGoal, createTask, eventsAfter, getDiff, getEvent, getGoal, getTask, listTasks, newId, updateTask } from '../db.ts'
 import { loadFactory } from '../definition.ts'
 import { estimate } from '../flows.ts'
+import { closeGoal, goalInFull, goalsForPage, resumeGoal, runTitle, stopGoal } from '../goals.ts'
 import { forPage } from '../record.ts'
 import { shotFile } from './agents.ts'
 import { bus, set } from '../events.ts'
@@ -23,8 +24,6 @@ import type { Task, TaskEvent } from '../../core/task.ts'
 export const routes = new Hono()
 
 routes.get('/api/tasks', c => c.json(listTasks()))
-
-const newId = () => `t${Date.now().toString(36)}`
 
 /** A model and an effort of a task's own, in place of the definition's, as a request names them; or what is wrong with them. */
 function chosen(body: { model?: string; effort?: string }): { model: string | null; effort: string | null } | { error: Localized } {
@@ -45,7 +44,7 @@ routes.post('/api/tasks', async c => {
   const fields = form ? await c.req.parseBody({ all: true }) : undefined
   const body = (
     fields
-      ? { prompt: fields.prompt, repo: fields.repo, hold: fields.hold, model: fields.model, effort: fields.effort, gates: fields.gates }
+      ? { prompt: fields.prompt, repo: fields.repo, hold: fields.hold, model: fields.model, effort: fields.effort, gates: fields.gates, goal: fields.goal }
       : await c.req.json()
   ) as {
     title?: string
@@ -55,6 +54,8 @@ routes.post('/api/tasks', async c => {
     model?: string
     effort?: string
     gates?: string
+    /** `new`: the request is a goal, and this its first task. A goal's ID: the task is one more part of that goal. */
+    goal?: string
   }
   const files = fields ? [fields.files].flat().filter(entry => entry instanceof File) : []
   if (files.length > MAX_FILES)
@@ -85,6 +86,17 @@ routes.post('/api/tasks', async c => {
   // Whether its stages judge their gates, where the task is not to go as the definition says.
   const gates = body.gates?.trim() || null
   if (gates && gates !== 'on' && gates !== 'off') return c.json({ error: { ja: 'gates は on か off です。', en: 'gates is on or off.' } }, 400)
+  // A goal's tasks change the repository the goal is about, and no other.
+  const part = body.goal?.trim() || null
+  const whole = part && part !== 'new' ? getGoal(part) : undefined
+  if (part && part !== 'new' && whole?.repo !== body.repo) {
+    return c.json(
+      whole
+        ? { error: { ja: `この目標は ${whole.repo} のものです。`, en: `This goal is about ${whole.repo}.` } }
+        : { error: { ja: 'その目標はありません。', en: 'No such goal.' } },
+      whole ? 400 : 404,
+    )
+  }
   // The files are kept before the task is: one that cannot be kept (a name the disk does not take, paths that are
   // no list) must not leave a task behind that waits without ever having been started.
   const attachments = new Map<string, Attachment>()
@@ -102,11 +114,41 @@ routes.post('/api/tasks', async c => {
       return c.json({ error: { ja: `添付を保存できませんでした: ${why}`, en: `The attached files could not be kept: ${why}` } }, 400)
     }
   }
-  let task = createTask({ id, title, prompt, repo: body.repo, hold: body.hold || null, ...choice, gates })
+  // A new goal keeps the request whole, and the model and effort chosen with it for the tasks it will have. What
+  // is started is its own first run, which settles what it is measured by and asks for its first tasks; that run
+  // and the tasks do not wait on the way.
+  const goal = part === 'new' ? createGoal({ id: `g${id.slice(1)}`, title, prompt, repo: body.repo, ...choice }) : undefined
+  let task = goal
+    ? createTask({ id, title: runTitle(title, 1), prompt, repo: body.repo, hold: null, ...choice, gates: 'off', goal: goal.id, role: 'factory' })
+    : createTask({ id, title, prompt, repo: body.repo, hold: body.hold || null, ...choice, gates, goal: part })
   if (attachments.size) task = updateTask(id, { attachments: JSON.stringify([...attachments.values()]) })
   start(id)
   return c.json(task, 201)
 })
+
+/** The goals, newest first, each with how it stands. Which tasks are parts of one, each task says itself. */
+routes.get('/api/goals', c => c.json(goalsForPage()))
+
+/** One goal with all of its runs and tasks in one place: its conditions round by round, what each task took, what the factory did. */
+routes.get('/api/goals/:id', c => {
+  const goal = goalInFull(c.req.param('id'))
+  return goal ? c.json(goal) : c.json({ error: { ja: 'その目標はありません。', en: 'No such goal.' } }, 404)
+})
+
+/** Stop a goal, let a stopped one go on, or end a stopped one as it is. */
+const goalAction = (statuses: string[], act: (id: string) => Promise<void>) => async (c: import('hono').Context) => {
+  const goal = getGoal(c.req.param('id')!)
+  if (!goal) return c.json({ error: { ja: 'その目標はありません。', en: 'No such goal.' } }, 404)
+  if (!statuses.includes(goal.status)) return c.json({ error: `Not possible while the goal is ${goal.status}.` }, 409)
+  await act(goal.id)
+  return c.json({ ok: true })
+}
+
+routes.post('/api/goals/:id/stop', goalAction(['active', 'waiting'], stopGoal))
+
+routes.post('/api/goals/:id/resume', goalAction(['stopped'], resumeGoal))
+
+routes.post('/api/goals/:id/close', goalAction(['stopped'], closeGoal))
 
 /** What a task of a repository would cost and take, with the model and effort it would be started with, by what its stages took before. */
 routes.get('/api/estimate', c => {
@@ -284,6 +326,18 @@ routes.post('/api/tasks/:id/approve', c => {
         error: {
           ja: 'やり直しのタスクは比較のためのもので、PR にはなりません。見終えたら破棄してください。',
           en: 'A repeat is there to be compared and does not become a pull request. Discard it when you have seen it.',
+        },
+      },
+      409,
+    )
+  }
+  // A goal's own run changes nothing, and the factory takes its report by itself: one that waits could not be read.
+  if (task?.role && task.status === 'review') {
+    return c.json(
+      {
+        error: {
+          ja: 'ファクトリーの実行は承認するものではありません。報告を読み取れなかったときは、直すところを書いて差し戻してください。',
+          en: "A factory's own run is not something to approve. Where its report could not be read, send it back with what to change.",
         },
       },
       409,

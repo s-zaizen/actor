@@ -1,0 +1,15 @@
+# The workflow of a goal's own run (`automatic.workflow` in a definition takes its place): written as a stage of
+# factory.yaml is. It is no part of the line a task goes through. actor reads `conditions` and `tasks` of its
+# report, so a definition that changes the form keeps those two under these keys and types.
+id: factory
+title: { ja: ファクトリー, en: Factory }
+prompt: stages/factory.md
+effort: high
+log:
+  - { key: step, title: { ja: 確かめること, en: Checking }, description: "What you are about to read or check, in one short line, before its first tool call." }
+  - { key: found, title: { ja: 結果, en: Result }, description: "What it showed, in one line." }
+report:
+  - { key: goal, title: { ja: 作るもの, en: What is to be made }, type: text, description: "The goal as you understand it from the request and its files, in a few sentences." }
+  - { key: conditions, title: { ja: 合格条件, en: Conditions }, type: checks, description: "Every condition, each as `C<n>: <condition> | check: <how>`, with whether it holds on the repository as it stands and what you saw." }
+  - { key: tasks, title: { ja: 次のタスク, en: Next tasks }, type: list, description: "The tasks that come next, each as `T<n> | <title> | after: <T numbers or none>` on its first line and its request on the lines after. Empty when every condition holds." }
+  - { key: blocked, title: { ja: 判断したことと確かめられないこと, en: Readings taken and what cannot be checked }, type: list, description: "The readings you took where the goal was open, and what could not be made a condition or checked here. Empty when there is nothing." }

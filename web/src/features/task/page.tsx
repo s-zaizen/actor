@@ -25,7 +25,7 @@ import { parseDiff } from "@/features/task/changes/diff"
 import { BriefingLine, Dock } from "@/features/task/dock"
 import { PreviewChip } from "@/features/task/preview"
 import type { Briefing } from "@/features/task/dock"
-import { isFilled, reportOf, stageRuns, workedTime } from "@/features/task/record/items"
+import { isFilled, reportOf, stageRuns, unmarked, workedTime } from "@/features/task/record/items"
 import { SessionView } from "@/features/task/record/session-view"
 import { PullRequestCard, SidePanel } from "@/features/task/side-panel"
 import { StageStepper } from "@/features/task/stage-stepper"
@@ -34,7 +34,7 @@ import { useTask } from "@/features/task/use-task"
 import { useFactory, useNow } from "@/hooks/use-factory"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
-import { api, stagesOf } from "@/lib/api"
+import { api, stagesFor } from "@/lib/api"
 import type { Action, FactoryConfig, PreviewState, Task, TaskEvent } from "@/lib/types"
 import { cost, duration } from "@/lib/format"
 import { isActive, statusLabel } from "@/lib/status"
@@ -55,7 +55,7 @@ function Elapsed({ task, events }: { task: Task; events: TaskEvent[] }) {
 
 function TaskBody({
   task,
-  events,
+  events: record,
   config,
   step,
   progress,
@@ -69,6 +69,9 @@ function TaskBody({
   preview: PreviewState | undefined
 }) {
   const { refresh } = useFactory()
+  // A goal's tasks are reviewed by the factory itself: nothing in their reports is pointed out for a person to confirm.
+  const ofGoal = Boolean(task.goal)
+  const events = useMemo(() => (ofGoal ? unmarked(record) : record), [record, ofGoal])
   // Open where both panes fit; on a narrow screen the panel takes the session's place when asked for.
   const [panel, setPanel] = useState(() => window.matchMedia("(min-width: 64rem)").matches)
   const [confirming, setConfirming] = useState(false)
@@ -96,8 +99,9 @@ function TaskBody({
   }
 
   // The view follows the task along its path until the operator picks a step; picking the current one follows again.
-  const stages = useMemo(() => stagesOf(config, task.repo), [config, task.repo])
-  const steps = useMemo(() => stepsOf(config, task.repo), [config, task.repo])
+  const { repo, role } = task
+  const stages = useMemo(() => stagesFor(config, { repo, role }), [config, repo, role])
+  const steps = useMemo(() => stepsOf(config, { repo, role }), [config, repo, role])
   const position = positionOf(task, steps)
   const current = steps[Math.min(Math.max(position, 0), steps.length - 1)].id
   const selected = steps.some(candidate => candidate.id === step) ? step! : current
@@ -146,7 +150,7 @@ function TaskBody({
         .flatMap(section => (section.type === "checks" ? section.value : []))
         .map(entry => ({ command: entry.command, result: entry.result, detail: localize(entry.detail) })),
       notes: sections
-        .filter((section, index) => (section.attention ?? (same && form?.[index].attention)) && isFilled(section))
+        .filter((section, index) => !ofGoal && (section.attention ?? (same && form?.[index].attention)) && isFilled(section))
         .map(section => ({
           label: localize(section.title),
           items:
@@ -163,7 +167,7 @@ function TaskBody({
                       : section.value.map(row => row.join(" — ")),
         })),
     }
-  }, [finalReport, finalEvent, stages])
+  }, [finalReport, finalEvent, stages, ofGoal])
   const index = steps.findIndex(candidate => candidate.id === selected)
   const title = steps[index].title
   const live = isActive(task.status) && selected === current

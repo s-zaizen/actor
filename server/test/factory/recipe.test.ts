@@ -54,7 +54,7 @@ describe("a repository's recipe", () => {
           { name: 'API_KEY', description: 'The payment provider', required: true },
           { name: 'MAIL_KEY', description: 'Sending mail', required: false },
         ],
-        caches: ['node_modules'],
+        caches: ['node_modules', '/home/dev/.local/share/store'],
         known: [{ command: 'npm run audit', failure: '2 findings', cause: '', commit: 'abc1234' }],
         notes: 'The shop needs its database.',
       }
@@ -123,7 +123,10 @@ describe("a repository's recipe", () => {
       assert.match(briefing, /The project's setup has been run:\n- echo installed >> "\$HOME\/setup"\n/)
       assert.match(briefing, /run the ones the change touches and report how they went:\n- npm test\n/)
       assert.match(briefing, /These values are not set, so what depends on them cannot be checked:\n- MAIL_KEY: Sending mail\n/)
-      assert.match(briefing, /These folders are caches shared with the other tasks of this repository\. Do not delete them: node_modules\n/)
+      assert.match(
+        briefing,
+        /These folders are caches shared with the other tasks of this repository\. Do not delete them: node_modules \/home\/dev\/\.local\/share\/store\n/,
+      )
       assert.match(briefing, /\nThe shop needs its database\.(\n|$)/)
       assert.ok(!briefing.includes('the-payment-secret'))
     })
@@ -151,10 +154,16 @@ describe("a repository's recipe", () => {
     })
 
     it('keeps the cache and notes how the start went, for the next task', async () => {
-      const [volume] = factory.docker().volumes
+      const [volume, home] = factory.docker().volumes
       assert.deepEqual([volume.labels['actor.repository'], volume.labels['actor.path']], ['acme/shop', 'node_modules'])
       const [config] = started(task)
       assert.ok(config.mounts.includes(`source=${volume.name},target=/workspaces/shop/node_modules,type=volume`))
+      assert.ok(config.mounts.includes(`source=${home.name},target=/home/dev/.local/share/store,type=volume`))
+      // Docker makes the folders above a mount point as root's: those under the user's home are handed to the user,
+      // or nothing could be installed there afterwards. The cache inside the clone needs none of that.
+      const handed = factory.calls('docker').filter(call => call.args[0] === 'exec' && call.args.some(arg => arg.includes('chown "$uid:$gid"')))
+      assert.equal(handed.length, 1)
+      assert.deepEqual([handed[0].args.slice(1, 3), handed[0].args.at(-1)], [['-u', '0'], '/home/dev/.local/share/store'])
       const recipe = await recipeOf('shop')
       assert.deepEqual([recipe.lastStart.ok, recipe.source], [true, 'operator'])
     })
@@ -175,8 +184,8 @@ describe("a repository's recipe", () => {
         [],
       )
       assert.ok(!docker.networks.includes(`actor-${task.id}`))
-      // The cache is the repository's, not the task's.
-      assert.equal(docker.volumes.length, 1)
+      // The caches are the repository's, not the task's.
+      assert.equal(docker.volumes.length, 2)
     })
 
     it('fails the task without asking Claude Code when their recipe does not start', async () => {

@@ -1,7 +1,19 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import { callsOf, fileViewOf, isFilled, reportOf, shortPath, stageRuns, toItems, toolTitle, wholeOf, workedTime } from "../src/features/task/record/items.ts"
+import {
+  callsOf,
+  fileViewOf,
+  isFilled,
+  reportOf,
+  shortPath,
+  stageRuns,
+  toItems,
+  toolTitle,
+  unmarked,
+  wholeOf,
+  workedTime,
+} from "../src/features/task/record/items.ts"
 import type { Item } from "../src/features/task/record/items.ts"
 import type { TaskEvent } from "../src/lib/types.ts"
 
@@ -341,5 +353,20 @@ describe("callsOf", () => {
       call("k3", "Read", { file_path: "a.ts" }),
     ])
     assert.equal(callsOf(items), 2)
+  })
+})
+
+describe("unmarked", () => {
+  it("takes the mark for the operator's attention off every section of every report, and leaves the rest of the record as it was", () => {
+    const open = { title: "Open decisions", type: "list", value: ["Which colour"], attention: true }
+    const plain = { title: "Summary", type: "text", value: "Done." }
+    const marked = event({ type: "actor", level: "report", text: "Triage", sections: [plain, open] }, "triage")
+    const other = event({ type: "actor", level: "report", text: "Plan", sections: [plain] })
+    const note = event({ type: "actor", level: "info", text: "Waiting for review" }, null)
+    const [first, second, third] = unmarked([marked, other, note])
+    assert.deepEqual(reportOf(first)?.sections, [plain, { title: "Open decisions", type: "list", value: ["Which colour"] }])
+    assert.deepEqual([first.seq, first.stage, (first.data as { text: string }).text], [marked.seq, "triage", "Triage"])
+    // What had no mark is the very same event.
+    assert.deepEqual([second === other, third === note], [true, true])
   })
 })

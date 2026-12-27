@@ -47,7 +47,13 @@ A proposal names the one figure it should lower, its measure: the cost or the ti
 
 An approved change is then watched. Once ten tasks have come after the approval (tasks that ran the stage, where the measure is a stage's; tasks requested since, for the others), the factory sets the figure of the tasks before beside the figure of the tasks after and has a model judge it, with what the later tasks left behind: one call, on the model that makes the proposals. There are four verdicts: effective, no change, worse, and unclear (too few tasks, values that vary too much, or another change to the same stage since). A change without a measure is not judged.
 
-The page lists the watched changes with the figure of both sides and how far the watching is. A change found to do nothing or harm waits there for the operator, who takes it out of the definition or keeps it, and it counts among what waits in the navigation. The factory takes nothing out by itself. What was judged effective or unclear goes to what was decided, with its verdict.
+The page lists the watched changes with the figure of both sides and how far the watching is. A change found to do nothing or harm waits there for the operator, who takes it out of the definition or keeps it, and it counts among what waits in the navigation. The factory takes nothing out by itself that the operator approved. What was judged effective or unclear goes to what was decided, with its verdict.
+
+### Where the factory carries goals through
+
+A repository the factory has carried a goal through in the days a look reads is one whose work nobody reviews task by task, and there the factory does not wait for an approval either. A look it makes by itself is then a look at that repository alone: its line, its tasks, what was said when they were sent back. What comes of it is no proposal but at most one change, to the instructions of one stage, written into the definition at once as that repository's own. The other repositories keep the instructions they had, and so does the workflow of a goal's own run, which is never changed this way.
+
+Such a change has to name a figure, is measured by that repository's tasks alone, and is judged like any other once enough of them have come after it. Judged to have done nothing or harm, it is taken out again by the factory, and the stage stands as it stood before (where nobody has written over it since). One change at a time is made for a repository: no further look is made there while one waits to be judged, and none at all where judging is turned off. The page marks these changes with the repository and the stage, among the watched ones and among what was decided; they never wait for an answer. A look the operator asks for is at the whole definition, as ever, and so is the factory's own look for the other repositories, which counts their tasks only.
 
 ### Settings
 
@@ -66,7 +72,7 @@ improve:
     after: 10         # tasks after an approval before its effect is judged; `effect: false` for no judging
 ```
 
-Self Improvement is the factory's own: what it proposes changes the definition, which the tasks of every repository run on, and nothing that belongs to one repository. Whatever waits is decided one at a time: the page shows one proposal whole, with what is there now beside what would be there once it is approved, and answering it brings up the next; the others wait in a short list under it, and one can be left for later. Above them the page says whether the factory looks by itself, how the last look came out and how much has come towards the next; under them the operator asks for a look now. What was decided stays at the foot of the page, folded away, with the change it was decided on.
+Self Improvement is the factory's own: what it proposes changes the definition, which the tasks of every repository run on; what belongs to one repository it changes only as described above, where the factory carries goals through. Whatever waits is decided one at a time: the page shows one proposal whole, with what is there now beside what would be there once it is approved, and answering it brings up the next; the others wait in a short list under it, and one can be left for later. Above them the page says whether the factory looks by itself, how the last look came out and how much has come towards the next; under them the operator asks for a look now. What was decided stays at the foot of the page, folded away, with the change it was decided on.
 
 ## Comparing runs
 

@@ -179,6 +179,7 @@ flowchart LR
 - An approved proposal is watched: after ten tasks the figure it named is compared before and after, and a model judges whether the change worked (`control/effect.ts`). One that did nothing or harm is put to the operator.
 - A proposal to the definition is a replacement in its YAML. One whose text no longer stands in the definition cannot be approved; an approved one can be taken out again.
 - What is improved is the factory itself: the definition every repository's tasks run on. A repository's recipe is no part of it, and changes only by the operator's hand.
+- Where the factory carries goals through, a look it makes by itself is at that repository alone, and changes the instructions of one stage as the repository's own without an approval; the factory takes the change out again when it is judged to have done nothing or harm.
 
 ## Limits
 
@@ -216,6 +217,8 @@ server/src/
     nodes.ts         the nodes that joined, and the jobs handed to each
     fleet.ts         the nodes as the settings page shows them, and their samples
     upkeep.ts        following pull requests, pruning the journal
+    goals.ts         the goals: what a goal's own runs settled and asked for, its tasks started, approved,
+                     sent back and merged, round after round, and where a goal stops
     runs.ts          a record cut into the runs of its stages
     metrics.ts       what Claude Code spent, from the records
     flows.ts         what came of the requests, from the records and the journal
@@ -239,7 +242,7 @@ web/src/
                  factory (the settings), journal, improve
   components/, hooks/, lib/, locales/    what the features share; lib/types.ts is what the server answers
 web/test/        tests of what the page computes without drawing
-stages/          the shipped stages' instructions
+stages/          the shipped stages' instructions, and the workflow of a goal's own run (factory.yaml, factory.md)
 scorers/         the scorers, one folder each
 ```
 

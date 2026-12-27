@@ -37,11 +37,13 @@ function gitAuthor(): string[] {
 /**
  * One worker at a time in `path`'s place: each task has a worker process of its own, and two tasks of a
  * repository that start together would otherwise clone or fetch into the same copy. The lock is a file
- * holding its owner's process ID; one whose owner is gone is taken over.
+ * holding its owner's process ID; one whose owner is gone is taken over. `waiting` is called once, when the
+ * place is taken and there is something to wait for; a wait ends with an error once `given` says it is given up.
  */
-async function alone<T>(path: string, work: () => Promise<T>): Promise<T> {
+export async function alone<T>(path: string, work: () => Promise<T>, waiting?: () => void, given?: () => boolean): Promise<T> {
   const lock = `${path}.lock`
   mkdirSync(dirname(lock), { recursive: true })
+  let said = false
   for (;;) {
     try {
       writeFileSync(lock, String(process.pid), { flag: 'wx' })
@@ -62,7 +64,12 @@ async function alone<T>(path: string, work: () => Promise<T>): Promise<T> {
         there = (error as NodeJS.ErrnoException).code === 'EPERM'
       }
       if (!there) rmSync(lock, { force: true })
-      else await new Promise(resolve => setTimeout(resolve, 500))
+      else {
+        if (given?.()) throw new Error('Stopped.')
+        if (!said) waiting?.()
+        said = true
+        await new Promise(resolve => setTimeout(resolve, 500))
+      }
     }
   }
   try {
@@ -161,6 +168,17 @@ export async function clone(task: Task, repo: Repository): Promise<Task> {
 }
 
 /**
+ * The commit a task's changes are shown against: the one it started from. A goal's task may have had the base
+ * branch merged into it since (other tasks of the goal landed first): then that is the commit, or what came
+ * with the merge would be shown as the task's own.
+ */
+async function against(task: Task): Promise<string> {
+  if (!task.goal) return task.base_sha!
+  const shared = await run('git', ['-c', 'safe.directory=*', 'merge-base', 'HEAD', 'refs/remotes/origin/HEAD'], { cwd: workDir(task) })
+  return shared.code === 0 && shared.stdout.trim() ? shared.stdout.trim() : task.base_sha!
+}
+
+/**
  * Everything the task changed against the base, new files included. It stages
  * into a throwaway index, so it can run while the agent works without touching
  * the checkout's own index.
@@ -173,7 +191,7 @@ export async function currentDiff(task: Task): Promise<string | null> {
     // Start from the checkout's own index: its stat cache spares hashing every file.
     copyFileSync(join(workDir(task), '.git', 'index'), index)
     await must('git', ['-c', 'safe.directory=*', 'add', '-A'], options)
-    return await must('git', ['-c', 'safe.directory=*', 'diff', '--cached', task.base_sha], options)
+    return await must('git', ['-c', 'safe.directory=*', 'diff', '--cached', await against(task)], options)
   } finally {
     rmSync(index, { force: true })
   }

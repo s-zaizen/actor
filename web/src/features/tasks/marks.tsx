@@ -5,7 +5,7 @@ import { Heading } from "@/features/tasks/heading"
 import { useFactory } from "@/hooks/use-factory"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
-import { stagesOf } from "@/lib/api"
+import { stagesFor } from "@/lib/api"
 import type { Task } from "@/lib/types"
 import { cost } from "@/lib/format"
 import { awaitsMerge, isActive, STATUS_LABEL, statusLabel } from "@/lib/status"
@@ -132,7 +132,7 @@ export function Marks({ index, tasks }: { index: string; tasks: Task[] }) {
   // A task goes through its repository's stages, after the environment.
   const line = (task: Task) => [
     { id: "prepare", title: t("common.steps.prepare") },
-    ...stagesOf(config, task.repo).map(stage => ({ id: stage.id, title: localize(stage.title) })),
+    ...stagesFor(config, task).map(stage => ({ id: stage.id, title: localize(stage.title) })),
   ]
   const stageOf = (task: Task) =>
     Math.max(

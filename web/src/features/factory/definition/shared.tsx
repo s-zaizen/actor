@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react"
 import { cn } from "cn"
 
-import type { FactoryConfig, Harness, ImproveSettings } from "@/lib/types"
+import type { AutomaticSettings, FactoryConfig, Harness, ImproveSettings } from "@/lib/types"
 
 /** What "Save definition" saves. A repository's recipe is not part of it: Claude Code writes that, and it is saved on its own. */
 export interface Definition {
@@ -16,6 +16,10 @@ export interface Definition {
   gates: boolean
   /** When the factory looks at its records by itself, and what a look reads. */
   improve: ImproveSettings
+  /** Whether the factory goes on by itself where it would wait for the operator, how far, and where it stops. */
+  automatic: AutomaticSettings
+  /** The workflow of a goal's own run. */
+  workflow: FactoryConfig["workflow"]
 }
 
 // The editor is the heaviest thing on the page and most visits never open it.

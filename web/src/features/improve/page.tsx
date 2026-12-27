@@ -68,8 +68,11 @@ function Standing({ auto, look, running }: { auto: Improvements["auto"]; look: I
     auto.finished && { key: "finished", label: t("improve.auto.finished"), ...auto.finished },
   ].filter(count => count !== null)
   const waits = auto.on && counts.length > 0
-  const outcome =
-    !look || running ? "" : look.error ? localize(look.error) : `${t("improve.found", { count: look.found ?? 0 })}${look.cost ? ` · ${cost(look.cost)}` : ""}`
+  // A look at one repository's instructions makes its change at once: there is no proposal to count.
+  const came = !look?.cause?.repo
+    ? t("improve.found", { count: look?.found ?? 0 })
+    : t(look.found ? "improve.own.changed" : "improve.own.nothing", { repo: look.cause.repo })
+  const outcome = !look || running ? "" : look.error ? localize(look.error) : `${came}${look.cost ? ` · ${cost(look.cost)}` : ""}`
   return (
     <section className="flex flex-wrap items-center gap-x-6 gap-y-3 border bg-card px-4 py-3">
       <div className="flex min-w-56 flex-1 flex-col gap-0.5">
@@ -85,6 +88,14 @@ function Standing({ auto, look, running }: { auto: Improvements["auto"]; look: I
             {outcome}
           </span>
         </p>
+        {/* Where the factory carries goals through, it changes the instructions itself and asks nobody. */}
+        {auto.on && auto.repositories.length > 0 && (
+          <p className="text-xs text-pretty text-muted-foreground">
+            {t("improve.own.standing", {
+              repos: auto.repositories.map(({ repo, watching }) => (watching ? t("improve.own.watching", { repo }) : repo)).join(t("definition.listSeparator")),
+            })}
+          </p>
+        )}
       </div>
       {waits && (
         <div className="flex w-72 max-w-full flex-col gap-2">

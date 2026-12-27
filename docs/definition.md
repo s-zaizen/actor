@@ -153,6 +153,35 @@ The stage a line ends with (the last one, or the one before it when the last can
 
 `improve` at the top of the definition says when the factory looks at its own records for changes to this definition, without being asked, and what a look reads: `auto`, `after.setbacks`, `after.finished`, `daily`, `days`, `model` and `effect.after`. The settings page has them under Self Improvement. What each means, and what applies where they are left out, is in [Measuring and improving](improvement.md#self-improvement).
 
+## Goals
+
+A request on the home page starts a task, or a **goal**: something that takes several tasks. The page calls it a Factory (ファクトリー); here and in the API it is a goal, since the factory in these pages is the installation. A task waits for the operator's review; a goal is carried through by the factory itself, from what it is measured by to the merge of its tasks' pull requests.
+
+A goal is carried through in rounds:
+
+1. **Its own run** comes first: a task with the role `factory`, which goes through one workflow instead of the repository's line. From the request and the files that came with it, it settles the **conditions** the result has to meet (each something that can be checked in the repository), checks them on the base branch as it stands, and asks for the **tasks** that bring the failing ones to hold, saying which have to land before which.
+2. The tasks are tasks like any other, through the repository's own line, each with the goal's files and the open conditions in its request. Those without an order between them run side by side (`limits.parallel` at a time); one that comes `after` another starts when that one has been merged. A goal's tasks do not wait on the way (no hold, gates off).
+3. When a task reaches its review, the factory does what the operator would: it sends it back when a check in its last report failed, and approves it otherwise. What the change touches and how large it is make no difference: nothing is left to a person for that. Pull requests are opened one at a time. Before one is opened, what the base branch got in the meantime is merged into the task's branch; where that does not merge, the task is sent back to mend it. While it does, no other pull request of the goal is opened, so that the base does not move under it again; and being sent back for the base is counted apart from `limits.task_reworks`, since it is no fault of the task's (once for every other task of the round, and as often again as that limit). The pull request is merged (squashed) once its checks have passed.
+4. When every task of the round is settled (merged, ended without a change, discarded, or its pull request closed), the goal **runs again**: the conditions, which are settled by the first run and not changed after it, are checked again on the base branch, and the next tasks are asked for. A goal is done when every condition holds.
+
+A goal has a page of its own, which its name leads to in the side list and on the home page: all of its runs and tasks in one place. On one side, how it is getting on: its figures (conditions that hold, the round it is in, tasks done, what all of it has cost against `limits.goal_cost`, the time since it was started), every run and task in the order of the rounds with how often it was sent back or run again, its pull request, the time it was at work and what it cost, and what the factory did with them (sent back, approved, merged, run again), oldest first. On the other, the result: each condition with what every round found of it. A task's own page has the rest; `GET /api/goals/<id>` gives what the page shows.
+
+A goal stops, and says why on the home page and on its own, when a round brings no further task while conditions are open, when no more conditions held for `limits.stall_rounds` rounds in a row, after `limits.goal_rounds` rounds, or at `limits.goal_cost`. The operator can stop it too (its tasks at work are stopped with it). A stopped goal goes on when told to, past the limit that stopped it, or is ended as it is. At `limits.daily_cost`, counted over the tasks of all goals, nothing new is started that day. A failed task is run again by the factory, half a minute after it failed and twice at most where it failed, before it is left to the operator; a task that got further and fails somewhere else has its two tries again. A task that could not be published is tried again as often.
+
+`automatic:` holds where this stops:
+
+```yaml
+automatic:
+  limits: { goal_cost: 20, goal_rounds: 6, task_reworks: 3, daily_cost: 50, stall_rounds: 2, parallel: 3 }
+```
+
+- `limits` are the values above when left out. `task_reworks` is how often one task is sent back before it is left to the operator; raised, the factory takes such a task up again.
+- `workflow` is the workflow of a goal's own run, written as a stage is, in place of the shipped one (`stages/factory.yaml` and `stages/factory.md`). actor reads the conditions and the tasks out of its report, so its form keeps a section `conditions` of the type `checks` (each entry's command written as `C<n>: <condition> | check: <how>`) and a section `tasks` of the type `list` (each entry's first line `T<n> | <title> | after: <T numbers or none>`, the request on the lines after).
+
+The settings page has the limits under Models and workflows, in the advanced settings, and the workflow there as "00 Factory", before the workflows of a task.
+
+What the factory judges a task by is the task's own last report and the kinds of files it changed; whether the result is right is judged by the next run, on the base branch, against the conditions. A change that was merged and turns out wrong is not taken back by itself: the next round is asked for a task that mends it. A pull request is merged once `gh pr checks` reports that its checks passed; a repository without checks has its pull requests merged a minute after they were opened (`ACTOR_MERGE_SETTLE_SECONDS`).
+
 ## The pull request
 
 On approval actor commits the reviewed changes, pushes the branch and opens a draft pull request.

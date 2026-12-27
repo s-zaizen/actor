@@ -4,7 +4,7 @@ import { ChevronRightIcon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { figure, metricName, Verdict } from "@/features/improve/effects"
+import { figure, metricName, Own, Verdict } from "@/features/improve/effects"
 import { Body } from "@/features/improve/proposal"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
@@ -31,7 +31,10 @@ function Decided({ proposal, onDone }: { proposal: Improvement; onDone: () => vo
             className="size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
           />
           <span className={cn("label w-12 shrink-0 normal-case", STATE[proposal.status])}>{t(`improve.status.${proposal.status}`)}</span>
-          <span className="min-w-0 flex-1">{localize(proposal.title)}</span>
+          <span className="min-w-0 flex-1">
+            {localize(proposal.title)}
+            {proposal.own && <Own own={proposal.own} className="ml-2" />}
+          </span>
           {proposal.effect && <Verdict proposal={proposal} />}
           <span className="text-xs text-muted-foreground">{timeAgo(proposal.decided_at ?? proposal.created_at)}</span>
         </summary>

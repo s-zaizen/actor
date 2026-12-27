@@ -165,8 +165,9 @@ export function factoryAnalytics(
   const now = Date.now()
   const since = now - span
   const flows = listTasks()
-    // A repeat is a measurement, not something the operator asked the factory for: here it would count as a request that came to nothing.
-    .filter(task => !task.repeats && Date.parse(task.created_at) >= since)
+    // A repeat is a measurement, not something the operator asked the factory for: here it would count as a request that came to
+    // nothing. So would a goal's own run, which plans and checks and has nothing to publish.
+    .filter(task => !task.repeats && !task.role && Date.parse(task.created_at) >= since)
     .map(task => flowOf(task, now))
   const sum = (pick: (flow: TaskFlow) => number, from = flows) => from.reduce((total, flow) => total + pick(flow), 0)
   const numbers = (pick: (flow: TaskFlow) => number | null, from = flows) => from.map(pick).filter((value): value is number => value !== null)

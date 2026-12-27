@@ -16,12 +16,14 @@ import { api } from "@/lib/api"
 // Home opens at once; the other pages are fetched when first visited, and ahead of that once the browser is idle.
 const pages = {
   task: () => import("@/features/task/page").then(module => ({ default: module.TaskPage })),
+  goal: () => import("@/features/goal/page").then(module => ({ default: module.GoalPage })),
   board: () => import("@/features/tasks/board").then(module => ({ default: module.BoardPage })),
   improve: () => import("@/features/improve/page").then(module => ({ default: module.ImprovePage })),
   journal: () => import("@/features/journal/page").then(module => ({ default: module.JournalPage })),
   factory: () => import("@/features/factory/page").then(module => ({ default: module.FactoryPage })),
 }
 const TaskPage = lazy(pages.task)
+const GoalPage = lazy(pages.goal)
 const BoardPage = lazy(pages.board)
 const ImprovePage = lazy(pages.improve)
 const JournalPage = lazy(pages.journal)
@@ -81,7 +83,7 @@ export function App() {
     return () => window.removeEventListener("actor:locked", lock)
   }, [])
   // After a navigation, focus moves to the new page's heading so keyboard and screen reader users land in it.
-  const target = route.page === "task" ? route.id : route.page
+  const target = route.page === "task" || route.page === "goal" ? route.id : route.page
   const first = useRef(true)
   useEffect(() => {
     if (first.current) return void (first.current = false)
@@ -113,6 +115,8 @@ export function App() {
           >
             {route.page === "task" ? (
               <TaskPage key={route.id} id={route.id} step={route.step} />
+            ) : route.page === "goal" ? (
+              <GoalPage key={route.id} id={route.id} />
             ) : route.page === "board" ? (
               <BoardPage />
             ) : route.page === "improve" ? (

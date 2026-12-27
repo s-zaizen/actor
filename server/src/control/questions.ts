@@ -1,8 +1,7 @@
 import { eventsAfter, getDiff, getTask } from './db.ts'
-import { loadFactory } from './definition.ts'
+import { forTask, loadFactory } from './definition.ts'
 import { emit, set } from './events.ts'
 import { ask as askModel } from './models.ts'
-import { forRepository } from '../core/factory.ts'
 import { inLanguage, said } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import { markdownOf } from '../core/report.ts'
@@ -59,7 +58,7 @@ function asked(taskId: string, question: string): string {
 /** The model and effort of the stage the task waits after, else of the last stage that ran: the task's own choice first. */
 function modelOf(taskId: string): { model?: string; effort?: string } {
   const task = getTask(taskId)!
-  const factory = forRepository(loadFactory(), task.repo)
+  const factory = forTask(loadFactory(), task)
   const last = task.stage ?? eventsAfter(taskId, 0).findLast(event => (event.data as Note).level === 'stage' && event.stage)?.stage
   const stage = factory.stages.find(entry => entry.id === last)
   return { model: task.model ?? stage?.model ?? factory.agent.model, effort: task.effort ?? stage?.effort ?? factory.agent.effort }

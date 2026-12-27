@@ -326,6 +326,22 @@ export function Dock({
           </div>
         )
       }
+      // A goal's own run changes nothing and is taken by the factory itself: one that waits here could not be read,
+      // and sending it back with what to change is all there is to do with it.
+      if (task.role === "factory") {
+        return (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2">
+              {problem}
+              <p className="px-1 text-sm">
+                <span className="font-medium">{t("task.dock.review")}</span> <span className="text-muted-foreground">{t("task.dock.runReviewHint")}</span>
+              </p>
+            </div>
+            {null}
+            <MessageBox draft={draft} placeholder={t("task.dock.sendBackPlaceholder")} submitLabel={t("task.dock.sendBack")} onSend={say} onAsk={ask} />
+          </div>
+        )
+      }
       return (
         <div className="flex flex-col gap-2">
           <div className="flex flex-col gap-2">

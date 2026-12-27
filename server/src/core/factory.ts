@@ -101,6 +101,117 @@ export interface Factory {
   gates?: false
   /** When the factory looks at its own records for changes to this definition, and what a look reads. */
   improve?: Improve
+  /** Where a goal the factory carries through by itself stops. */
+  automatic?: Automatic
+}
+
+/** The amounts at which a goal is given back to the operator, and how many of its tasks are at work at once. */
+export const LIMITS = {
+  /** Dollars a goal may cost, and the rounds of evaluating and making tasks it may take. */
+  goal_cost: { usual: 20, most: 100_000, whole: false },
+  goal_rounds: { usual: 6, most: 1000, whole: true },
+  /** How often one task of a goal may be sent back. */
+  task_reworks: { usual: 3, most: 100, whole: true },
+  /** Dollars the goals' tasks may cost in a day; past it nothing new is started that day. */
+  daily_cost: { usual: 50, most: 100_000, whole: false },
+  /** Rounds in a row without a better score, after which a goal is stopped. */
+  stall_rounds: { usual: 2, most: 100, whole: true },
+  /** How many of a goal's tasks are at work at once. */
+  parallel: { usual: 3, most: 50, whole: true },
+} as const
+
+export type Limit = keyof typeof LIMITS
+
+/**
+ * How the factory carries a goal through, as the definition sets it; what is left out is as `automaticOf` has it.
+ * A goal is always carried through by the factory itself, from its conditions to the merge of its tasks' pull
+ * requests: what is set here is where that stops.
+ */
+export interface Automatic {
+  limits?: Partial<Record<Limit, number>>
+  /**
+   * The workflow of a goal's own run, in place of the shipped one (`stages/factory.yaml`): it settles what the
+   * goal is measured by, checks it, and asks for the tasks that come next. Written as a stage is.
+   */
+  workflow?: Stage
+}
+
+/** These settings in full: what the definition sets, and the usual for the rest. */
+export function automaticOf(factory: Pick<Factory, 'automatic'>) {
+  const { limits } = factory.automatic ?? {}
+  return {
+    limits: Object.fromEntries(Object.entries(LIMITS).map(([name, { usual }]) => [name, limits?.[name as Limit] ?? usual])) as Record<Limit, number>,
+  }
+}
+
+/** These settings in full, as the page shows and sends them. */
+export type AutomaticSettings = ReturnType<typeof automaticOf>
+
+/** These settings as the definition keeps them: only what differs from the usual, so a definition that changes nothing says nothing. */
+export function automaticWritten(settings: AutomaticSettings): Automatic | undefined {
+  // What a page sends is read as leniently as a file: a part it lacks is as usual.
+  const limits = Object.fromEntries(
+    Object.entries(LIMITS).flatMap(([name, { usual }]) => {
+      const amount = settings.limits?.[name as Limit]
+      return amount === undefined || amount === null || amount === usual ? [] : [[name, Number(amount)]]
+    }),
+  )
+  const kept: Automatic = {
+    ...(Object.keys(limits).length ? { limits } : {}),
+  }
+  return Object.keys(kept).length ? kept : undefined
+}
+
+/**
+ * These settings as they are written. What they may be is checked by `factoryProblem`, which says so in words. A
+ * definition from before a goal was always carried through may still say whether and how far (`on`, `reach`,
+ * `measure`), or which changes are left to a person (`hand_over`): those are passed over.
+ */
+function readAutomatic(raw: unknown): Automatic | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const { limits, workflow } = raw as { limits?: Record<string, unknown> | null; workflow?: Partial<StageEntry> | null }
+  const amounts = Object.fromEntries(
+    Object.keys(LIMITS).flatMap(name => (limits?.[name] === undefined || limits[name] === null ? [] : [[name, Number(limits[name])]])),
+  )
+  const automatic: Automatic = {
+    ...(Object.keys(amounts).length ? { limits: amounts } : {}),
+    // One stage: there is none before it to pass it over, and none after it to wait before.
+    ...(workflow ? { workflow: readStage({ ...workflow, id: FACTORY_STAGE, skip: undefined, gate: undefined }) } : {}),
+  }
+  return Object.keys(automatic).length ? automatic : undefined
+}
+
+/** The ID of the workflow of a goal's own run, whatever a definition calls it: the events of such a run are kept under it. */
+export const FACTORY_STAGE = 'factory'
+
+/**
+ * What is wrong with the workflow of a goal's own run, if anything: actor reads the conditions and the next tasks
+ * out of its report, so its form has to have them where they are looked for.
+ */
+export function workflowProblem(stage: Stage): Localized | undefined {
+  const typed = (key: string, type: string) => stage.report?.some(section => section.key === key && section.type === type)
+  if (!typed('conditions', 'checks') || !typed('tasks', 'list'))
+    return {
+      ja: 'ファクトリーのワークフローの報告には、key が conditions で type が checks の項目と、key が tasks で type が list の項目が要ります。',
+      en: "The report of the factory's workflow needs a section with the key conditions and the type checks, and one with the key tasks and the type list.",
+    }
+  return sectionsProblem(stage.title, stage.report ?? [])
+}
+
+/** What is wrong with these settings, if anything. */
+function automaticProblem(automatic: Automatic): Localized | undefined {
+  for (const [name, { most, whole }] of Object.entries(LIMITS)) {
+    const amount = automatic.limits?.[name as Limit]
+    if (amount === undefined) continue
+    if (!(amount > 0 && amount <= most) || (whole && !Number.isInteger(amount)))
+      return {
+        ja: `ファクトリーの上限 ${name} は、${whole ? '1' : '0'} より大きく ${most} までの${whole ? '整数' : '数'}です。`,
+        en: `A goal's limit ${name} is a ${whole ? 'whole number from 1' : 'number above 0'} up to ${most}.`,
+      }
+  }
+  const unfit = automatic.workflow && workflowProblem(automatic.workflow)
+  if (unfit) return unfit
+  return undefined
 }
 
 /** Self improvement as the definition sets it (`control/improve.ts`); what is left out is as `IMPROVE` has it. */
@@ -289,6 +400,7 @@ export function parseFactory(text: string): Factory {
         stages?: Partial<StageEntry>[]
         gates?: unknown
         improve?: unknown
+        automatic?: unknown
       }
     | undefined
   if (!raw?.repositories || typeof raw.repositories !== 'object' || !Array.isArray(raw.stages) || raw.stages.length === 0) {
@@ -325,6 +437,7 @@ export function parseFactory(text: string): Factory {
     stages: raw.stages.map(readStage),
     ...(raw.gates === false ? { gates: false as const } : {}),
     ...(readImprove(raw.improve) ? { improve: readImprove(raw.improve) } : {}),
+    ...(readAutomatic(raw.automatic) ? { automatic: readAutomatic(raw.automatic) } : {}),
   }
 }
 
@@ -429,7 +542,7 @@ export function factoryProblem(factory: Factory): Localized | undefined {
     return { ja: `effort は ${EFFORTS.join('、')} のどれかです。`, en: `effort is one of ${EFFORTS.join(', ')}.` }
   if (factory.agent.harness && !HARNESSES.includes(factory.agent.harness))
     return { ja: `harness は ${HARNESSES.join('、')} のどれかです。`, en: `harness is one of ${HARNESSES.join(', ')}.` }
-  const unfit = factory.improve && improveProblem(factory.improve)
+  const unfit = (factory.improve && improveProblem(factory.improve)) ?? (factory.automatic && automaticProblem(factory.automatic))
   if (unfit) return unfit
   const problem = stagesProblem(factory.stages)
   if (problem) return problem

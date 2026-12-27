@@ -38,6 +38,10 @@ export interface Task {
   effort: string | null
   /** Whether this task's stages judge their gates, where that was chosen for it (`on` or `off`); null for the definition's. */
   gates: string | null
+  /** The goal the task is a part of; null for a task that stands alone. */
+  goal: string | null
+  /** `factory` for a goal's own run, which settles its conditions, checks them and asks for tasks; null for a task that changes the repository. */
+  role: "factory" | null
   /** The task whose request this one runs again, to compare the runs; null for a request of the operator's own. A repeat is never published. */
   repeats: string | null
   created_at: string
@@ -380,6 +384,11 @@ export interface FactoryConfig {
   /** Whether the stages' gates hold a task that was not asked otherwise. */
   gates: boolean
   improve: ImproveSettings
+  automatic: AutomaticSettings
+  /** The workflow of a goal's own run: the definition's own (`workflowOwn`), or the shipped one, which `workflowShipped` always is. */
+  workflow: Stage
+  workflowOwn: boolean
+  workflowShipped: Stage
   signedIn: boolean
   /** Saved from the settings page, as opposed to read from `factory.yaml`. */
   custom: boolean
@@ -464,6 +473,88 @@ export interface RoutedProvider {
  * that starts none), the most looks it makes by itself in a day, how many days of records a look reads, and the
  * model a look asks (null for the definition's).
  */
+/**
+ * Something to be made that takes more than one task; its tasks say themselves that they are parts of it. Its own
+ * runs (tasks with the role `factory`) settle what it is measured by and ask for the tasks; the factory carries
+ * them out round after round until every condition holds, or it stops.
+ */
+export interface Goal {
+  id: string
+  title: string
+  prompt: string
+  repo: string
+  /** At work; waiting for the operator, or for another day; every condition met; or stopped until it is told to go on. */
+  status: "active" | "waiting" | "done" | "stopped"
+  /** Why it waits or stopped. */
+  reason: Localized | null
+  model: string | null
+  effort: string | null
+  /** How many conditions it is measured by; 0 until its first run has settled them. */
+  conditions: number
+  /** How many of them held, round by round. */
+  rounds: number[]
+  /** The tasks asked for in the round it is in. */
+  planned: number
+  /** Those of them that have not been started: each with the tasks it comes after that have not been merged yet. */
+  queued: { title: string; after: string[] }[]
+  created_at: string
+  updated_at: string
+}
+
+/** A run of a goal's own, or a task it asked for, as the goal's page lists it: what only its record says. */
+export interface GoalPart {
+  /** The round it belongs to; 0 for a task made a part of the goal by hand. */
+  round: number
+  title: string
+  /** The task, once there is one; null while it waits to be started. */
+  task: string | null
+  /** A run of the goal's own, and not a task it asked for. */
+  own: boolean
+  /** How the task stands and what it cost, as the server last knew: for one the list of tasks does not have, as a discarded one. */
+  status: Status | null
+  cost: number
+  /** For one that has not been started: the tasks it comes after that have not been merged yet. */
+  after: string[]
+  /** Milliseconds at work, as the task's own page counts them. */
+  worked: number
+  /** How often the factory ran it again after a failure, and how often it was sent back. */
+  retries: number
+  sentBack: number
+}
+
+/** A goal with all of its runs and tasks in one place, for its own page. */
+export interface GoalDetail {
+  goal: Goal
+  /** Where it stops: what it may cost, and how many rounds it may take. */
+  limits: { cost: number; rounds: number }
+  /** What all of its runs and tasks cost, discarded ones too, and its own runs of that. */
+  cost: { all: number; own: number }
+  /** Each condition with what every round found of it. */
+  conditions: { id: string; text: string; results: ("passed" | "failed" | "skipped")[] }[]
+  /** The rounds that have looked: the run that did, how many conditions held, how many tasks it asked for. */
+  rounds: { task: string; at: string; passed: number; asked: number }[]
+  parts: GoalPart[]
+  /** What the factory did with the tasks, oldest first. */
+  events: { at: string; task: string; what: string; text: Localized }[]
+}
+
+/** The amounts at which a goal is given back to the operator, and how many of its tasks are at work at once: the most each may be, and whether it is a whole number. */
+export const LIMITS = {
+  goal_cost: { most: 100_000, whole: false },
+  goal_rounds: { most: 1000, whole: true },
+  task_reworks: { most: 100, whole: true },
+  daily_cost: { most: 100_000, whole: false },
+  stall_rounds: { most: 100, whole: true },
+  parallel: { most: 50, whole: true },
+} as const
+
+export type Limit = keyof typeof LIMITS
+
+/** Where a goal the factory carries through stops, and how many of its tasks are at work at once. */
+export interface AutomaticSettings {
+  limits: Record<Limit, number>
+}
+
 export interface ImproveSettings {
   auto: boolean
   setbacks: number | null
@@ -484,10 +575,11 @@ export interface FigureSide {
   count: number
 }
 
-/** What had the factory look at its records by itself, and how many of them had come. */
+/** What had the factory look at its records by itself, and how many of them had come. With `repo`, in that repository, whose instructions alone the look was at. */
 export interface LookCause {
   kind: "setbacks" | "finished"
   count: number
+  repo?: string
 }
 
 /** A change to the definition that Claude Code proposed from the tasks' records. */
@@ -504,8 +596,13 @@ export interface Improvement {
   expected: Localized
   /** The tasks it rests on; a task that is gone has no title. */
   tasks: { id: string; title: string | null }[]
-  /** Replacements in the definition's YAML. */
+  /** Replacements in the definition's YAML; in the instructions of `own.stage` where the change is one the factory made by itself. */
   edits: { old: string; new: string }[]
+  /**
+   * On a change the factory made by itself, without an approval: the repository whose instructions it changed, and
+   * the stage, with the stage's name. The factory takes such a change out again when it is judged to have done nothing or harm.
+   */
+  own?: { repo: string; stage: string; title?: Localized }
   /** What had the factory make it by itself; none on a proposal the operator asked for. */
   cause?: LookCause
   /** The figure it should lower, by which its effect is judged once approved; `title` is its stage's name. */
@@ -560,6 +657,11 @@ export interface Improvements {
     spent: boolean
     /** After how many tasks an approved change is judged; null where none is. */
     effect: number | null
+    /**
+     * The repositories the factory carries goals through, each with how much has come there: their instructions it
+     * changes by itself, one change at a time (`watching` while one waits to be judged).
+     */
+    repositories: { repo: string; setbacks: { have: number; need: number } | null; finished: { have: number; need: number } | null; watching: boolean }[]
   }
   signedIn: boolean
 }

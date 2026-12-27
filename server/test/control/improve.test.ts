@@ -418,7 +418,16 @@ describe('the looks the factory makes by itself', () => {
     at(7)
     createTask({ id: 'auto-repeat', title: 'Again', prompt: 'Change it.', repo: 'app', hold: null, model: null, effort: null, repeats: 'auto-c' })
     set('auto-repeat', { status: 'discarded' })
-    assert.deepEqual(standing(), { on: true, setbacks: { have: 3, need: 3 }, finished: { have: 3, need: 10 }, daily: 1, days: 14, spent: false, effect: 10 })
+    assert.deepEqual(standing(), {
+      on: true,
+      setbacks: { have: 3, need: 3 },
+      finished: { have: 3, need: 10 },
+      daily: 1,
+      days: 14,
+      spent: false,
+      effect: 10,
+      repositories: [],
+    })
     assert.deepEqual(lookOnRecord(), { at: iso(2), running: false, found: 1, dropped: 0 })
   })
 
@@ -510,7 +519,7 @@ describe('the looks the factory makes by itself', () => {
     saveFactoryText(`${DEFINITION}improve:\n  after: { setbacks: false, finished: 2 }\n  days: 7\n`)
     ended('auto-h', 0, 'failed')
     ended('auto-i', 1, 'done')
-    assert.deepEqual(standing(), { on: true, setbacks: null, finished: { have: 2, need: 2 }, daily: 1, days: 7, spent: false, effect: 10 })
+    assert.deepEqual(standing(), { on: true, setbacks: null, finished: { have: 2, need: 2 }, daily: 1, days: 7, spent: false, effect: 10, repositories: [] })
     saveFactoryText(`${DEFINITION}improve:\n  auto: false\n  after: { finished: 2 }\n`)
     at(2)
     consider()

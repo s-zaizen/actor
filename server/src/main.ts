@@ -20,6 +20,7 @@ import { routes as nodes } from './control/http/nodes.ts'
 import { routes as tasks } from './control/http/tasks.ts'
 import { joinToken, startNodes } from './control/nodes.ts'
 import { startPreviews } from './control/preview.ts'
+import { startGoals } from './control/goals.ts'
 import { resume, startScheduler } from './control/scheduler.ts'
 import { startUpkeep } from './control/upkeep.ts'
 import { claudeToken } from './core/credentials.ts'
@@ -74,13 +75,14 @@ if (existsSync(dist)) {
 }
 
 // The server's own rounds, started before any agent can ask for work: the jobs of silent nodes, the line of
-// waiting tasks, the nodes' attendance and samples, the pull requests and the journal, and self improvement's own looks.
+// waiting tasks, the nodes' attendance and samples, the pull requests and the journal, self improvement's own looks, and the goals.
 startNodes()
 startScheduler()
 startFleet()
 startUpkeep()
 startImproving()
 startPreviews()
+startGoals()
 
 // A node hands over a saved environment of gigabytes in one request: no limit on how long a request may take to arrive.
 const agentServer = serve({ fetch: agents.fetch, hostname: AGENT_HOST, port: AGENT_PORT, serverOptions: { requestTimeout: 0 } }, info => {

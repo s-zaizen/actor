@@ -2,12 +2,20 @@ import { useEffect, useState } from "react"
 import { flushSync } from "react-dom"
 
 export type Route =
-  { page: "home" } | { page: "board" } | { page: "improve" } | { page: "journal" } | { page: "factory" } | { page: "task"; id: string; step?: string }
+  | { page: "home" }
+  | { page: "board" }
+  | { page: "improve" }
+  | { page: "journal" }
+  | { page: "factory" }
+  | { page: "task"; id: string; step?: string }
+  | { page: "goal"; id: string }
 
 function read(): Route {
   const hash = window.location.hash
   const task = hash.match(/^#\/tasks\/([\w-]+)(?:\/([\w-]+))?/)
   if (task) return { page: "task", id: task[1], step: task[2] }
+  const goal = hash.match(/^#\/goals\/([\w-]+)/)
+  if (goal) return { page: "goal", id: goal[1] }
   if (hash.startsWith("#/board")) return { page: "board" }
   if (hash.startsWith("#/improve")) return { page: "improve" }
   if (hash.startsWith("#/journal")) return { page: "journal" }
@@ -16,7 +24,13 @@ function read(): Route {
 }
 
 export const href = (route: Route) =>
-  route.page === "task" ? `#/tasks/${route.id}${route.step ? `/${route.step}` : ""}` : route.page === "home" ? "#/" : `#/${route.page}`
+  route.page === "task"
+    ? `#/tasks/${route.id}${route.step ? `/${route.step}` : ""}`
+    : route.page === "goal"
+      ? `#/goals/${route.id}`
+      : route.page === "home"
+        ? "#/"
+        : `#/${route.page}`
 
 export function useRoute(): Route {
   const [route, setRoute] = useState(read)

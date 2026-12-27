@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { EffortPicker, harnessName, HarnessPicker, ModelPicker } from "@/features/factory/definition/model"
 import { Repositories } from "@/features/factory/definition/repositories"
 import type { Definition } from "@/features/factory/definition/shared"
+import { AutomaticParts } from "@/features/factory/definition/automatic"
 import { AddStage, StageParts } from "@/features/factory/definition/stages"
 import { Yaml } from "@/features/factory/definition/yaml"
 import { ListAndPanel, Panel, Part } from "@/features/factory/settings"
@@ -33,6 +34,8 @@ const pick = (config: FactoryConfig): Definition => ({
   subagents: config.subagents,
   gates: config.gates,
   improve: config.improve,
+  automatic: config.automatic,
+  workflow: config.workflow,
 })
 
 /** The definition as it is being edited: one draft behind the views of the settings page, saved as one. */
@@ -128,55 +131,13 @@ export function RepositoriesPanel() {
   )
 }
 
-/** The entries of the definition's own model and effort, and of its other settings; a stage's ID never begins with a sign. */
+/** The entries of the definition's own model and effort, of its other settings, and of the workflow of a goal's own run; a stage's ID never begins with a sign. */
 const MODEL = "+model"
 const ADVANCED = "+advanced"
+const FACTORY = "+factory"
 
-/** How many entries stand before the workflows. */
-const FIXED = 2
-
-/** The definition's settings that are not about a model: whether the stages' gates hold a task. */
-function AdvancedParts({ draft, onChange }: { draft: Definition; onChange: (patch: Partial<Definition>) => void }) {
-  const gated = draft.stages.filter(stage => stage.gate)
-  return (
-    <>
-      <Part>
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            role="switch"
-            {...({ switch: "" } as Record<string, string>)}
-            checked={draft.gates}
-            onChange={event => onChange({ gates: event.target.checked })}
-            aria-describedby="gates-help"
-            className="size-4 shrink-0 cursor-pointer accent-foreground"
-          />
-          {t("definition.advanced.gates")}
-        </label>
-        <p id="gates-help" className="text-xs text-muted-foreground">
-          {t("definition.advanced.gatesHelp")} {t("definition.advanced.holdIsOther")}
-        </p>
-      </Part>
-      <Part>
-        {gated.length ? (
-          <>
-            <p className="label">{t("definition.advanced.gated")}</p>
-            <ul className="flex flex-col gap-2 text-sm">
-              {gated.map(stage => (
-                <li key={stage.id} className="flex flex-col gap-0.5">
-                  <span>{localize(stage.title) || t("definition.stages.unnamed")}</span>
-                  <span className="text-xs text-muted-foreground">{stage.gate}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <p className="text-xs text-muted-foreground">{t("definition.advanced.noGates")}</p>
-        )}
-      </Part>
-    </>
-  )
-}
+/** How many entries stand before the workflows a task goes through. */
+const FIXED = 3
 
 /**
  * The model the stages run with, and the stages themselves, as the other tabs are laid out: the list down the side,
@@ -195,13 +156,22 @@ export function LinePanel() {
     status: [named(model), harness && harnessName(harness), effort ?? t("definition.model.default")].filter(Boolean).join(" · "),
     ok: (!effort || takes(effortsOf(model, models), effort)) && (!harness || harnessFits(model, models, harness)),
   })
+  const factoryName = localize(draft.workflow.title) || t("definition.stages.unnamed")
   const entries: Entry[] = [
     { key: MODEL, title: t("definition.section.rows.model"), ...standing(draft.model, draft.harness, draft.effort) },
     {
       key: ADVANCED,
       title: t("definition.section.rows.advanced"),
-      status: draft.gates ? t("definition.advanced.gatesOn") : t("definition.advanced.gatesOff"),
+      // Where a factory stops, in short: what one may cost, and how many of its tasks are at work at once.
+      status: t("definition.advanced.standing", { cost: draft.automatic.limits.goal_cost, parallel: draft.automatic.limits.parallel }),
       ok: true,
+    },
+    // What a goal runs first, and again after every round: before the workflows of a task, and not one of them.
+    {
+      key: FACTORY,
+      title: `00 ${factoryName}`,
+      name: factoryName,
+      ...standing(draft.workflow.model ?? draft.model, draft.workflow.harness ?? draft.harness, draft.workflow.effort ?? draft.effort),
     },
     ...draft.stages.map((stage, at) => {
       const name = localize(stage.title) || t("definition.stages.unnamed")
@@ -222,7 +192,7 @@ export function LinePanel() {
       entries={entries}
       current={current.key}
       onChoose={setChosen}
-      // The model's and the settings' entries come first and stay there: a workflow's place in the list is two more than in the line.
+      // The entries before the workflows stay where they are: a workflow's place in the list is that many more than in the line.
       onMove={(from, to) => change({ stages: lined(moved(draft.stages, from - FIXED, to - FIXED)) })}
       below={
         <AddStage
@@ -236,7 +206,29 @@ export function LinePanel() {
     >
       <Panel key={current.key} entry={current}>
         {current.key === ADVANCED ? (
-          <AdvancedParts draft={draft} onChange={change} />
+          <AutomaticParts settings={draft.automatic} onChange={automatic => change({ automatic })} />
+        ) : current.key === FACTORY ? (
+          <>
+            <Part>
+              <p className="text-sm text-pretty">{t("definition.workflow.about")}</p>
+              <p className="text-xs text-pretty text-muted-foreground">{t("definition.workflow.form")}</p>
+            </Part>
+            <StageParts
+              stages={[draft.workflow]}
+              index={0}
+              onChange={([workflow]) => change({ workflow })}
+              onChoose={setChosen}
+              model={draft.model}
+              harness={draft.harness}
+              effort={draft.effort}
+              alone={{
+                label: t("definition.workflow.reset"),
+                // Nothing to go back to while it is the shipped one.
+                disabled: JSON.stringify(draft.workflow) === JSON.stringify(editing.config.workflowShipped),
+                onReset: () => change({ workflow: editing.config.workflowShipped }),
+              }}
+            />
+          </>
         ) : index < 0 ? (
           <>
             <Part>
@@ -261,6 +253,13 @@ export function LinePanel() {
             model={draft.model}
             harness={draft.harness}
             effort={draft.effort}
+            // A repository whose line has this workflow with other instructions: its own, written in the YAML or by Self Improvement.
+            elsewhere={editing.config.repositories
+              .filter(repository => {
+                const own = repository.ownStages && repository.stages.find(stage => stage.id === current.key)
+                return own && own.prompt !== editing.config.stages.find(stage => stage.id === current.key)?.prompt
+              })
+              .map(repository => repository.name)}
           />
         )}
       </Panel>

@@ -74,6 +74,15 @@ describe('parseFactory', () => {
   it('refuses a word where on or off is meant, which YAML does not read as true or false', () => {
     assert.throws(() => parseFactory(`${define(stage('a'))}gates: off\n`), /`gates` is true or false/)
     assert.throws(() => parseFactory(`${define(stage('a'))}improve:\n  auto: off\n`), /`improve.auto` is true or false/)
+    // A definition from before a goal was always carried through by the factory said whether, how far, and what was left to a person: that is passed over.
+    assert.deepEqual(
+      parseFactory(
+        `${define(stage('a'))}automatic:\n  on: true\n  reach: pr\n  measure: confirm\n  hand_over: { migrations: true, diff_lines: 800 }\n  limits: { parallel: 5 }\n`,
+      ).automatic,
+      {
+        limits: { parallel: 5 },
+      },
+    )
     assert.equal(parseFactory(`${define(stage('a'))}gates: false\nimprove:\n  auto: false\n`).gates, false)
   })
 

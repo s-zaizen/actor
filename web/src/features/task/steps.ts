@@ -1,6 +1,6 @@
 import { localize, t } from "@/i18n"
 
-import { stagesOf } from "@/lib/api"
+import { stagesFor } from "@/lib/api"
 import type { FactoryConfig, Task, TaskEvent } from "@/lib/types"
 
 export interface Step {
@@ -8,12 +8,15 @@ export interface Step {
   title: string
 }
 
-/** The task's path from environment to pull request: its repository's stages between actor's own steps. */
-export const stepsOf = (config: FactoryConfig, repository: string): Step[] => [
+/**
+ * The task's path from environment to pull request: its stages between actor's own steps. A goal's own run has
+ * one stage and ends at its review: it changes nothing, and nothing of it is published.
+ */
+export const stepsOf = (config: FactoryConfig, task: Pick<Task, "repo" | "role">): Step[] => [
   { id: "prepare", title: t("common.steps.prepare") },
-  ...stagesOf(config, repository).map(({ id, title }) => ({ id, title: localize(title) })),
+  ...stagesFor(config, task).map(({ id, title }) => ({ id, title: localize(title) })),
   { id: "review", title: t("common.steps.review") },
-  { id: "publish", title: t("common.steps.publish") },
+  ...(task.role ? [] : [{ id: "publish", title: t("common.steps.publish") }]),
 ]
 
 /** Where the task stands on that path: -1 before it starts and once it is discarded, `steps.length` once it is done. */

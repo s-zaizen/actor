@@ -85,6 +85,8 @@ What `test/factory/` follows:
 | `preview.test.ts` | A preview of a task under review, the whole way to the stand-in application and back: what reaches the application and what comes back, who is answered, how it ends, a recipe that does not say how |
 | `nodes.test.ts`, `restart.test.ts` | Joining, where a task goes among several nodes, what the operator sets of a node; the server restarting while a node works on |
 | `improve.test.ts` | The scorers and Self Improvement, through the server's own Claude Code call |
+| `goal.test.ts` | A goal carried through by the factory: its own runs, tasks side by side and in their order, merges, a base branch that moved, what is handed to the operator, and where a goal stops |
+| `improve-own.test.ts` | Self Improvement where the factory carries goals through: one repository's instructions changed without an approval, and taken out again when judged to do harm |
 | `local-model.test.ts` | The operator's own model: setting it, and a task that pi runs on it in place of Claude Code (`factory.pi([...])` scripts the stand-in for pi) |
 | `openrouter.test.ts` | OpenRouter: its key and the models offered from it, the provider chosen for one, a task that pi runs on one of them, and what that cost |
 | `api.test.ts`, `access.test.ts` | The rest of what the page asks; the access token, requests from another site, the agents' listener |

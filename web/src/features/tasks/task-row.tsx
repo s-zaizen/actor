@@ -4,7 +4,7 @@ import { StatusIcon } from "@/components/status"
 import { useFactory } from "@/hooks/use-factory"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
-import { stagesOf } from "@/lib/api"
+import { stagesFor } from "@/lib/api"
 import type { Task } from "@/lib/types"
 import { cost, timeAgo } from "@/lib/format"
 import { STATUS_LABEL } from "@/lib/status"
@@ -12,7 +12,7 @@ import { STATUS_LABEL } from "@/lib/status"
 /** What a task is doing right now, in a few words. */
 export function useTaskLine(task: Task): string {
   const { config } = useFactory()
-  const stage = localize(stagesOf(config, task.repo).find(candidate => candidate.id === task.stage)?.title)
+  const stage = localize(stagesFor(config, task).find(candidate => candidate.id === task.stage)?.title)
   switch (task.status) {
     case "running":
       return stage ? t("task.row.running", { stage }) : STATUS_LABEL.running

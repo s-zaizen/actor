@@ -39,8 +39,89 @@ export interface Task {
   gates: string | null
   /** The task whose request this one runs again, to compare the two runs; null for a request of the operator's own. A repeat is never published. */
   repeats: string | null
+  /** The goal the task is a part of (`Goal`); null for a task that stands alone. */
+  goal: string | null
+  /**
+   * `factory` for a goal's own run: the one workflow that settles what the goal is measured by, checks it, and
+   * says which tasks come next. Null for a task that changes the repository.
+   */
+  role: 'factory' | null
   /** The commit the task's branch has to start from, in place of the head of the base branch: for a repeat, the commit the task it repeats started from. */
   start_sha: string | null
+  created_at: string
+  updated_at: string
+}
+
+/**
+ * What a goal's task is sent back with when it cannot be published as it is: the base branch has had other tasks'
+ * changes since this one started, and they do not merge with its own. The node says so in these words; the server
+ * knows the case by them.
+ */
+export const BASE_MOVED = {
+  ja: 'ベースのブランチが進んでいて、このタスクの変更とそのままでは合いません。',
+  en: "The base branch has moved, and its changes do not merge with this task's as they are.",
+}
+
+/** A condition a goal's result has to meet, as the goal's first run settled it: what has to hold, and how that is checked. */
+export interface Condition {
+  /** `C1`, `C2`, …: the name it keeps through every round. */
+  id: string
+  text: string
+}
+
+/** One look at a goal's conditions on the base branch as it stood: which of them held. */
+export interface Round {
+  /** The run that looked. */
+  task: string
+  at: string
+  passed: string[]
+  /** The ones that could not be checked there. */
+  skipped: string[]
+  /** The operator let the goal go on after this round although a limit had stopped it there. */
+  go?: true
+}
+
+/** A task a goal's run asked for: its request, the planned tasks that have to land before it, and the task made from it. */
+export interface Planned {
+  key: string
+  title: string
+  request: string
+  after: string[]
+  /** The round it was asked for in. */
+  round: number
+  task?: string
+  /**
+   * When the task last changed, as of the factory's last look at it that left it to the operator: until the task
+   * changes again there is nothing more for the factory to do about it, or to say.
+   */
+  seen?: string
+}
+
+/**
+ * Something to be made that takes more than one task: the tasks that make it are its parts, each a task like
+ * any other, with its own review and pull request. What was asked for is kept as it was written. A run of its
+ * own (`role`) settles what it is measured by, checks that again after its tasks have landed, and asks for the
+ * tasks that come next, until every condition holds or the goal is stopped (`control/goals.ts`).
+ */
+export interface Goal {
+  id: string
+  title: string
+  prompt: string
+  repo: string
+  /**
+   * At work; waiting for something the operator does, or for another day, and going on by itself after it; every
+   * condition met; or stopped short of that, by a limit or by the operator, until it is told to go on.
+   */
+  status: 'active' | 'waiting' | 'done' | 'stopped'
+  /** Why it waits or was stopped, for the operator; null while it is at work. */
+  reason: string | null
+  /** The model and the effort its tasks run with, where they were chosen for it. */
+  model: string | null
+  effort: string | null
+  /** Settled by the first run and not changed after it. */
+  conditions: Condition[]
+  rounds: Round[]
+  plan: Planned[]
   created_at: string
   updated_at: string
 }

@@ -1,11 +1,38 @@
 import { Hono } from 'hono'
-import { definitionProblem, factoryIsCustom, factoryText, loadFactory, resetFactory, saveFactory, saveFactoryText, shippedStages } from '../definition.ts'
+import {
+  definitionProblem,
+  factoryIsCustom,
+  factoryStage,
+  factoryText,
+  loadFactory,
+  resetFactory,
+  saveFactory,
+  saveFactoryText,
+  shippedStages,
+  shippedWorkflow,
+} from '../definition.ts'
+import { lookAgain } from '../goals.ts'
 import { listModels } from '../models.ts'
 import { readRecipe, removeRecipe, saveRecipe } from '../recipes.ts'
 import { claudeToken, ghEnv, repositoryEnv, saveRepositoryEnv } from '../../core/credentials.ts'
 import { run } from '../../core/exec.ts'
 import { DEFAULT_TEMPLATE, DEFAULT_TITLE_RULE } from '../../core/template.ts'
-import { flowOf, IMPROVE, improveOf, labelOf, parseFactory, parseGithub, PR_LABEL, repositoryOf, stagesOf } from '../../core/factory.ts'
+import {
+  automaticOf,
+  automaticWritten,
+  FACTORY_STAGE,
+  flowOf,
+  IMPROVE,
+  improveOf,
+  labelOf,
+  parseFactory,
+  parseGithub,
+  PR_LABEL,
+  readStage,
+  repositoryOf,
+  stagesOf,
+} from '../../core/factory.ts'
+import type { AutomaticSettings, Stage } from '../../core/factory.ts'
 import type { Factory, Improve } from '../../core/factory.ts'
 import { inLanguage, mapped, readLocalized, said } from '../../core/i18n.ts'
 import type { Localized } from '../../core/i18n.ts'
@@ -46,6 +73,12 @@ routes.get('/api/config', c => {
     gates: factory.gates !== false,
     // Self improvement in full: when the factory looks at its records by itself, and what a look reads.
     improve: improveOf(factory),
+    // Where a goal the factory carries through stops, in full.
+    automatic: automaticOf(factory),
+    // The workflow of a goal's own run, and whether it is this definition's own or the shipped one.
+    workflow: factoryStage(factory),
+    workflowOwn: Boolean(factory.automatic?.workflow),
+    workflowShipped: shippedWorkflow(),
     signedIn: Boolean(claudeToken()),
     // Saved from the settings page, as opposed to read from factory.yaml.
     custom: factoryIsCustom(),
@@ -86,6 +119,23 @@ function written(improve: {
   return Object.keys(kept).length ? kept : undefined
 }
 
+/**
+ * The workflow of a goal's own run as the page sent it, where it is not the shipped one: a definition that changes
+ * nothing of it says nothing, and goes with the shipped one as that changes.
+ */
+function ownWorkflow(stage: Stage): Stage | undefined {
+  const own = readStage({
+    id: FACTORY_STAGE,
+    title: mapped(readLocalized(stage.title), text => text.trim()),
+    instructions: stage.prompt,
+    ...(stage.report?.length ? { report: stage.report } : {}),
+    ...(stage.log?.length ? { log: stage.log } : {}),
+    // One stage: there is none before it to pass it over, and none after it to wait before.
+    ...flowOf({ ...stage, skip: undefined, gate: undefined }),
+  })
+  return JSON.stringify(own) === JSON.stringify(shippedWorkflow()) ? undefined : own
+}
+
 routes.post('/api/factory', async c => {
   const body = (await c.req.json()) as {
     repositories?: { name?: string; github?: string; base?: string; pr_template?: string; pr_title?: string; pr_branch?: string; pr_label?: string }[]
@@ -96,6 +146,9 @@ routes.post('/api/factory', async c => {
     stages?: Factory['stages']
     gates?: boolean
     improve?: Parameters<typeof written>[0]
+    automatic?: AutomaticSettings
+    /** The workflow of a goal's own run; `null` for the shipped one again. */
+    workflow?: Stage | null
   }
   const repositories: Factory['repositories'] = {}
   const before = loadFactory()
@@ -145,6 +198,12 @@ routes.post('/api/factory', async c => {
       ...(label === '' ? { pr_label: false as const } : label && label !== PR_LABEL ? { pr_label: label } : {}),
     }
   }
+  // A page loaded before goals had settings sends none, and one from before a goal's run had a
+  // workflow to edit sends none of that: either stays as the definition has it.
+  const { workflow: keptWorkflow, ...keptSettings } = before.automatic ?? {}
+  const workflow = body.workflow === undefined ? keptWorkflow : body.workflow === null ? undefined : ownWorkflow(body.workflow)
+  const settings = { ...(body.automatic ? automaticWritten(body.automatic) : keptSettings), ...(workflow ? { workflow } : {}) }
+  const automatic = Object.keys(settings).length ? settings : undefined
   const factory: Factory = {
     repositories,
     agent: {
@@ -156,6 +215,7 @@ routes.post('/api/factory', async c => {
     ...(body.gates === false ? { gates: false as const } : {}),
     // A page loaded before self improvement had settings sends none: they stay as the definition has them.
     ...((body.improve ? written(body.improve) : before.improve) ? { improve: body.improve ? written(body.improve) : before.improve } : {}),
+    ...(automatic ? { automatic } : {}),
     // A title comes as one text or as a map of the languages, and is kept as it came.
     stages: (body.stages ?? []).map(stage => ({
       id: stage.id,
@@ -172,6 +232,8 @@ routes.post('/api/factory', async c => {
   const problem = definitionProblem(factory)
   if (problem) return c.json({ error: problem }, 400)
   saveFactory(factory)
+  // Where a goal stops may have changed: the goals under way are looked at again at once.
+  lookAgain()
   return c.json({ ok: true })
 })
 

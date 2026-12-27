@@ -43,10 +43,24 @@ const FIRST_SCHEMA = `
 `
 
 /** How many migrations db.ts has. A new one, added at the end of its list, makes this one more. */
-const MIGRATIONS = 12
+const MIGRATIONS = 14
 
 /** The columns of a task that the migrations add. */
-const ADDED_TO_TASKS = ['node', 'attachments', 'hold', 'pr_title', 'pr_body', 'pr_state', 'pr_branch', 'model', 'effort', 'repeats', 'start_sha', 'gates']
+const ADDED_TO_TASKS = [
+  'node',
+  'attachments',
+  'hold',
+  'pr_title',
+  'pr_body',
+  'pr_state',
+  'pr_branch',
+  'model',
+  'effort',
+  'repeats',
+  'start_sha',
+  'gates',
+  'goal',
+]
 
 /** A task of the first installations, published, without its diff. */
 const OLD_TASK = {
@@ -114,7 +128,7 @@ describe('a database of the first installations, once db.ts is loaded', () => {
 
   it('has the columns, tables and indexes of every migration, and counts the migrations in user_version', () => {
     for (const column of ADDED_TO_TASKS) assert.ok(columns('tasks').includes(column), column)
-    for (const table of ['logs', 'samples', 'improvements', 'scores']) assert.ok(named('table').includes(table), table)
+    for (const table of ['logs', 'samples', 'improvements', 'scores', 'goals']) assert.ok(named('table').includes(table), table)
     for (const column of ['load', 'disk_free']) assert.ok(columns('samples').includes(column), column)
     for (const index of ['events_result', 'logs_at', 'samples_at']) assert.ok(named('index').includes(index), index)
     assert.equal((schema.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, MIGRATIONS)

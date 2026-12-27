@@ -182,6 +182,21 @@ async function saveSnapshot(task: Task, image: string, github: string): Promise<
 }
 
 /**
+ * Whether the environment a task would run in is saved on this node, with what its recipe installs in it: the
+ * task then starts from that in seconds. Where it is not, the task makes it, which takes minutes, and a second
+ * task that started beside it would make the same again (`pipeline.ts` has one of them wait for the other).
+ */
+export async function isSaved(task: Task, github: string, install: string[] = []): Promise<boolean> {
+  const all = environments(workDir(task))
+  const kind = existsSync(chosenEnvironment(task)) ? readFileSync(chosenEnvironment(task), 'utf8').trim() : undefined
+  const environment = all.find(candidate => candidate.kind === kind) ?? all[0]
+  if (!environment) return false
+  const created = await snapshotName(task, environment, github)
+  const name = install.length ? installedName(created, install) : created
+  return (await run('docker', ['image', 'inspect', name], { env: containerEnv() })).code === 0
+}
+
+/**
  * Save the task's environment with what its recipe had installed in it, for the repository's next task. For an
  * environment in which nothing else has happened since it was created.
  */
@@ -326,6 +341,7 @@ async function provision(
     }
   }
 
+  await ownCaches(task, caches)
   // Inside, the bind-mounted checkout can belong to another user.
   await devcontainer(task, 'exec', ['git', 'config', '--global', '--add', 'safe.directory', '*'])
   const claude = agent ? await devcontainer(task, 'exec', ['bash', '-lc', 'PATH="$HOME/.local/bin:$PATH" command -v claude']) : undefined
@@ -338,13 +354,35 @@ async function provision(
       'set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash && PATH="$HOME/.local/bin:$PATH" command -v claude',
     ])
     if (stopped.has(task.id)) throw new Error('Stopped.')
-    if (install.code !== 0) return `Claude Code could not be installed.\n${install.stderr.trim()}`
+    // The installer says on its output what stood in its way, and nothing on its errors.
+    if (install.code !== 0)
+      return `Claude Code could not be installed.\n${[install.stderr.trim(), ...install.stdout.trim().split('\n').slice(-8)].filter(Boolean).join('\n')}`
   }
   // Saved before anything of this task is in it; again when Claude Code was added to a saved one.
   if (!worked && (!image || (claude && claude.code !== 0))) await saveSnapshot(task, image ?? created, github)
   // Started from the environment that was saved with what the recipe has installed: there is nothing left to install.
   if (image && image === installed) writeFileSync(installMarker(task), JSON.stringify(install))
   return undefined
+}
+
+/**
+ * Give the environment's user the folders under its home that Docker made for a cache. A mount point that is not
+ * in the image, and every folder above it that is not, is made as root's: a cache at `~/.local/share/pnpm/store`
+ * leaves `~/.local` closed to the user, and whatever is installed there afterwards (Claude Code, for one) fails
+ * with "permission denied". Done as root from outside, since the user may not be allowed to; what it cannot
+ * do, it leaves as it is.
+ */
+async function ownCaches(task: Task, caches: Mount[]): Promise<void> {
+  const paths = caches.map(cache => cache.path).filter(path => path.startsWith('/'))
+  if (paths.length === 0) return
+  const asked = await devcontainer(task, 'exec', ['bash', '-lc', 'echo "$(id -u):$(id -g):$HOME"'])
+  const [uid, gid, home] = asked.stdout.trim().split('\n').at(-1)?.split(':') ?? []
+  if (asked.code !== 0 || !home || uid === '0') return
+  // From each mount point upwards, as far as the user's home: what is root's there becomes the user's.
+  const script =
+    'uid=$1; gid=$2; home=$3; shift 3; for dir in "$@"; do while [ "$dir" != "$home" ] && [ "${dir#"$home"/}" != "$dir" ]; do [ "$(stat -c %u "$dir" 2>/dev/null)" = 0 ] && chown "$uid:$gid" "$dir"; dir=$(dirname "$dir"); done; done'
+  const id = await containerId(task).catch(() => undefined)
+  if (id) await run('docker', ['exec', '-u', '0', id, 'sh', '-c', script, 'own', uid, gid, home, ...paths], { env: containerEnv() })
 }
 
 /**

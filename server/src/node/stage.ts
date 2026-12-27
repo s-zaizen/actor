@@ -139,16 +139,13 @@ export async function runStage(task: Task, factory: Factory, stage: Stage, feedb
   if (newcomer) prompt += reportsBefore(task, factory, stage)
   if (feedback && !stage.prompt.includes('{{feedback}}')) prompt += `\n\n${feedback}`
   // A stage the line can end with also writes the pull request, into the repository's template or, without one, actor's.
-  const template = mayEnd(factory.stages, stage) ? templateOf(factory.repositories[task.repo]) : undefined
+  // A goal's own run opens none: it changes nothing, and its report is all there is of it.
+  const published = task.role ? undefined : templateOf(factory.repositories[task.repo])
+  const template = mayEnd(factory.stages, stage) ? published : undefined
   const skipping = skipInstructions(factory.stages, stage)
   const gate = gateInstructions(stage)
   // One schema for all stages, so that every stage starts from what the one before left in the cache.
-  const schema = formsOf(
-    factory.stages,
-    templateOf(factory.repositories[task.repo]),
-    titleRuleOf(factory.repositories[task.repo]),
-    branchRuleOf(factory.repositories[task.repo]),
-  )
+  const schema = formsOf(factory.stages, published, titleRuleOf(factory.repositories[task.repo]), branchRuleOf(factory.repositories[task.repo]))
   if (schema) {
     const own = [stage.report && stage.id, template && PULL_REQUEST, skipping && SKIP, gate && GATE].filter(Boolean)
     prompt += own.length

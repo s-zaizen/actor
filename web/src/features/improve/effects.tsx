@@ -30,8 +30,12 @@ export function figure(measure: Measure, side: FigureSide): string {
   return `${Math.round(side.value * 100)}%`
 }
 
-/** Whether a change's verdict waits for the operator: it did nothing or harm, and stands in the definition still. */
+/**
+ * Whether a change's verdict waits for the operator: it did nothing or harm, and stands in the definition still.
+ * One the factory made by itself asks nobody: the factory takes it out.
+ */
 export const asks = (proposal: Improvement) =>
+  !proposal.own &&
   proposal.status === "approved" &&
   proposal.effect !== undefined &&
   !proposal.effect.kept &&
@@ -39,6 +43,15 @@ export const asks = (proposal: Improvement) =>
 
 /** Whether a change is among those being watched: approved and not judged yet, or judged and waiting for the operator. */
 export const watched = (proposal: Improvement) => proposal.status === "approved" && (proposal.watch !== undefined || asks(proposal))
+
+/** Whose instructions a change the factory made by itself is in: said beside the change, which nobody approved. */
+export function Own({ own, className }: { own: NonNullable<Improvement["own"]>; className?: string }) {
+  return (
+    <span className={cn("label border px-1.5 py-0.5 normal-case", className)}>
+      {t("improve.own.chip", { repo: own.repo, stage: localize(own.title) || own.stage })}
+    </span>
+  )
+}
 
 /** How a change stands, in a word: still measured, or the verdict. Told by its words; the colour only adds to them. */
 export function Verdict({ proposal }: { proposal: Improvement }) {
@@ -89,7 +102,10 @@ function Watched({ proposal, onDone }: { proposal: Improvement; onDone: () => vo
       <div className="grid items-center gap-x-4 gap-y-2 @2xl:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_6rem_7.5rem]">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h3 className="font-sans text-sm font-medium tracking-normal">{localize(proposal.title)}</h3>
-          <span className="text-xs text-muted-foreground">{metricName(measure)}</span>
+          <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+            {proposal.own && <Own own={proposal.own} />}
+            {metricName(measure)}
+          </span>
         </div>
         <Figure name={t("improve.effect.columns.before")} value={figure(measure, sides.before)} />
         <Figure name={t("improve.effect.columns.after")} value={figure(measure, sides.after)} strong={Boolean(proposal.effect)} />

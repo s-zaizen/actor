@@ -141,6 +141,7 @@ export const task: typeof ja.task = {
     proceed: "Continue with this",
     review: "Please review.",
     reviewChanges: "Look at the changes, then approve them or write what to fix and send it back.",
+    runReviewHint: "The factory could not read this report. Write what to fix and send it back.",
     reviewNoChanges: "No files were changed. You can add instructions and send it back.",
     caution: "{{label}}: {{count}}",
     briefing: {
@@ -164,7 +165,7 @@ export const task: typeof ja.task = {
     messagePlaceholder: "Anything to add along the way? It is passed to the next workflow once the current one ends",
     send: "Send",
     stop: "Stop",
-    done: "The draft pull request is open and waits to be merged. The environment and the working clone are gone.",
+    done: "The draft pull request is open and waits to be merged (GitHub is asked every two minutes whether it was, and it shows here). The environment and the working clone are gone.",
     merged: "The pull request was merged.",
     closed: "The pull request was closed without a merge.",
     openPullRequest: "Open the pull request",

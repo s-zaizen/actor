@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { addEvent, eventsAfter, getTask, updateTask } from './db.ts'
-import { loadFactory } from './definition.ts'
+import { forTask, loadFactory } from './definition.ts'
 import { record } from './journal.ts'
 import { stageRuns } from './runs.ts'
 import { sendRun, tracing } from './traces.ts'
-import { forRepository, runsWith } from '../core/factory.ts'
+import { runsWith } from '../core/factory.ts'
 import { each, inLanguage } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import type { Task } from '../core/task.ts'
@@ -32,7 +32,7 @@ const stageBegan = new Map<
 /** Which instructions, model and effort a stage of a task runs with now: what a later comparison of runs is made by. */
 function versionOf(task: Task | undefined, stage: string) {
   const factory = loadFactory()
-  const own = task ? forRepository(factory, task.repo).stages.find(entry => entry.id === stage) : undefined
+  const own = task ? forTask(factory, task).stages.find(entry => entry.id === stage) : undefined
   const prompt = own?.prompt ?? ''
   return { instructions: createHash('sha256').update(prompt).digest('hex').slice(0, 10), ...runsWith(factory, own, task) }
 }
@@ -94,6 +94,8 @@ const STATUS: Record<Task['status'], Localized> = {
   discarded: { ja: '破棄', en: 'discarded' },
 }
 
+const ENDED: Localized = { ja: 'PR なしで終了', en: 'ended without a pull request' }
+
 /** Change a task's row; a change of its status goes to the journal. */
 export function set(taskId: string, patch: Parameters<typeof updateTask>[1]): Task {
   const before = patch.status ? getTask(taskId)?.status : undefined
@@ -104,7 +106,8 @@ export function set(taskId: string, patch: Parameters<typeof updateTask>[1]): Ta
       task.status === 'failed' ? 'error' : 'info',
       task.node ?? 'server',
       'status',
-      each(language => `${task.title}: ${inLanguage(STATUS[task.status], language)}`),
+      // Done without a pull request: a goal's own run, or a task of a goal that changed no file.
+      each(language => `${task.title}: ${inLanguage(task.status === 'done' && !task.pr_url ? ENDED : STATUS[task.status], language)}`),
       {
         task: taskId,
         data: { from: before ?? null, to: task.status, stage: task.stage, repo: task.repo, cost: task.cost_usd },

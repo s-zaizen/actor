@@ -71,6 +71,10 @@ The environment itself is kept too. Once a repository's environment has been cre
 
 What a recipe lists under `install` is kept the same way. In an environment as it was created, actor runs those commands and saves the result as a second image beside the first, named after the commands as well. A task starts from that one where there is one, and installs nothing; where the commands have changed, it starts from the environment as it was created, installs, and saves anew. Only an environment in which nothing else has happened is saved: the task in which the agent writes a repository's first recipe installs for itself, and the next task saves. What `setup` does is not kept: it runs in every task, on that task's clone.
 
+Where a repository has no recipe yet, or no environment saved on a node with what its recipe installs, one task there makes it, and the repository's other tasks that started beside it wait: tasks that start together, as a goal's do, would otherwise each build the same image, run the same installs and have the agent correct the same recipe at once. A task that waited starts from what the first saved, with the recipe as the first left it. Where nothing is left to make, nobody waits.
+
+A cache whose folder is under the home of the environment's user, such as `~/.local/share/pnpm/store`, is mounted at a place Docker has to make, as root's, with every folder above it that the image does not have. actor hands those folders to the environment's user when the environment starts, so that what is installed under the home afterwards finds it writable.
+
 The settings page lists each node's caches and saved environments with their sizes, and removes one on request.
 
 ## Skills and tools

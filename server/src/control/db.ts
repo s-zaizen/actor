@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { DATA } from '../core/paths.ts'
-import type { Task, TaskEvent, TaskPatch } from '../core/task.ts'
+import type { Goal, Task, TaskEvent, TaskPatch } from '../core/task.ts'
 
 mkdirSync(DATA, { recursive: true })
 
@@ -86,6 +86,18 @@ const MIGRATIONS: (() => void)[] = [
   () => db.exec('ALTER TABLE tasks ADD COLUMN repeats TEXT; ALTER TABLE tasks ADD COLUMN start_sha TEXT'),
   // Whether one task's stages judge their gates, where the operator chose it for that task.
   () => db.exec('ALTER TABLE tasks ADD COLUMN gates TEXT'),
+  // Goals, and the goal a task is a part of.
+  () =>
+    db.exec(
+      'CREATE TABLE goals (id TEXT PRIMARY KEY, title TEXT NOT NULL, prompt TEXT NOT NULL, repo TEXT NOT NULL, created_at TEXT NOT NULL); ALTER TABLE tasks ADD COLUMN goal TEXT',
+    ),
+  // How a goal stands, what it is measured by and what was planned for it; and the task that is a goal's own run.
+  () =>
+    db.exec(
+      `ALTER TABLE goals ADD COLUMN status TEXT NOT NULL DEFAULT 'waiting'; ALTER TABLE goals ADD COLUMN reason TEXT; ALTER TABLE goals ADD COLUMN model TEXT;
+       ALTER TABLE goals ADD COLUMN effort TEXT; ALTER TABLE goals ADD COLUMN conditions TEXT NOT NULL DEFAULT '[]'; ALTER TABLE goals ADD COLUMN rounds TEXT NOT NULL DEFAULT '[]';
+       ALTER TABLE goals ADD COLUMN plan TEXT NOT NULL DEFAULT '[]'; ALTER TABLE goals ADD COLUMN updated_at TEXT; ALTER TABLE tasks ADD COLUMN role TEXT`,
+    ),
 ]
 
 const applied = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
@@ -109,10 +121,11 @@ const TASK = columns('tasks')
 const now = () => new Date().toISOString()
 
 export function createTask(
-  input: Pick<Task, 'id' | 'title' | 'prompt' | 'repo' | 'hold' | 'model' | 'effort'> & Partial<Pick<Task, 'gates' | 'repeats' | 'start_sha'>>,
+  input: Pick<Task, 'id' | 'title' | 'prompt' | 'repo' | 'hold' | 'model' | 'effort'> &
+    Partial<Pick<Task, 'gates' | 'repeats' | 'start_sha' | 'goal' | 'role'>>,
 ): Task {
   db.prepare(
-    `INSERT INTO tasks (id, title, prompt, repo, hold, model, effort, gates, repeats, start_sha, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+    `INSERT INTO tasks (id, title, prompt, repo, hold, model, effort, gates, repeats, start_sha, goal, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
   ).run(
     input.id,
     input.title,
@@ -124,10 +137,73 @@ export function createTask(
     input.gates ?? null,
     input.repeats ?? null,
     input.start_sha ?? null,
+    input.goal ?? null,
+    input.role ?? null,
     now(),
     now(),
   )
   return getTask(input.id)!
+}
+
+let lastId = 0
+
+/**
+ * A new task's ID: the time in base 36 behind a `t`, so that tasks sort by when they were made. Two made in the
+ * same millisecond, as a goal's are, get two IDs.
+ */
+export function newId(): string {
+  lastId = Math.max(Date.now(), lastId + 1)
+  return `t${lastId.toString(36)}`
+}
+
+type GoalRow = Omit<Goal, 'conditions' | 'rounds' | 'plan'> & { conditions: string; rounds: string; plan: string }
+
+const GOAL = 'id, title, prompt, repo, status, reason, model, effort, conditions, rounds, plan, created_at, COALESCE(updated_at, created_at) AS updated_at'
+
+const goalOf = (row: GoalRow | undefined): Goal | undefined =>
+  row && { ...row, conditions: JSON.parse(row.conditions), rounds: JSON.parse(row.rounds), plan: JSON.parse(row.plan) }
+
+export function createGoal(input: Pick<Goal, 'id' | 'title' | 'prompt' | 'repo'> & Partial<Pick<Goal, 'model' | 'effort'>>): Goal {
+  db.prepare(`INSERT INTO goals (id, title, prompt, repo, status, model, effort, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)`).run(
+    input.id,
+    input.title,
+    input.prompt,
+    input.repo,
+    input.model ?? null,
+    input.effort ?? null,
+    now(),
+    now(),
+  )
+  return getGoal(input.id)!
+}
+
+export function getGoal(id: string): Goal | undefined {
+  return goalOf(db.prepare(`SELECT ${GOAL} FROM goals WHERE id = ?`).get(id) as GoalRow | undefined)
+}
+
+/** The goals, newest first. */
+export function listGoals(): Goal[] {
+  return (db.prepare(`SELECT ${GOAL} FROM goals ORDER BY created_at DESC`).all() as unknown as GoalRow[]).map(row => goalOf(row)!)
+}
+
+/** Change how a goal stands, or what it knows of itself. */
+export function updateGoal(id: string, patch: Partial<Pick<Goal, 'status' | 'reason' | 'conditions' | 'rounds' | 'plan'>>): Goal {
+  const entries = Object.entries({ ...patch, updated_at: now() }).map(([key, value]) => [
+    key,
+    typeof value === 'object' && value !== null ? JSON.stringify(value) : value,
+  ])
+  db.prepare(`UPDATE goals SET ${entries.map(([key]) => `${key} = ?`).join(', ')} WHERE id = ?`).run(...entries.map(([, value]) => value as string | null), id)
+  return getGoal(id)!
+}
+
+/** A goal's tasks, its own runs among them, oldest first. */
+export function tasksOfGoal(id: string): Task[] {
+  return db.prepare(`SELECT ${TASK} FROM tasks WHERE goal = ? ORDER BY created_at, rowid`).all(id) as unknown as Task[]
+}
+
+/** Forget a goal that got no task: the one it was made with could not be started. */
+export function removeGoal(id: string): void {
+  db.prepare('DELETE FROM goals WHERE id = ? AND NOT EXISTS (SELECT 1 FROM tasks WHERE goal = ?)').run(id, id)
 }
 
 export function getTask(id: string): Task | undefined {
@@ -143,7 +219,7 @@ export function getDiff(id: string): string | null {
 export function listTasks(): Omit<Task, 'pr_body'>[] {
   return db
     .prepare(
-      `SELECT id, title, prompt, repo, status, stage, branch, base_sha, session_id, summary, pr_url, pr_state, pr_title, pr_branch, error, cost_usd, node, attachments, hold, model, effort, gates, repeats, start_sha,
+      `SELECT id, title, prompt, repo, status, stage, branch, base_sha, session_id, summary, pr_url, pr_state, pr_title, pr_branch, error, cost_usd, node, attachments, hold, model, effort, gates, repeats, start_sha, goal, role,
               created_at, updated_at
        FROM tasks ORDER BY created_at DESC`,
     )

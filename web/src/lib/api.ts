@@ -1,6 +1,7 @@
 import { localize } from "@/i18n"
 import type {
   Action,
+  AutomaticSettings,
   Comparison,
   Connections,
   Equipment,
@@ -8,6 +9,8 @@ import type {
   FactoryAnalytics,
   FactoryConfig,
   FoundSkill,
+  Goal,
+  GoalDetail,
   Improvements,
   ImproveSettings,
   ListedModel,
@@ -55,11 +58,23 @@ async function upload<T>(path: string, fields: Record<string, string | undefined
 export const stagesOf = (config: FactoryConfig | undefined, repository: string): Stage[] =>
   config?.repositories.find(candidate => candidate.name === repository)?.stages ?? config?.stages ?? []
 
+/** The stages one task goes through: its repository's, or for a goal's own run the one workflow of such a run. */
+export const stagesFor = (config: FactoryConfig | undefined, task: Pick<Task, "repo" | "role">): Stage[] =>
+  task.role === "factory" ? (config?.workflow ? [config.workflow] : []) : stagesOf(config, task.repo)
+
 export const attachmentsOf = (task: Pick<Task, "attachments">) => (task.attachments ? (JSON.parse(task.attachments) as { path: string; size: number }[]) : [])
 
 export const api = {
   config: () => request<FactoryConfig>("/api/config"),
   tasks: () => request<Task[]>("/api/tasks"),
+  goals: () => request<Goal[]>("/api/goals"),
+  /** One goal with all of its runs and tasks in one place. */
+  goal: (id: string) => request<GoalDetail>(`/api/goals/${id}`),
+  /** Stop a goal with its tasks, or let a stopped one go on. */
+  stopGoal: (id: string) => request<{ ok: true }>(`/api/goals/${id}/stop`, {}),
+  resumeGoal: (id: string) => request<{ ok: true }>(`/api/goals/${id}/resume`, {}),
+  /** End a stopped goal as it is. */
+  closeGoal: (id: string) => request<{ ok: true }>(`/api/goals/${id}/close`, {}),
   task: (id: string) => request<Task>(`/api/tasks/${id}`),
   diff: (id: string) => request<{ diff: string | null; live: boolean }>(`/api/tasks/${id}/diff`),
   /** One event whole; the record's stream cuts long tool input and output. */
@@ -78,6 +93,9 @@ export const api = {
     subagents: string | null
     gates: boolean
     improve: ImproveSettings
+    automatic: AutomaticSettings
+    /** The workflow of a goal's own run; the server writes it down only where it is not the shipped one. */
+    workflow: FactoryConfig["workflow"]
   }) => request<{ ok: true }>("/api/factory", definition),
   /** A repository's own pull request template, read from GitHub. */
   prTemplate: (github: string, base: string) => request<{ path: string; template: string }>("/api/github/pr-template", { github, base }),
@@ -145,9 +163,11 @@ export const api = {
     effort?: string
     /** `on` or `off` where the task is not to judge the stages' gates as the definition says. */
     gates?: string
+    /** `new` where the request is a goal and this its first task; a goal's ID where the task is one more part of that goal. */
+    goal?: string
     files?: { file: File; path: string }[]
   }): Promise<Task> => {
-    const fields = { prompt: input.prompt, repo: input.repo, hold: input.hold, model: input.model, effort: input.effort, gates: input.gates }
+    const fields = { prompt: input.prompt, repo: input.repo, hold: input.hold, model: input.model, effort: input.effort, gates: input.gates, goal: input.goal }
     return input.files?.length ? upload<Task>("/api/tasks", fields, input.files) : request<Task>("/api/tasks", fields)
   },
   /** Run a task's request again from the commit it started from, under another model or effort. */

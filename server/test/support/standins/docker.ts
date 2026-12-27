@@ -276,6 +276,8 @@ switch (command) {
       const kills = state.read<Record<string, { oom: number; oom_kill: number }>>('memory', {})[container!.name] ?? { oom: 0, oom_kill: 0 }
       return `low 0\nhigh 0\nmax 0\noom ${kills.oom}\noom_kill ${kills.oom_kill}`
     }
+    // The folders of a cache handed to the environment's user: there is nothing to hand over here, and the call is noted.
+    if (script.includes('chown "$uid:$gid"')) break
     if (script.includes('memory.peak')) out(`${1 * GIB}\n\n${8 * GIB}\n\n${events()}`)
     else if (script.includes('memory.events')) out(events())
     else if (inside[0] === 'df') out(`Filesystem 1024-blocks Used Available Capacity Mounted on\noverlay 524288000 104857600 419430400 20% /`)

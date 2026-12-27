@@ -384,7 +384,8 @@ function ReportItems({ items, onChange }: { items: Item[]; onChange: (next: Item
 /**
  * The parts of one stage's panel: its name and place in the line, the model, agent and effort it runs with, and its
  * instructions. `model`, `harness` and `effort` are the definition's; `onChoose` picks another entry once this one has moved
- * out of the way or is gone.
+ * out of the way or is gone. `alone` is for a workflow that is no part of a line (a goal's own run): it has no place
+ * to move from and cannot be removed, and can be put back as it shipped.
  */
 export function StageParts({
   stages,
@@ -394,6 +395,8 @@ export function StageParts({
   model,
   harness,
   effort,
+  alone,
+  elsewhere = [],
 }: {
   stages: Definition["stages"]
   index: number
@@ -402,6 +405,9 @@ export function StageParts({
   model: string | null
   harness: Harness | null
   effort: string | null
+  alone?: { label: string; disabled: boolean; onReset: () => void }
+  /** The repositories that have instructions of their own for this stage: what is written here does not reach them. */
+  elsewhere?: string[]
 }) {
   const id = useId()
   const stage = stages[index]
@@ -421,33 +427,48 @@ export function StageParts({
             placeholder={t("definition.stages.namePlaceholder")}
             className="h-8 min-w-0 flex-1 text-sm"
           />
-          {/* The list runs down the side: earlier is up. */}
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("definition.stages.moveEarlier")} disabled={index === 0} onClick={() => move(-1)}>
-            <ArrowUpIcon />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("definition.stages.moveLater")}
-            disabled={index === stages.length - 1}
-            onClick={() => move(1)}
-          >
-            <ArrowDownIcon />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 text-muted-foreground"
-            disabled={stages.length === 1}
-            onClick={() => {
-              onChange(lined(stages.filter((_, at) => at !== index)))
-              onChoose(stages[index === 0 ? 1 : index - 1].id)
-            }}
-          >
-            {t("definition.stages.remove")}
-          </Button>
+          {alone ? (
+            <Button type="button" variant="ghost" size="sm" className="h-8 text-muted-foreground" disabled={alone.disabled} onClick={alone.onReset}>
+              {alone.label}
+            </Button>
+          ) : (
+            <>
+              {/* The list runs down the side: earlier is up. */}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("definition.stages.moveEarlier")}
+                disabled={index === 0}
+                onClick={() => move(-1)}
+              >
+                <ArrowUpIcon />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("definition.stages.moveLater")}
+                disabled={index === stages.length - 1}
+                onClick={() => move(1)}
+              >
+                <ArrowDownIcon />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 text-muted-foreground"
+                disabled={stages.length === 1}
+                onClick={() => {
+                  onChange(lined(stages.filter((_, at) => at !== index)))
+                  onChoose(stages[index === 0 ? 1 : index - 1].id)
+                }}
+              >
+                {t("definition.stages.remove")}
+              </Button>
+            </>
+          )}
         </div>
       </Part>
       {/* Left empty, the definition's; a task's own choice comes before both. */}
@@ -490,6 +511,9 @@ export function StageParts({
             ? t("definition.stages.logFormat", { lines: stage.log.map(line => localize(line.title)).join(t("definition.listSeparator")) })
             : t("definition.stages.logNone")}
         </p>
+        {elsewhere.length > 0 && (
+          <p className="text-xs text-pretty">{t("definition.stages.elsewhere", { repos: elsewhere.join(t("definition.listSeparator")) })}</p>
+        )}
         {stage.skip && <p className="text-xs text-muted-foreground">{t("definition.stages.skip", { when: stage.skip })}</p>}
         {stage.gate && <p className="text-xs text-muted-foreground">{t("definition.stages.gate", { when: stage.gate })}</p>}
       </Part>

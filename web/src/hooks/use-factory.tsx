@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 
 import { api } from "@/lib/api"
-import type { FactoryConfig, Task } from "@/lib/types"
+import type { FactoryConfig, Goal, Task } from "@/lib/types"
 import { usePolling } from "@/hooks/use-polling"
 
 interface Factory {
   config?: FactoryConfig
   tasks: Task[]
+  /** The goals, newest first; a task says itself which one it is a part of. */
+  goals: Goal[]
   /** False until the first list arrives, so a page can tell "empty" from "loading". */
   loaded: boolean
   error?: string
@@ -24,6 +26,7 @@ const FactoryContext = createContext<Factory | undefined>(undefined)
 export function FactoryProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<FactoryConfig>()
   const [tasks, setTasks] = useState<Task[]>([])
+  const [goals, setGoals] = useState<Goal[]>([])
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string>()
   const [proposals, setProposals] = useState(0)
@@ -37,6 +40,8 @@ export function FactoryProvider({ children }: { children: React.ReactNode }) {
       },
       cause => setError((cause as Error).message),
     )
+    // Without them the tasks are still all there, each standing alone: a failure to read them says nothing.
+    api.goals().then(setGoals, () => {})
   }, [])
 
   const refreshConfig = useCallback(() => {
@@ -58,8 +63,8 @@ export function FactoryProvider({ children }: { children: React.ReactNode }) {
   usePolling(refreshProposals, 30000)
 
   const value = useMemo(
-    () => ({ config, tasks, loaded, error, refresh, proposals, refreshProposals, refreshConfig }),
-    [config, tasks, loaded, error, refresh, proposals, refreshProposals, refreshConfig],
+    () => ({ config, tasks, goals, loaded, error, refresh, proposals, refreshProposals, refreshConfig }),
+    [config, tasks, goals, loaded, error, refresh, proposals, refreshProposals, refreshConfig],
   )
   return <FactoryContext.Provider value={value}>{children}</FactoryContext.Provider>
 }

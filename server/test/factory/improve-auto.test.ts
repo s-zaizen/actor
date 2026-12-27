@@ -46,7 +46,16 @@ describe('Self Improvement by itself', () => {
 
   it('waits while nothing has come: a task that reached its review starts no look', async () => {
     const { auto, look, proposals } = await improvements()
-    assert.deepEqual(auto, { on: true, setbacks: { have: 0, need: 1 }, finished: { have: 0, need: 10 }, daily: 1, days: 14, spent: false, effect: 10 })
+    assert.deepEqual(auto, {
+      on: true,
+      setbacks: { have: 0, need: 1 },
+      finished: { have: 0, need: 10 },
+      daily: 1,
+      days: 14,
+      spent: false,
+      effect: 10,
+      repositories: [],
+    })
     assert.deepEqual([look, proposals], [null, []])
   })
 

@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { Localized } from '../core/i18n.ts'
 import { DATA } from '../core/paths.ts'
 import type { Resources, Upstream } from '../core/protocol.ts'
@@ -136,11 +137,36 @@ export function conclude(taskId: string, stage: string | null, title: Localized,
   emit(taskId, stage, { type: 'actor', level: 'report', text: title, sections })
 }
 
+/** Where this node keeps the recipe a task of a repository last saved, for the tasks of it that were waiting meanwhile. */
+const savedRecipe = (repo: string) => join(DATA, 'recipes', `${repo.replace(/[^\w.-]+/g, '-')}.json`)
+
+/** When this worker took its task up: what was saved here before that, the server has given it already. */
+let began = Date.now()
+
 /** The recipe is kept on the server; this node only works from it. */
 export function saveRecipe(recipe: Recipe): Recipe {
   recipeNow = recipe
   report({ type: 'recipe', recipe })
+  if (current) {
+    mkdirSync(dirname(savedRecipe(current.repo)), { recursive: true })
+    writeFileSync(savedRecipe(current.repo), JSON.stringify(recipe))
+  }
   return recipe
+}
+
+/**
+ * Take the recipe another task of the same repository saved on this node since this one was taken up: a task
+ * that waited for another to make the repository's environment works from the recipe as that one left it, and
+ * not from the one it was handed before, which the other may have corrected.
+ */
+export function refreshRecipe(): void {
+  const file = current && savedRecipe(current.repo)
+  if (!file || !existsSync(file) || statSync(file).mtimeMs <= began) return
+  try {
+    recipeNow = JSON.parse(readFileSync(file, 'utf8')) as Recipe
+  } catch {
+    // Half written, or not a recipe: the one this task was handed stands.
+  }
 }
 
 /** What the recipe had installed in the task's environment, kept beside its checkout: the commands, as the recipe lists them. */
@@ -158,6 +184,7 @@ export function begin(
   report = send
   current = task
   if (!task || !run) return
+  began = Date.now()
   recipeNow = run.recipe
   limits = run.resources
   pool = run.pool && run.ceiling ? { parent: run.pool, ceiling: run.ceiling } : undefined

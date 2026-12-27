@@ -58,6 +58,52 @@ if (args[0] === '--version') {
   const pull = github.pulls(pulls => pulls.find(candidate => candidate.url === args[2]))
   if (!pull) fail('GraphQL: Could not resolve to a PullRequest')
   console.log(pull!.state)
+} else if (args[0] === 'pr' && args[1] === 'ready') {
+  const found = github.pulls(pulls => {
+    const pull = pulls.find(candidate => candidate.url === args[2])
+    if (pull) pull.draft = false
+    return Boolean(pull)
+  })
+  if (!found) fail('GraphQL: Could not resolve to a PullRequest')
+} else if (args[0] === 'pr' && args[1] === 'checks') {
+  const pull = github.pulls(pulls => pulls.find(candidate => candidate.url === args[2]))
+  if (!pull) fail('GraphQL: Could not resolve to a PullRequest')
+  // A repository here has no checks unless a test says how they stand: `pending` (still running) or `failing`.
+  const fault = state.fault('gh pr checks')
+  if (fault?.pending) {
+    console.log('build\tpending\t0\thttps://github.com/checks/1')
+    process.exit(8)
+  }
+  if (fault) {
+    console.log(fault.message ?? 'build\tfail\t12s\thttps://github.com/checks/1')
+    process.exit(1)
+  }
+  fail(`no checks reported on the '${pull!.head}' branch`)
+} else if (args[0] === 'pr' && args[1] === 'merge') {
+  const pull = github.pulls(pulls => pulls.find(candidate => candidate.url === args[2]))
+  if (!pull) fail('GraphQL: Could not resolve to a PullRequest')
+  const { repo, head, title, number } = pull!
+  if (pull!.state !== 'OPEN') fail(`Pull request ${repo}#${number} was already ${pull!.state.toLowerCase()}`)
+  if (pull!.draft) fail(`GraphQL: Pull Request is still a draft (mergePullRequest)`)
+  const fault = state.fault('gh pr merge')
+  if (fault) fail(fault.message ?? `GraphQL: Pull request is not mergeable: the base branch policy prohibits the merge (mergePullRequest)`)
+  const base = pull!.base ?? git(repo, 'symbolic-ref', '--short', 'HEAD').text.trim()
+  // A squash merge as GitHub makes it: one commit on the base with the tree the two branches merge to.
+  const tree = git(repo, 'merge-tree', '--write-tree', `refs/heads/${base}`, `refs/heads/${head}`)
+  if (!tree.ok) fail(`GraphQL: Pull request is not mergeable: the merge commit cannot be cleanly created (mergePullRequest)`)
+  const identity = ['-c', 'user.name=standin', '-c', 'user.email=standin@localhost']
+  const commit = spawnSync(
+    'git',
+    [...identity, '--git-dir', remote(repo), 'commit-tree', tree.text.trim().split('\n')[0], '-p', `refs/heads/${base}`, '-m', `${title} (#${number})`],
+    {
+      encoding: 'utf8',
+    },
+  )
+  if (commit.status !== 0) fail(`gh: could not merge: ${commit.stderr}`)
+  git(repo, 'update-ref', `refs/heads/${base}`, commit.stdout.trim())
+  if (args.includes('--delete-branch')) git(repo, 'update-ref', '-d', `refs/heads/${head}`)
+  github.pulls(pulls => void (pulls.find(candidate => candidate.url === args[2])!.state = 'MERGED'))
+  console.log(`✓ Squashed and merged pull request ${repo}#${number} (${title})`)
 } else if (args[0] === 'api') {
   const raw = valuesOf(args, '-H').some(header => header.includes('vnd.github.raw'))
   const [jq] = valuesOf(args, '--jq')

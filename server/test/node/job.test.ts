@@ -56,6 +56,8 @@ const task = (id: string, repo = 'app'): Task => ({
   gates: null,
   repeats: null,
   start_sha: null,
+  goal: null,
+  role: null,
   created_at: '2026-01-01T00:00:00.000Z',
   updated_at: '2026-01-01T00:00:00.000Z',
 })

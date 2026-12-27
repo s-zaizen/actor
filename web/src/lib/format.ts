@@ -33,6 +33,14 @@ export function duration(ms: number): string {
   return t("common.format.hours", { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
 }
 
+/** The time of day something happened, with the day where that was not today. */
+export function clock(iso: string, now = Date.now()): string {
+  const at = new Date(iso)
+  const locale = language() === "ja" ? "ja-JP" : "en-US"
+  const time = at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false })
+  return at.toDateString() === new Date(now).toDateString() ? time : `${at.toLocaleDateString(locale, { month: "numeric", day: "numeric" })} ${time}`
+}
+
 /** A size in bytes, in the unit a person would say it in. */
 export function size(bytes: number): string {
   // The unit is chosen by the rounded figure, so that 1023.7 KB is 1 MB and not "1024 KB".

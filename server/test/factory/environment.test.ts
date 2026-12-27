@@ -46,6 +46,7 @@ describe("a task's environment", () => {
         'acme/initless': { '.devcontainer/devcontainer.json': JSON.stringify({ image: 'ghcr.io/acme/systemd:1', init: false }) },
         'acme/tooled': { 'README.md': '# tooled\n' },
         'acme/fresh': { 'README.md': '# fresh\n' },
+        'acme/twins': { 'README.md': '# twins\n' },
       },
     })
   })
@@ -223,6 +224,31 @@ describe("a task's environment", () => {
       // Nothing was saved of an environment whose install did not come through.
       assert.equal(saved().length, 2)
     })
+  })
+
+  it('is made by one task where none is saved, while a task that started beside it waits and then starts from what the first saved', async () => {
+    // The first is held while it writes the repository's recipe, with the environment made and not yet done with.
+    factory.claude([{ stage: 'recipe', times: 1, hold: 'made' }])
+    const first = await factory.request('twins', 'Add a file.')
+    await factory.eventually(
+      () => factory.calls('claude').some(call => call.kind === 'recipe' && call.cwd.includes(`/work/${first.id}/`)),
+      'the first to be making',
+    )
+    const second = await factory.request('twins', 'Add another file.')
+    await factory.eventually(
+      () => factory.notes(second.id).some(note => note.includes("Another task is making this repository's environment")),
+      'the second to wait',
+    )
+    assert.deepEqual(started(second), [])
+    factory.release('made')
+    const [one, other] = await Promise.all([factory.until(first.id, 'review'), factory.until(second.id, 'review')])
+    // One environment was created; the other task's was started from the image that saved it.
+    assert.doesNotMatch(started(one)[0].image, /^actor-env-/)
+    assert.match(started(other)[0].image, /^actor-env-acme-twins:[0-9a-f]{12}$/)
+    assert.equal(factory.notes(other.id).filter(note => note.includes('Saving the finished environment')).length, 0)
+    // Where one is saved, nobody waits: a third starts from it at once.
+    const third = await reviewed('twins', 'And one more.')
+    assert.ok(!factory.notes(third.id).some(note => note.includes('Another task is making')))
   })
 
   it('left nothing in the folder of saved environments but one for each repository that ran, and one more with what a recipe had installed', async () => {

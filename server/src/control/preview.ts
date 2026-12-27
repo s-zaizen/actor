@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Duplex } from 'node:stream'
 import { getTask } from './db.ts'
-import { loadFactory } from './definition.ts'
+import { forTask, loadFactory } from './definition.ts'
 import { equipment } from './equipment.ts'
 import { bus, emit, set } from './events.ts'
 import { launch } from './nodes.ts'
@@ -9,7 +9,6 @@ import type { Handle } from './nodes.ts'
 import { holding, place } from './placement.ts'
 import { readRecipe, saveRecipe } from './recipes.ts'
 import { credentials, repositoryEnv } from '../core/credentials.ts'
-import { forRepository } from '../core/factory.ts'
 import { Problem, inLanguage, said, stacked } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import { log } from '../core/logger.ts'
@@ -250,7 +249,7 @@ export async function startPreview(taskId: string): Promise<void> {
       {
         op: 'preview',
         task,
-        factory: forRepository(definition, task.repo),
+        factory: forTask(definition, task),
         credentials: credentials(),
         recipe,
         env: repositoryEnv(repo.github),

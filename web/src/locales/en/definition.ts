@@ -286,6 +286,7 @@ export const definition: typeof ja.definition = {
     remove: "Remove {{name}}",
   },
   stages: {
+    elsewhere: "{{repos}} has instructions of its own for this workflow. What is written here does not reach it (its own instructions are in the YAML tab).",
     unnamed: "Unnamed",
     add: "Add workflow",
     addButton: "Add",
@@ -308,20 +309,36 @@ export const definition: typeof ja.definition = {
       "Running record: {{lines}}. While it works, this workflow writes these lines, and the page shows the work in steps. Change them under log in the YAML.",
     logNone: "No form is set for the running record. This workflow comments as it likes. Set the lines under log in the YAML.",
   },
+  automatic: {
+    heading: "Factories",
+    about:
+      "A request taken as a factory is carried through by itself: settling what it is measured by, making the tasks, approving and merging them, and evaluating again. No change is left to a person for what it touches or how large it is. Set here where a factory stops.",
+    limits: "Limits",
+    limit: {
+      goal_cost: "Cost of one factory",
+      goal_rounds: "Rounds of one factory",
+      task_reworks: "Send-backs of one task",
+      daily_cost: "Cost in a day",
+      stall_rounds: "Rounds in a row without a better score",
+      parallel: "Tasks at work at once",
+    },
+    unit: { goal_cost: "$", goal_rounds: "rounds", task_reworks: "times", daily_cost: "$", stall_rounds: "rounds", parallel: "tasks" },
+    limitsHelp:
+      "A factory that reaches its cost or its rounds stops, and goes on from the home page when you say so. At the day's cost nothing new is started that day, and work goes on the next. A task sent back as often as allowed stays waiting for your review.",
+  },
+  workflow: {
+    about:
+      "The workflow a factory runs first. From the request and its files it settles the conditions, checks them on the repository as it stands, and asks for the next tasks. It runs again each time all the tasks it asked for have been merged: it checks the conditions again and turns what is lacking into tasks. When every condition holds, the factory is done.",
+    form: "Of the report's sections, actor reads the conditions (key: conditions, type: checks) and the next tasks (key: tasks, type: list). Leave the key and the type of those two as they are.",
+    reset: "Back to the shipped one",
+  },
   advanced: {
-    gatesOn: "Review conditions: on",
-    gatesOff: "Review conditions: off",
-    gates: "Stop when a review condition holds",
-    gatesHelp:
-      "When on, a workflow with a review condition judges, as it ends, whether the condition holds, and the task waits for you after it when it does. When off, no workflow judges its condition and the task goes on. Each request can choose otherwise in the box on the home page.",
-    holdIsOther: 'Waiting after a workflow you ask for in the request box\'s Review menu ("Review after …") is a different thing from this.',
-    gated: "Workflows with a review condition",
-    noGates: "No workflow has a review condition. A condition is written as gate in the YAML.",
+    standing: "Up to ${{cost}} each · {{parallel}} tasks at once",
   },
   improve: {
     auto: "The factory makes proposals by itself",
     autoHelp:
-      "Once enough has come, it reads the tasks' records and proposes changes to the definition. Turned off, proposals are made only when you press the button on the Self Improvement page.",
+      "Once enough has come, it reads the tasks' records and proposes changes to the definition. Where the factory carries goals through, it makes no proposal: it changes that repository's instructions itself. Turned off, proposals are made only when you press the button on the Self Improvement page.",
     triggers: "What starts it",
     triggersHelp: "Proposals are made once one of these has come since the last time.",
     setbacks: "Tasks sent back, failed or discarded",
@@ -347,9 +364,10 @@ export const definition: typeof ja.definition = {
     effectAfterHelp:
       "A change measured by a workflow's cost or time counts the tasks that went through that workflow; the others count the tasks requested after the approval. Fewer tasks tell sooner and are thrown off more easily.",
     approval: "Approval",
-    approvalText: "A proposal is not written into the definition until a person approves it.",
+    approvalText:
+      "A proposal is not written into the definition until a person approves it. Only the instructions of a repository the factory carries goals through are changed by the factory itself.",
     approvalHelp:
-      "This cannot be set. A change to the definition affects every task, so none is made automatically. Taking out a change that did not work is a person's decision too.",
+      "This cannot be set. A change that affects every repository is never made automatically, and taking one out is a person's decision too. Where the factory has carried goals through, it changes the instructions as that repository's own, one place at a time, measures the effect, and takes out what did not work. The factory's own workflow (00) is never changed.",
     fixed: "Fixed",
   },
   yaml: {

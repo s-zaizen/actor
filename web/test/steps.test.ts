@@ -11,6 +11,7 @@ const LINE = [stage("plan", { ja: "計画", en: "Plan" }), stage("implement", { 
 /** The factory's line, which `app` goes through, and `docs` with a line of its own. The server gives each repository the stages it goes through. */
 const config = {
   stages: LINE,
+  workflow: stage("factory", { ja: "ファクトリー", en: "Factory" }),
   repositories: [
     { name: "app", stages: LINE, ownStages: false },
     { name: "docs", stages: [stage("write", "Write")], ownStages: true },
@@ -19,10 +20,13 @@ const config = {
 
 const task = (status: Status, stage: string | null = null) => ({ status, stage }) as Task
 
+/** A task of a repository, as far as its steps go. */
+const of = (repo: string, role: Task["role"] = null) => ({ repo, role })
+
 describe("stepsOf", () => {
   it("puts the repository's stages between actor's own steps: the environment first, the review and the pull request last", () => {
     setLanguage("en")
-    assert.deepEqual(stepsOf(config, "app"), [
+    assert.deepEqual(stepsOf(config, of("app")), [
       { id: "prepare", title: "Environment" },
       { id: "plan", title: "Plan" },
       { id: "implement", title: "Implement" },
@@ -34,23 +38,32 @@ describe("stepsOf", () => {
   it("takes a repository's own line where it has one, and the factory's for a repository the definition no longer names", () => {
     setLanguage("en")
     assert.deepEqual(
-      stepsOf(config, "docs").map(step => step.id),
+      stepsOf(config, of("docs")).map(step => step.id),
       ["prepare", "write", "review", "publish"],
     )
     assert.deepEqual(
-      stepsOf(config, "removed").map(step => step.id),
+      stepsOf(config, of("removed")).map(step => step.id),
       ["prepare", "plan", "implement", "review", "publish"],
     )
+  })
+
+  it("gives a goal's own run its one workflow, whatever its repository's line, and no pull request", () => {
+    setLanguage("en")
+    assert.deepEqual(stepsOf(config, of("docs", "factory")), [
+      { id: "prepare", title: "Environment" },
+      { id: "factory", title: "Factory" },
+      { id: "review", title: "Review" },
+    ])
   })
 
   it("titles the steps in the language in use", () => {
     setLanguage("ja")
     assert.deepEqual(
-      stepsOf(config, "app").map(step => step.title),
+      stepsOf(config, of("app")).map(step => step.title),
       ["環境", "計画", "実装", "確認", "PR"],
     )
     assert.deepEqual(
-      stepsOf(config, "docs").map(step => step.title),
+      stepsOf(config, of("docs")).map(step => step.title),
       ["環境", "Write", "確認", "PR"],
     )
   })

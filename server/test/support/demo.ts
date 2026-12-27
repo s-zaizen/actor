@@ -127,15 +127,23 @@ const worked = (file: string) => ({
 const factory = await Factory.start({
   repositories: {
     'acme/app': { 'README.md': '# app\n\nA greeting.\n', 'greet.js': greet('Hello, ${name}'), 'package.json': '{ "name": "app", "type": "module" }\n' },
+    // The repository the factory carries a goal through: its work is reviewed by the factory itself, and so are its instructions.
+    'acme/greetings': {
+      'README.md': '# greetings\n\nGreetings in several languages.\n',
+      'greet.js': greet('Hello, ${name}'),
+      'package.json': '{ "name": "greetings", "type": "module" }\n',
+    },
     'acme/skills': { 'writing/SKILL.md': '---\nname: writing\ndescription: Write plainly.\n---\n\nSay it in plain words.\n' },
   },
   // The line as it is shipped, from the triage to the code review.
   // An approved change is judged after two tasks, so that one judged and one still measured show.
-  definition: `${shippedFor({ app: 'acme/app', skills: 'acme/skills' }, WHOLE)}improve:\n  effect: { after: 2 }\n`,
+  definition: `${shippedFor({ app: 'acme/app', greetings: 'acme/greetings', skills: 'acme/skills' }, WHOLE)}improve:\n  effect: { after: 2 }\n`,
+  // A pull request without checks is merged at once here.
+  env: { ACTOR_MERGE_SETTLE_SECONDS: '0' },
   port: (await taken(12000)) || (await taken(12001)) ? undefined : 12000,
 })
 const post = (path: string, body: unknown = {}) => factory.api(path, { method: 'POST', body })
-const reviewed = async (request: string, more: { hold?: string } = {}) => {
+const reviewed = async (request: string, more: { hold?: string; goal?: string } = {}) => {
   const task = await factory.request('app', request, more)
   return factory.until(task.id, found => found.status === 'review' || found.status === 'failed')
 }
@@ -232,6 +240,52 @@ factory.claude([
   { stage: 'plan', cost: 0.22, ...worked('greet.js'), answer: { gate: { open: true, reason: 'Renaming greet changes what other packages import.' } } },
 ])
 await reviewed('Rename greet to hello.')
+
+// A goal the factory carries through by itself. Its own first run settled five conditions and asked for one task,
+// which was merged; its second run found two of the five to hold and asked for two more, of which the first is at
+// work from here on and the second waits for it.
+const LANGUAGES = ['English', 'French', 'Spanish', 'German', 'Japanese']
+const looked = (holding: number, tasks: string[]) => ({
+  stage: 'factory',
+  times: 1,
+  cost: 0.4,
+  ...worked('greet.js'),
+  answer: {
+    factory: {
+      goal: 'One module that greets in five languages, each language a file of its own with a test.',
+      conditions: LANGUAGES.map((language, index) => ({
+        command: `C${index + 1}: A greeting in ${language} is exported and tested | check: node --test test/${language.toLowerCase()}.test.js`,
+        result: index < holding ? 'passed' : 'failed',
+        detail: index < holding ? 'The test passes.' : 'There is no such file yet.',
+      })),
+      tasks,
+      blocked: [],
+    },
+  },
+})
+factory.claude([
+  looked(1, ['T1 | Greet in French | after: none\nAdd fr.js that exports a greeting in French, with test/french.test.js.']),
+  // What the request left open is in the report as what was decided: in a goal's task nobody is asked to confirm it.
+  {
+    stage: 'triage',
+    times: 1,
+    cost: 0.1,
+    answer: { triage: { decisions: [{ choice: 'Where the file goes', reading: 'Beside greet.js, as fr.js: the goal asks for a file a language.' }] } },
+  },
+  { stage: 'plan', times: 1, cost: 0.2, ...worked('greet.js') },
+  { stage: 'implement', times: 1, cost: 0.3, ...worked('greet.js'), write: { 'fr.js': greet('Bonjour, ${name}') } },
+  looked(2, [
+    'T1 | Greet in Spanish | after: none\nAdd es.js that exports a greeting in Spanish, with test/spanish.test.js.',
+    'T2 | Greet in German | after: T1\nAdd de.js that exports a greeting in German, with test/german.test.js.',
+  ]),
+  { stage: 'plan', cost: 0.2, ...worked('greet.js') },
+  { stage: 'implement', hold: 'never', ...worked('greet.js') },
+])
+const goal = (await factory.request('greetings', 'Greet in five languages.\n\nOne language to a file, each with a test.', { goal: 'new' })).goal!
+await factory.eventually(async () => {
+  const parts = (await factory.api<Task[]>('/api/tasks')).body.filter(task => task.goal === goal && !task.role)
+  return parts.length === 2 && factory.stages(parts[0].id).some(call => call.kind === 'implement')
+}, "the factory's second round to be at work")
 
 // What Self Improvement proposes. The factory asks by itself once three tasks were sent back, failed or discarded,
 // which the discarded one below makes: from there on the stand-in has this answer. Each proposal names the figure
@@ -352,7 +406,7 @@ await factory.eventually(
 
 const built = existsSync(join(import.meta.dirname, '../../../web/dist/index.html'))
 console.log(`
-A factory to look at is running, with seven tasks: ${factory.url}
+A factory to look at is running, with eleven tasks, four of them a goal's (two of its own runs, and two it asked for): ${factory.url}
 ${built ? '' : "The page is not built: run `npm run build` at the root, or use the page's development server.\n"}${
   factory.port === 12000
     ? "The page's development server (`npm run dev` in web/) finds it as it is."

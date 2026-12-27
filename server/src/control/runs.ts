@@ -40,6 +40,40 @@ export interface StageRun {
   models?: Record<string, ModelUsage>
 }
 
+/**
+ * How long a task has been at work, in milliseconds: preparing its environment, in a stage's call, and publishing.
+ * The waits are left out: for a node, for whoever reviews it, and after a failure. Counted as the task's own page
+ * counts it (`workedTime` in the page's `record/items.ts`), so that a figure here and the one there agree.
+ */
+export function workedTime(events: TaskEvent[]): number {
+  let total = 0
+  let start: number | undefined
+  let last = 0
+  // Between the note that starts a stage and the call's result.
+  let calling = false
+  for (const event of events) {
+    const at = Date.parse(event.at)
+    const data = (event.data ?? {}) as { type?: string; level?: string }
+    if (data.type === 'actor' && data.level === 'stage' && event.stage) calling = true
+    if (calling || event.stage === 'prepare' || event.stage === 'publish') {
+      start ??= at
+      last = at
+    } else if (start !== undefined) {
+      total += last - start
+      start = undefined
+    }
+    if (data.type === 'result') calling = false
+    // A failure ends the work: what follows it, however much later, is another run.
+    if (data.type === 'actor' && data.level === 'error' && start !== undefined) {
+      calling = false
+      total += last - start
+      start = undefined
+    }
+  }
+  if (start !== undefined) total += last - start
+  return total
+}
+
 /** A task's record cut into the runs of its stages. What actor did outside a stage (the environment, the review) is no run. */
 export function stageRuns(events: TaskEvent[]): StageRun[] {
   const runs: StageRun[] = []

@@ -34,6 +34,18 @@ export function reportOf(event: TaskEvent): Report | undefined {
   return data.type === "actor" && data.level === "report" && Array.isArray(data.sections) ? { title: data.text ?? "", sections: data.sections } : undefined
 }
 
+/**
+ * A record with no section of a report marked for the operator's attention. A goal's tasks are reviewed by the
+ * factory itself: what a stage left open is still in its report, and nobody is called to look at it.
+ */
+export const unmarked = (events: TaskEvent[]): TaskEvent[] =>
+  events.map(event => {
+    const sections = reportOf(event)?.sections
+    return sections?.some(section => section.attention)
+      ? { ...event, data: { ...(event.data as object), sections: sections.map(({ attention: _attention, ...section }) => section) } }
+      : event
+  })
+
 export type Item =
   | { kind: "report"; key: string; report: Report }
   | { kind: "stage"; key: string; title: Localized }

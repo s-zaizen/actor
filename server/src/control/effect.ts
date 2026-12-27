@@ -15,8 +15,9 @@ import { log } from '../core/logger.ts'
  * Whether an approved change to the definition did what it was made for. A proposal names the one figure it should
  * lower (its measure). Once enough tasks have come after its approval, the figure of the tasks before is set beside
  * the figure of the tasks after, and a model that also reads what the later tasks left behind says how it came out.
- * A change that did nothing, or made things worse, is put to the operator, who takes it out or keeps it: as with a
- * proposal, the factory changes nothing by itself.
+ * A change that did nothing, or made things worse, is put to the operator, who takes it out or keeps it. A change
+ * the factory made by itself, to one repository's own instructions (`improve.ts`), is measured by that repository's
+ * tasks alone, and is taken out again by the factory when it did nothing or harm.
  */
 
 /** The figures a change can be measured by. Each is better the lower it is. */
@@ -59,6 +60,8 @@ interface Kept {
   edits: { old: string; new: string }[]
   measure?: Measure
   effect?: Effect
+  /** On a change the factory made by itself: the repository whose instructions it changed. */
+  own?: { repo: string }
 }
 
 const DAY = 86_400_000
@@ -71,11 +74,15 @@ export function measureOf(raw: unknown, stages: string[]): Measure | undefined {
   return typeof stage === 'string' && stages.includes(stage) ? { metric: metric as Metric, stage } : undefined
 }
 
-/** The values of a measure before and after a moment, one a task or a run, and the tasks the later ones are of. */
+/**
+ * The values of a measure before and after a moment, one a task or a run, and the tasks the later ones are of.
+ * With `repo`, of that repository's tasks alone.
+ */
 function values(
   measure: Measure,
   since: number,
   days: number,
+  repo?: string,
 ): { before: number[]; after: number[]; tasks: string[]; ran: { before: string[]; after: string[] } } {
   const from = since - days * DAY
   if (measure.stage) {
@@ -84,7 +91,7 @@ function values(
     // as its task is left out of the figures of tasks.
     const repeats = new Set(
       listTasks()
-        .filter(task => task.repeats)
+        .filter(task => task.repeats || (repo !== undefined && task.repo !== repo))
         .map(task => task.id),
     )
     const runs = logsSince('stage', new Date(from).toISOString())
@@ -108,7 +115,7 @@ function values(
   }
   const { tasks } = analyticsOver(Date.now() - from) as { tasks: TaskFlow[] }
   // A task still at work has no figure yet.
-  const settled = tasks.filter(flow => flow.outcome !== 'working' && Date.parse(flow.at) >= from)
+  const settled = tasks.filter(flow => flow.outcome !== 'working' && Date.parse(flow.at) >= from && (repo === undefined || flow.repo === repo))
   const value = (flow: TaskFlow) =>
     measure.metric === 'task_cost'
       ? flow.cost
@@ -143,10 +150,10 @@ const watched = new Map<string, { at: number; watch: Watch }>()
  * Where the watching of an approved change stands. For the page, which asks often, counted afresh at most twice a
  * minute; `fresh` for the judging, which has to see the task that just came.
  */
-export function watchOf(id: string, measure: Measure, approved: string, need: number, days: number, fresh = false): Watch {
+export function watchOf(id: string, measure: Measure, approved: string, need: number, days: number, fresh = false, repo?: string): Watch {
   const held = watched.get(id)
   if (!fresh && held && Date.now() - held.at < 30_000 && held.watch.need === need) return held.watch
-  const { before, after, tasks } = values(measure, Date.parse(approved), days)
+  const { before, after, tasks } = values(measure, Date.parse(approved), days, repo)
   const watch = { have: tasks.length, need, before: figure(measure, before), after: figure(measure, after, tasks.length) }
   watched.set(id, { at: Date.now(), watch })
   return watch
@@ -207,7 +214,8 @@ const shown = (measure: Measure, of: number[]) =>
 
 function prompt(row: ImprovementRow, proposal: Kept, measure: Measure, days: number): { text: string; before: Side; after: Side } {
   const since = Date.parse(row.decided_at ?? row.created_at)
-  const { before, after, tasks, ran } = values(measure, since, days)
+  const repo = proposal.own?.repo
+  const { before, after, tasks, ran } = values(measure, since, days, repo)
   const sides = { before: figure(measure, before), after: figure(measure, after, tasks.length) }
   const others = listImprovements()
     .filter(
@@ -224,7 +232,11 @@ function prompt(row: ImprovementRow, proposal: Kept, measure: Measure, days: num
     side.value === null ? 'none' : measure.metric === 'sent_back' || measure.metric === 'lost' ? `${Math.round(side.value * 100)}%` : side.value.toFixed(2)
   const text = [
     INSTRUCTIONS,
-    `## The change (approved ${row.decided_at})\n\n${proposal.title.en}\nProblem: ${proposal.problem.en}\nChange: ${proposal.change.en}\nExpected: ${proposal.expected.en}\n\n${proposal.edits.map(edit => `Replaced:\n${cut(edit.old, 1_500)}\nWith:\n${cut(edit.new, 1_500)}`).join('\n\n')}`,
+    `## The change (approved ${row.decided_at})\n\n${
+      repo
+        ? `Nobody approved this one: the factory made it by itself, to the instructions of the repository "${repo}" alone. The figures and the tasks below are that repository's.\n\n`
+        : ''
+    }${proposal.title.en}\nProblem: ${proposal.problem.en}\nChange: ${proposal.change.en}\nExpected: ${proposal.expected.en}\n\n${proposal.edits.map(edit => `Replaced:\n${cut(edit.old, 1_500)}\nWith:\n${cut(edit.new, 1_500)}`).join('\n\n')}`,
     `## The figure: ${NAMES[measure.metric]}${measure.stage ? ` — stage "${measure.stage}"` : ''}\n\nBefore the approval (the ${days} days before it): ${said(sides.before)} over ${before.length} values: ${shown(measure, before)}\nAfter the approval: ${said(sides.after)} over ${after.length} values from ${tasks.length} tasks: ${shown(measure, after)}${
       measure.stage
         ? `\nThe stage ran before with: ${ran.before.join('; ') || 'nothing on record'}\nThe stage ran after with: ${ran.after.join('; ') || 'nothing on record'}`
@@ -240,8 +252,8 @@ function prompt(row: ImprovementRow, proposal: Kept, measure: Measure, days: num
 let judging: string | undefined
 const failed = new Map<string, number>()
 
-/** Have a model say how an approved change came out, and keep its answer with the change. */
-async function judge(row: ImprovementRow, proposal: Kept, measure: Measure, days: number): Promise<void> {
+/** Have a model say how an approved change came out, and keep its answer with the change. Returns the verdict, where it was kept. */
+async function judge(row: ImprovementRow, proposal: Kept, measure: Measure, days: number): Promise<Effect['verdict'] | undefined> {
   const { text, before, after } = prompt(row, proposal, measure, days)
   const { output, cost } = await consult<{ verdict?: string; finding?: Record<'ja' | 'en', string> }>(
     text,
@@ -260,7 +272,7 @@ async function judge(row: ImprovementRow, proposal: Kept, measure: Measure, days
   }
   // Read again: the operator may have taken the change out while the model was asked.
   const now = getImprovement(row.id)
-  if (!now || now.status !== 'approved') return
+  if (!now || now.status !== 'approved') return undefined
   keepImprovement(row.id, { ...(JSON.parse(now.data) as Kept), effect })
   watched.delete(row.id)
   const names: Record<Effect['verdict'], Localized> = {
@@ -279,13 +291,14 @@ async function judge(row: ImprovementRow, proposal: Kept, measure: Measure, days
     },
     { data: { effect: row.id, verdict, cost } },
   )
+  return verdict
 }
 
 /**
  * Judge the approved changes that enough tasks have come after, one at a time. A change without a measure (one from
- * before they had any, or whose measure did not fit the definition) is not judged.
+ * before they had any, or whose measure did not fit the definition) is not judged. `judged` hears of each verdict.
  */
-export function considerEffects(): void {
+export function considerEffects(judged?: (id: string, verdict: Effect['verdict']) => void): void {
   if (judging) return
   const { effect: need, days } = improveOf(loadFactory())
   if (need === null) return
@@ -294,9 +307,10 @@ export function considerEffects(): void {
     const proposal = JSON.parse(row.data) as Kept
     if (!proposal.measure || proposal.effect) continue
     if (Date.now() - (failed.get(row.id) ?? 0) < 3_600_000) continue
-    if (watchOf(row.id, proposal.measure, row.decided_at, need, days, true).have < need) continue
+    if (watchOf(row.id, proposal.measure, row.decided_at, need, days, true, proposal.own?.repo).have < need) continue
     judging = row.id
     void judge(row, proposal, proposal.measure, days)
+      .then(verdict => verdict && judged?.(row.id, verdict))
       .catch(reason => {
         failed.set(row.id, Date.now())
         log.warn('improve.effect.failed', { improvement: row.id, error: inLanguage(said(reason), 'en') })
@@ -310,15 +324,22 @@ export function considerEffects(): void {
   }
 }
 
-/** Whether a change's verdict waits for the operator's answer: it did nothing or harm, and stands in the definition still. */
-export const asksOperator = (status: ImprovementRow['status'], effect: Effect | undefined): boolean =>
-  status === 'approved' && effect !== undefined && !effect.kept && (effect.verdict === 'unchanged' || effect.verdict === 'worse')
+/** Whether a verdict says the change did not do what it was made for: nothing, or harm. */
+export const didNothing = (verdict: Effect['verdict']): boolean => verdict === 'unchanged' || verdict === 'worse'
+
+/**
+ * Whether a change's verdict waits for the operator's answer: it did nothing or harm, and stands in the definition
+ * still. One the factory made by itself (`byItself`) asks nobody: the factory takes it out.
+ */
+export const asksOperator = (status: ImprovementRow['status'], effect: Effect | undefined, byItself = false): boolean =>
+  !byItself && status === 'approved' && effect !== undefined && !effect.kept && didNothing(effect.verdict)
 
 /** The operator's answer that a change stays although it did nothing or harm. Says what stood in the way, if anything. */
 export function keep(id: string): Localized | undefined {
   const row = getImprovement(id)
   const proposal = row && (JSON.parse(row.data) as Kept)
-  if (!row || !proposal?.effect || !asksOperator(row.status, proposal.effect)) return { ja: 'その判定はありません。', en: 'There is no such verdict.' }
+  if (!row || !proposal?.effect || !asksOperator(row.status, proposal.effect, Boolean(proposal.own)))
+    return { ja: 'その判定はありません。', en: 'There is no such verdict.' }
   keepImprovement(id, { ...proposal, effect: { ...proposal.effect, kept: true } })
   return undefined
 }

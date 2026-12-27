@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { useEffect, useRef, useState } from "react"
-import { ActivityIcon, Columns3Icon, FactoryIcon, InboxIcon, MenuIcon, MoonIcon, SunIcon, TrendingUpIcon, XIcon } from "lucide-react"
+import { ActivityIcon, ChevronRightIcon, Columns3Icon, FactoryIcon, InboxIcon, MenuIcon, MoonIcon, SunIcon, TrendingUpIcon, XIcon } from "lucide-react"
 
 import { StatusIcon } from "@/components/status"
 import { useTheme } from "@/components/theme-provider"
@@ -11,8 +11,21 @@ import { href } from "@/hooks/use-route"
 import type { Route } from "@/hooks/use-route"
 import { LANGUAGES, language, setLanguage, t } from "@/i18n"
 import type { Language } from "@/i18n"
+import { recentOf, runsItself } from "@/lib/goals"
 import { needsAttention } from "@/lib/status"
-import type { Task } from "@/lib/types"
+import type { Goal, Task } from "@/lib/types"
+
+const OPEN_KEY = "actor.goals.open"
+
+/** The goals whose tasks the side panel shows, as this browser left them. */
+function openGoals(): string[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as unknown
+    return Array.isArray(kept) ? kept.filter(id => typeof id === "string") : []
+  } catch {
+    return []
+  }
+}
 
 function NavLink({
   to,
@@ -70,14 +83,97 @@ function RecentTask({ task, current }: { task: Task; current: boolean }) {
   )
 }
 
+/**
+ * A goal among the recent tasks: its line, which folds its tasks away and brings them back, and under it the tasks
+ * that are its parts. A goal has many tasks, so they are out of sight until its line is pressed; the goal of the
+ * task on the page opens by itself. The name of a goal the factory carries through leads to the goal's own page,
+ * where all of its runs and tasks stand together; the rest of the line folds and unfolds as before.
+ */
+function RecentGoal({ goal, parts, currentId, current }: { goal: Goal; parts: Task[]; currentId?: string; current: boolean }) {
+  const holds = current || parts.some(task => task.id === currentId)
+  const [open, setOpen] = useState(() => holds || openGoals().includes(goal.id))
+  // Arriving at one of its tasks opens it; leaving does not close it again.
+  const [held, setHeld] = useState(holds)
+  if (holds !== held) {
+    setHeld(holds)
+    if (holds) setOpen(true)
+  }
+  const waiting = parts.filter(needsAttention).length
+  return (
+    <details
+      open={open}
+      onToggle={event => {
+        const next = event.currentTarget.open
+        setOpen(next)
+        try {
+          localStorage.setItem(OPEN_KEY, JSON.stringify([...openGoals().filter(id => id !== goal.id), ...(next ? [goal.id] : [])].slice(-50)))
+        } catch {
+          // The choice then lasts for this visit.
+        }
+      }}
+      className="group/goal shrink-0"
+    >
+      <summary
+        title={goal.title}
+        className={cn(
+          "flex h-8 cursor-pointer list-none items-center gap-2 px-2 text-sm text-muted-foreground transition-colors outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
+          current && "bg-foreground/[0.08] text-foreground forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]",
+        )}
+      >
+        <ChevronRightIcon aria-hidden className="size-3 shrink-0 transition-transform group-open/goal:rotate-90" />
+        {runsItself(parts) ? (
+          // A link inside the line: pressing it goes to the page and leaves the fold as it is.
+          <a
+            href={href({ page: "goal", id: goal.id })}
+            aria-current={current ? "page" : undefined}
+            className="min-w-0 flex-1 truncate outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {goal.title}
+          </a>
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{goal.title}</span>
+        )}
+        {waiting > 0 && <span aria-hidden className="size-2 shrink-0 border border-foreground/60 bg-highlight" />}
+        <span className="label tabular-nums">
+          <span className="sr-only">{t("shell.frame.goalParts", { count: parts.length, waiting })}</span>
+          <span aria-hidden>{parts.length}</span>
+        </span>
+      </summary>
+      <div className="ml-3.5 flex flex-col gap-0.5 border-l pl-1">
+        {/* What the factory has asked for and not started yet: no task to open, only what is to come and what it waits for. */}
+        {goal.queued?.map(({ title, after }) => (
+          <p
+            key={title}
+            title={
+              after.length ? t("shell.frame.queuedAfter", { title, after: after.join(t("definition.listSeparator")) }) : t("shell.frame.queued", { title })
+            }
+            className="flex h-8 shrink-0 items-center gap-2.5 px-2.5 text-sm text-muted-foreground/70"
+          >
+            <span aria-hidden className="size-2 shrink-0 border border-dashed border-current" />
+            <span className="truncate">{title}</span>
+            <span className="sr-only">
+              {after.length
+                ? t("shell.frame.queuedAfter", { title: "", after: after.join(t("definition.listSeparator")) })
+                : t("shell.frame.queued", { title: "" })}
+            </span>
+          </p>
+        ))}
+        {parts.map(task => (
+          <RecentTask key={task.id} task={task} current={task.id === currentId} />
+        ))}
+      </div>
+    </details>
+  )
+}
+
 export function AppShell({ route, children }: { route: Route; children: React.ReactNode }) {
-  const { config, tasks, error, proposals } = useFactory()
+  const { config, tasks, goals, error, proposals } = useFactory()
   const { theme, setTheme } = useTheme()
   const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
   const waiting = tasks.filter(needsAttention).length
   // On a narrow screen the sidebar is a drawer: a popover, so Escape and a tap outside close it.
   const drawer = useRef<HTMLElement>(null)
-  const target = route.page === "task" ? route.id : route.page
+  const target = route.page === "task" || route.page === "goal" ? route.id : route.page
   useEffect(() => {
     if (drawer.current?.matches(":popover-open")) drawer.current.hidePopover()
   }, [target])
@@ -85,15 +181,17 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
   const page =
     route.page === "task"
       ? tasks.find(task => task.id === route.id)?.title
-      : route.page === "board"
-        ? t("shell.frame.board")
-        : route.page === "improve"
-          ? t("shell.frame.improve")
-          : route.page === "journal"
-            ? t("shell.frame.journal")
-            : route.page === "factory"
-              ? t("shell.frame.factory")
-              : undefined
+      : route.page === "goal"
+        ? goals.find(goal => goal.id === route.id)?.title
+        : route.page === "board"
+          ? t("shell.frame.board")
+          : route.page === "improve"
+            ? t("shell.frame.improve")
+            : route.page === "journal"
+              ? t("shell.frame.journal")
+              : route.page === "factory"
+                ? t("shell.frame.factory")
+                : undefined
   useEffect(() => {
     document.title = `${waiting ? `(${waiting}) ` : ""}${page ? `${page} — ` : ""}actor`
   }, [waiting, page])
@@ -156,9 +254,21 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
           {t("shell.frame.recent")}
         </p>
         <nav aria-labelledby="recent-tasks" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
-          {tasks.slice(0, 30).map(task => (
-            <RecentTask key={task.id} task={task} current={route.page === "task" && route.id === task.id} />
-          ))}
+          {recentOf(tasks.slice(0, 60), goals)
+            .slice(0, 30)
+            .map(line =>
+              "goal" in line ? (
+                <RecentGoal
+                  key={line.goal.id}
+                  goal={line.goal}
+                  parts={line.parts}
+                  currentId={route.page === "task" ? route.id : undefined}
+                  current={route.page === "goal" && route.id === line.goal.id}
+                />
+              ) : (
+                <RecentTask key={line.task.id} task={line.task} current={route.page === "task" && route.id === line.task.id} />
+              ),
+            )}
         </nav>
 
         {/* What runs the tasks, on a line of its own: a model's name is long, and it is the thing to read here. */}

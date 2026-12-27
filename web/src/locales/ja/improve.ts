@@ -34,6 +34,13 @@ export const improve = {
     causeFinished: "タスクが {{count}} 件終わったので、工場が作りました。",
   },
   found: "提案 {{count}} 件",
+  own: {
+    changed: "{{repo}} の指示を 1 か所書き換えました",
+    nothing: "{{repo}} に書き換えるものはありませんでした",
+    standing: "ファクトリーが動くリポジトリ（{{repos}}）では、工場が指示を自分で 1 か所ずつ書き換え、効果がなければ自分で戻します。",
+    watching: "{{repo}}: 効果を確認中",
+    chip: "自動 · {{repo}} · {{stage}}",
+  },
   signedOut: "Claude が未接続です。工場設定で接続してください。",
   figures: "工場の数字はログで見られます",
   now: "いま",

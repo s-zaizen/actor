@@ -1,21 +1,24 @@
+import { join } from 'node:path'
 import { ATTACHMENTS, attachmentsOf } from '../core/attachments.ts'
 import { ghEnv } from '../core/credentials.ts'
 import { must, run } from '../core/exec.ts'
 import { labelOf } from '../core/factory.ts'
 import { branchName } from '../core/template.ts'
-import type { Factory } from '../core/factory.ts'
+import type { Factory, Repository } from '../core/factory.ts'
 import { TOOLS_DIR } from '../core/equipment.ts'
 import { Problem, inLanguage, said, stacked, toColumn } from '../core/i18n.ts'
+import { DATA } from '../core/paths.ts'
 import type { Localized } from '../core/i18n.ts'
 import type { Job } from '../core/protocol.ts'
 import type { ModelSource } from '../core/source.ts'
+import { BASE_MOVED } from '../core/task.ts'
 import type { Task } from '../core/task.ts'
 import { companions, scratch } from './companions.ts'
 import { cacheVolumes, teardown } from './containers.ts'
-import { up } from './devcontainer.ts'
+import { isSaved, up } from './devcontainer.ts'
 import { equip } from './equip.ts'
-import { clone, currentDiff, git } from './git.ts'
-import { arrived, conclude, emit, getTask, note, operatorEnv, pending, progress, recipeNow, set, stopped, workDir } from './job.ts'
+import { alone, clone, currentDiff, git } from './git.ts'
+import { arrived, conclude, emit, getTask, note, operatorEnv, pending, progress, recipeNow, refreshRecipe, set, stopped, workDir } from './job.ts'
 import { measure, memoryFailure, memoryKills } from './memory.ts'
 import { endApplication } from './preview.ts'
 import { END } from '../core/flow.ts'
@@ -39,17 +42,20 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
     set(taskId, { status: 'preparing', stage: 'prepare', error: null })
     if (!task.base_sha) task = await clone(task, repo)
     await fetchAttachments(task)
-    // The tools are kept in a cache of the repository, so that only its first task on a node downloads them.
-    const environment = await up(
-      task,
-      repo.github,
-      true,
-      await cacheVolumes(repo.github, [...(recipeNow?.caches ?? []), ...(job.equipment?.tools.length ? [TOOLS_DIR] : [])]),
-      recipeNow?.install,
-    )
-    // An application a preview left running here would hold the port the work wants for its own.
-    await endApplication(task)
-    const recipe = await companions(task, factory, repo)
+    const cloned = task
+    const { environment, recipe } = await made(cloned, repo, async () => {
+      // The tools are kept in a cache of the repository, so that only its first task on a node downloads them.
+      const environment = await up(
+        cloned,
+        repo.github,
+        true,
+        await cacheVolumes(repo.github, [...(recipeNow?.caches ?? []), ...(job.equipment?.tools.length ? [TOOLS_DIR] : [])]),
+        recipeNow?.install,
+      )
+      // An application a preview left running here would hold the port the work wants for its own.
+      await endApplication(cloned)
+      return { environment, recipe: await companions(cloned, factory, repo) }
+    })
     killsBefore = await memoryKills(task)
     scratch(task)
     const equipped = await equip(task, job.equipment)
@@ -167,6 +173,75 @@ async function renamed(task: Task): Promise<Task> {
   return moved.code === 0 ? set(task.id, { branch: name }) : task
 }
 
+/**
+ * Make a task's environment, one task of a repository at a time where there is something to make first: the
+ * repository has no recipe yet, or no environment is saved on this node with what the recipe installs. Making
+ * that takes minutes (the image, the installs, a recipe that has to be written or corrected), and tasks that
+ * start together, as a goal's do, would each do all of it at once, and each correct the same recipe. The others
+ * wait and then start from what the first saved, with the recipe as it left it. Where nothing is left to make,
+ * nobody waits: every task starts beside the others.
+ */
+async function made<T>(task: Task, repo: Repository, start: () => Promise<T>): Promise<T> {
+  // Nothing is left to make where the repository has its recipe and the environment is saved with what that installs.
+  const ready = async () => recipeNow !== undefined && (await isSaved(task, repo.github, recipeNow.install))
+  if (await ready()) return start()
+  const first = await alone(
+    join(DATA, 'environments', repo.github.replace(/[^\w.-]+/g, '-')),
+    async () => {
+      refreshRecipe()
+      // Made while this task waited: it starts from that, beside the others.
+      if (await ready()) return undefined
+      return { result: await start() }
+    },
+    () =>
+      note(task.id, 'prepare', {
+        ja: 'このリポジトリの環境を、ほかのタスクが作っています。できあがるのを待って、そこから始めます',
+        en: "Another task is making this repository's environment. Waiting, to start from what it saves",
+      }),
+    () => stopped.has(task.id),
+  )
+  return first ? first.result : start()
+}
+
+/**
+ * Bring in what the base branch got since the task started, before the task's own work is pushed. A goal's tasks
+ * are carried out side by side and land one after another: each is merged on top of the ones before it. Where the
+ * two do not merge, the merge is taken back and the task says so; the base as it is now stays in the clone as
+ * `origin/<base>`, for the task to merge when it is sent back.
+ */
+async function takeIn(task: Task, base: string | undefined): Promise<void> {
+  // The base branch by its name, or whatever the repository's default is.
+  const named = base ?? (await git(task, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')).trim().replace(/^origin\//, '')
+  if (!named) return
+  await git(task, [...gitAuth(), 'fetch', '-q', 'origin', `+refs/heads/${named}:refs/remotes/origin/${named}`])
+  const head = () => git(task, ['rev-parse', 'HEAD'])
+  const before = await head()
+  try {
+    await git(task, ['merge', '-q', '--no-edit', `origin/${named}`])
+  } catch (error) {
+    const said = error instanceof Error ? error.message : ''
+    // The files the two sides changed differently. Without any, and without git saying that something is in the
+    // way, the merge failed for another reason than the changes, and the task could not mend it.
+    const unmerged = (await git(task, ['diff', '--name-only', '--diff-filter=U']).catch(() => '')).trim()
+    await git(task, ['merge', '--abort']).catch(() => undefined)
+    if (!unmerged && !/conflict|overwritten/i.test(said)) throw error
+    const told = [
+      ...unmerged
+        .split('\n')
+        .filter(Boolean)
+        .map(file => `CONFLICT: ${file}`),
+      ...said.split('\n').filter(line => /overwritten/i.test(line)),
+    ]
+      .slice(0, 30)
+      .join('\n')
+    throw new Problem({
+      ja: `${BASE_MOVED.ja}\n\`origin/${named}\` をこのブランチにマージし（\`git merge origin/${named}\`）、両方の変更が生きるように競合を解いてコミットし、検査をやり直してください。${told ? `\n\n${told}` : ''}`,
+      en: `${BASE_MOVED.en}\nMerge \`origin/${named}\` into this branch (\`git merge origin/${named}\`), resolve the conflicts so that both changes hold, commit, and run the checks again.${told ? `\n\n${told}` : ''}`,
+    })
+  }
+  if ((await head()) !== before) note(task.id, 'publish', { ja: `${named} に入った他の変更を取り込みました`, en: `Merged what ${named} got in the meantime` })
+}
+
 export async function publish(task: Task, factory: Factory): Promise<void> {
   const taskId = task.id
   set(taskId, { status: 'publishing', stage: 'publish' })
@@ -188,6 +263,7 @@ export async function publish(task: Task, factory: Factory): Promise<void> {
     if (staged.code !== 0) {
       await git(task, ['commit', '-q', '--no-verify', '-m', `${title}\n\nCo-Authored-By: Claude <noreply@anthropic.com>`])
     }
+    if (task.goal) await takeIn(task, repo.base)
     task = await renamed(task)
     note(taskId, 'publish', { ja: `${task.branch} を push しています`, en: `Pushing ${task.branch}` })
     // The repository's pre-push hook would run here, outside the task's environment, without its tools; its checks ran in the stages.
@@ -215,7 +291,8 @@ export async function publish(task: Task, factory: Factory): Promise<void> {
     ])
     await teardown(task)
   } catch (error) {
-    note(taskId, 'publish', said(error), 'error')
+    // A base branch that moved under a goal's task is no failure of the task: it is sent back to take the base in.
+    note(taskId, 'publish', said(error), inLanguage(said(error), 'en').startsWith(BASE_MOVED.en) ? 'info' : 'error')
     // Back to review: the work is intact and publishing can be tried again.
     set(taskId, { status: 'review', stage: null, error: toColumn(said(error)) })
   }

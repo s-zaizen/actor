@@ -32,6 +32,14 @@ export const improve = {
     causeSetbacks: "The factory made this by itself after {{count}} tasks were sent back, failed or were discarded.",
     causeFinished: "The factory made this by itself after {{count}} tasks came to their end.",
   },
+  own: {
+    changed: "Changed the instructions of {{repo}} in one place",
+    nothing: "Found nothing to change in {{repo}}",
+    standing:
+      "Where the factory carries goals through ({{repos}}), it changes the instructions itself, one place at a time, and takes a change out again when it did not help.",
+    watching: "{{repo}}: watching the effect",
+    chip: "By itself · {{repo}} · {{stage}}",
+  },
   found: "Proposals made: {{count}}",
   signedOut: "Claude is not connected. Connect it in the factory settings.",
   figures: "The factory's figures are in the journal",

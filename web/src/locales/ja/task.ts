@@ -140,6 +140,7 @@ export const task = {
     proceed: "この内容で進める",
     review: "確認をお願いします。",
     reviewChanges: "変更を見て、承認するか、直してほしい点を書いて差し戻してください。",
+    runReviewHint: "ファクトリーはこの報告を読み取れませんでした。直してほしい点を書いて差し戻してください。",
     reviewNoChanges: "ファイルの変更はありません。指示を足して差し戻せます。",
     caution: "{{label}} {{count}} 件",
     briefing: {
@@ -163,7 +164,7 @@ export const task = {
     messagePlaceholder: "途中で伝えたいことがあれば。いまのワークフローが終わったあと、次のワークフローに渡します",
     send: "送る",
     stop: "止める",
-    done: "draft PR を作りました。マージを待っています。環境と作業用のクローンは片付けました。",
+    done: "draft PR を作りました。マージを待っています（マージされたかは 2 分おきに GitHub に確かめ、ここに出します）。環境と作業用のクローンは片付けました。",
     merged: "Pull request はマージされました。",
     closed: "Pull request はマージされずに閉じられました。",
     openPullRequest: "Pull request を開く",

@@ -57,6 +57,64 @@ describe("the page's API", () => {
       assert.match(task.id, /^t[a-z0-9]+$/)
     })
 
+    it('can start a goal, whose own first run it then is, or be one more part of a goal there is', async () => {
+      const asked = {
+        repo: 'app',
+        prompt: 'A page that greets in five languages.\n\nStart with English.',
+        goal: 'new',
+        effort: 'high',
+        hold: 'plan',
+        gates: 'on',
+      }
+      const first = (await post('/api/tasks', asked)).body
+      assert.match(first.goal, /^g[a-z0-9]+$/)
+      // What is started is the goal's own run: named after the goal, and never waiting on the way, whatever was asked.
+      assert.deepEqual(
+        [first.role, first.title, first.prompt, first.hold, first.gates, first.effort],
+        ['factory', 'A page that greets in five languages. #1', asked.prompt, null, 'off', 'high'],
+      )
+      const [goal] = (await get('/api/goals')).body
+      assert.deepEqual(
+        { ...goal, created_at: '', updated_at: '' },
+        {
+          id: first.goal,
+          title: 'A page that greets in five languages.',
+          prompt: asked.prompt,
+          repo: 'app',
+          status: 'active',
+          reason: null,
+          // The model and effort chosen with it are kept for the tasks it will have.
+          model: null,
+          effort: 'high',
+          conditions: 0,
+          rounds: [],
+          planned: 0,
+          queued: [],
+          created_at: '',
+          updated_at: '',
+        },
+      )
+      const second = (await post('/api/tasks', { repo: 'app', prompt: 'Greet in French.', goal: goal.id })).body
+      assert.equal(second.goal, goal.id)
+      assert.equal((await queued('Stands alone.')).goal, null)
+      // Listed with its goal, as the page groups by.
+      const listed = (await get('/api/tasks')).body.filter((task: { goal: string | null }) => task.goal === goal.id)
+      assert.deepEqual(listed.map((task: { id: string }) => task.id).sort(), [first.id, second.id].sort())
+      assert.equal((await get('/api/goals')).body.length, 1)
+    })
+
+    it("is refused as a part of a goal there is not, or of one that is another repository's", async () => {
+      const { goal } = (await post('/api/tasks', { repo: 'app', prompt: 'Another goal.', goal: 'new' })).body
+      const missing = await post('/api/tasks', { repo: 'app', prompt: 'A part.', goal: 'g-none' })
+      assert.deepEqual([missing.status, missing.body.error.en], [404, 'No such goal.'])
+      const config = (await get('/api/config')).body
+      const rows = [...config.repositories, { name: 'lib', github: 'acme/lib', base: 'main' }]
+      assert.equal((await post('/api/factory', { repositories: rows, model: config.model, stages: config.stages })).status, 200)
+      const elsewhere = await post('/api/tasks', { repo: 'lib', prompt: 'A part.', goal })
+      assert.deepEqual([elsewhere.status, elsewhere.body.error.en], [400, 'This goal is about app.'])
+      assert.equal((await post('/api/factory', { repositories: config.repositories, model: config.model, stages: config.stages })).status, 200)
+    })
+
     it('can be told to wait after a stage, but not after the last or one there is not', async () => {
       assert.equal((await factory.request('app', 'Add a licence.', { hold: 'plan' })).hold, 'plan')
       const last = await post('/api/tasks', { repo: 'app', prompt: 'Add a licence.', hold: 'verify' })
@@ -247,6 +305,79 @@ describe("the page's API", () => {
       )
       assert.match(app.pr_label, /^!\[Powered by actor\]/)
       assert.match(body.prTemplateDefault, /^## Summary/)
+    })
+
+    it('says where a goal stops, and keeps what the operator sets', async () => {
+      const config = (await get('/api/config')).body
+      assert.deepEqual(config.automatic, { limits: { goal_cost: 20, goal_rounds: 6, task_reworks: 3, daily_cost: 50, stall_rounds: 2, parallel: 3 } })
+      const save = (automatic: object) => post('/api/factory', { repositories: config.repositories, model: config.model, stages: config.stages, automatic })
+      const set = { limits: { ...config.automatic.limits, goal_cost: 7.5, stall_rounds: 3 } }
+      assert.equal((await save(set)).status, 200)
+      assert.deepEqual((await get('/api/config')).body.automatic, set)
+      // Only what differs from the usual is written down.
+      const written = (await get('/api/factory/yaml')).body.text as string
+      assert.match(written, /automatic:\n  limits:\n    goal_cost: 7.5\n    stall_rounds: 3\n/)
+      // A page from before there were such settings sends none, and they stay. One from before a goal was always
+      // carried through sends more (what was handed to a person, whether and how far): that is passed over.
+      assert.equal((await post('/api/factory', { repositories: config.repositories, model: config.model, stages: config.stages })).status, 200)
+      assert.equal((await get('/api/config')).body.automatic.limits.goal_cost, 7.5)
+      const old = { ...set, on: true, reach: 'pr', handOver: { migrations: true }, diffLines: 800 }
+      assert.equal((await save(old)).status, 200)
+      assert.deepEqual((await get('/api/config')).body.automatic, set)
+      assert.doesNotMatch((await get('/api/factory/yaml')).body.text as string, /hand_over|reach|diff_lines/)
+      for (const [wrong, said] of [
+        [{ ...set, limits: { ...set.limits, goal_rounds: 2.5 } }, /limit goal_rounds is a whole number from 1 up to 1000/],
+        [{ ...set, limits: { ...set.limits, daily_cost: 0 } }, /limit daily_cost is a number above 0 up to 100000/],
+      ] as const) {
+        const refused = await save(wrong)
+        assert.equal(refused.status, 400)
+        assert.match(refused.body.error.en, said)
+      }
+      assert.equal((await save(config.automatic)).status, 200)
+      assert.doesNotMatch((await get('/api/factory/yaml')).body.text as string, /automatic:/)
+    })
+
+    it("has the workflow of a goal's own run: the shipped one until it is changed, and written down only where it differs", async () => {
+      const config = (await get('/api/config')).body
+      const save = (workflow: object | null | undefined) =>
+        post('/api/factory', { repositories: config.repositories, model: config.model, stages: config.stages, automatic: config.automatic, workflow })
+      assert.deepEqual(
+        [
+          config.workflowOwn,
+          config.workflow.id,
+          config.workflow.effort,
+          config.workflow.report.map((section: { key: string; type: string }) => `${section.key}:${section.type}`),
+        ],
+        [false, 'factory', 'high', ['goal:text', 'conditions:checks', 'tasks:list', 'blocked:list']],
+      )
+      assert.match(config.workflow.prompt, /^You are the factory of a goal/)
+      assert.match(config.workflow.prompt, /\{\{task\}\}\n\n\{\{feedback\}\}\n$/)
+      // Sent back as it came, nothing is written: the definition goes on with the shipped one.
+      assert.equal((await save(config.workflow)).status, 200)
+      assert.equal((await get('/api/config')).body.workflowOwn, false)
+      assert.doesNotMatch((await get('/api/factory/yaml')).body.text, /workflow:/)
+      // Changed, it is the definition's own, kept as a stage is, with or without the rest of the settings.
+      const own = { ...config.workflow, prompt: `Settle at most ten conditions.\n\n${config.workflow.prompt}`, model: 'another-model', effort: 'xhigh' }
+      assert.equal((await save(own)).status, 200)
+      let now = (await get('/api/config')).body
+      assert.deepEqual(
+        [now.workflowOwn, now.workflow.model, now.workflow.effort, now.workflow.prompt.split('\n')[0]],
+        [true, 'another-model', 'xhigh', 'Settle at most ten conditions.'],
+      )
+      assert.match(
+        (await get('/api/factory/yaml')).body.text,
+        /automatic:\n(  .*\n)*  workflow:\n    id: factory\n(    .*\n)*    instructions: \|-?\n      Settle at most ten conditions\./,
+      )
+      assert.equal((await save(undefined)).status, 200)
+      assert.equal((await get('/api/config')).body.workflowOwn, true)
+      // actor reads the conditions and the tasks out of its report: a form without them is refused.
+      const formless = await save({ ...own, report: own.report.filter((section: { key: string }) => section.key !== 'conditions') })
+      assert.equal(formless.status, 400)
+      assert.match(formless.body.error.en, /needs a section with the key conditions and the type checks, and one with the key tasks and the type list/)
+      // `null` is the shipped one again.
+      assert.equal((await save(null)).status, 200)
+      now = (await get('/api/config')).body
+      assert.deepEqual([now.workflowOwn, now.workflow.prompt], [false, config.workflow.prompt])
     })
 
     it('offers every shipped stage, whatever the definition in use has, for a stage added on the page to start from', async () => {

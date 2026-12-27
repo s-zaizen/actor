@@ -1,6 +1,6 @@
 import { removeAttachments } from './attachments.ts'
 import { eventsAfter, getTask, listTasks } from './db.ts'
-import { loadFactory } from './definition.ts'
+import { forTask, loadFactory } from './definition.ts'
 import { equipment } from './equipment.ts'
 import { bus, emit, note, set } from './events.ts'
 import { attendance } from './fleet.ts'
@@ -13,7 +13,7 @@ import { endPreview, previewEndedAt, previewing, startPreview } from './preview.
 import { readRecipe, saveRecipe } from './recipes.ts'
 import { PLACES } from '../core/account.ts'
 import { credentials, repositoryEnv } from '../core/credentials.ts'
-import { forRepository, gatesOn, withoutGates } from '../core/factory.ts'
+import { gatesOn, withoutGates } from '../core/factory.ts'
 import { fromColumn, inLanguage, said, stacked, toColumn } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import { withAttachments } from '../core/attachments.ts'
@@ -22,6 +22,7 @@ import type { Report, Resources, Upstream } from '../core/protocol.ts'
 import { faded, requested } from '../core/recipe.ts'
 import { sourceOf } from '../core/source.ts'
 import type { ModelSource } from '../core/source.ts'
+import { BASE_MOVED } from '../core/task.ts'
 import type { Task, TaskPatch } from '../core/task.ts'
 
 /**
@@ -74,14 +75,14 @@ const refusals = new Map<string, { place: Place; why: Localized }>()
 function placesOf(task: Task): Place[] {
   const definition = loadFactory()
   if (!definition.repositories[task.repo]) return []
-  const factory = forRepository(definition, task.repo)
+  const factory = forTask(definition, task)
   return [...new Set(factory.stages.map(stage => sourceOf(task.model ?? stage.model ?? factory.agent.model).kind))]
 }
 
 /** The place a stage of a task asks its model at. A step that is no stage of the line asks the definition's. */
 function placeAt(task: Task, stage: string | null): Place {
   const definition = loadFactory()
-  const own = definition.repositories[task.repo] ? forRepository(definition, task.repo).stages.find(entry => entry.id === stage) : undefined
+  const own = definition.repositories[task.repo] ? forTask(definition, task).stages.find(entry => entry.id === stage) : undefined
   return sourceOf(task.model ?? own?.model ?? definition.agent.model).kind
 }
 
@@ -197,7 +198,7 @@ function begin(task: Task, entry: Reentry, { node, resources, pool, ceiling }: P
     return
   }
   // The node gets the definition with this repository's stages as the stages, without their gates where the task does not judge them.
-  const factory = gatesOn(definition, task) ? forRepository(definition, task.repo) : withoutGates(forRepository(definition, task.repo))
+  const factory = gatesOn(definition, task) ? forTask(definition, task) : withoutGates(forTask(definition, task))
   task = set(task.id, { node: node.name, status: 'preparing', stage: 'prepare', error: null })
   const rework = entry.rework !== undefined
   // Run again after a failure, the stages that ended are not repeated: the session remembers them.
@@ -430,7 +431,8 @@ export function say(taskId: string, text: string, attachments: Attachment[] = []
     ?.handle.tell({ type: 'say', text: withAttachments(text, attachments), ...(attachments.length ? { attachments: task.attachments ?? '[]' } : {}) })
 }
 
-const STOPPED: Localized = { ja: '止めました。', en: 'Stopped.' }
+/** What a task the operator stopped fails with; a goal knows by it that the task is not to be run again by itself. */
+export const STOPPED = { ja: '止めました。', en: 'Stopped.' }
 
 export function stop(taskId: string): void {
   const job = running.get(taskId)
@@ -461,7 +463,7 @@ export function stop(taskId: string): void {
 
 /** A job about a task that is not at work: on its node, with what the node needs to know. */
 function taskJob(task: Task, op: 'publish' | 'teardown' | 'diff' | 'pause'): Handle {
-  const factory = forRepository(loadFactory(), task.repo)
+  const factory = forTask(loadFactory(), task)
   const github = factory.repositories[task.repo]?.github ?? ''
   return launch(nodeOf(task), { op, task, factory, credentials: credentials() }, message => relay(task.id, github, message))
 }
@@ -538,8 +540,8 @@ export async function preview(taskId: string): Promise<void> {
 
 /** Commit what was reviewed, push the branch and open a draft pull request. */
 export async function publish(taskId: string): Promise<void> {
-  // A repeat is a measurement and never becomes a pull request, whoever asks.
-  if (getTask(taskId)?.repeats) return
+  // A repeat is a measurement and never becomes a pull request, whoever asks; nor does a goal's own run, which changes nothing.
+  if (getTask(taskId)?.repeats || getTask(taskId)?.role) return
   // What an earlier try said is over: this try says its own, or nothing.
   const task = set(taskId, { status: 'publishing', stage: 'publish', error: null })
   try {
@@ -549,9 +551,25 @@ export async function publish(taskId: string): Promise<void> {
     // The clone is gone with the environment; so is what was handed over for it.
     if (getTask(taskId)?.status === 'done') removeAttachments(taskId)
   } catch (error) {
-    note(taskId, 'publish', said(error), 'error')
+    // A base branch that moved under a goal's task is no failure: the task is sent back to take it in, by the factory itself.
+    note(taskId, 'publish', said(error), inLanguage(said(error), 'en').startsWith(BASE_MOVED.en) ? 'info' : 'error')
     // Back to review: the work is intact and publishing can be tried again.
     set(taskId, { status: 'review', stage: null, error: toColumn(said(error)) })
+  }
+}
+
+/**
+ * End a task without a pull request: what it was for is done, and nothing of it is to be merged (a goal's own
+ * run, or a task that changed no file). Its containers and its clone go; its record stays.
+ */
+export async function finish(taskId: string): Promise<void> {
+  const task = set(taskId, { status: 'done', stage: null, error: null })
+  if (!task.branch) return
+  try {
+    await taskJob(task, 'teardown').done
+  } catch (error) {
+    const why = said(error)
+    note(taskId, null, { ja: `後片付けができませんでした: ${inLanguage(why, 'ja')}`, en: `Could not clean up: ${inLanguage(why, 'en')}` }, 'error')
   }
 }
 
