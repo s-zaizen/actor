@@ -9,6 +9,7 @@ import { isThere, launch, listen, watch } from './nodes.ts'
 import type { Handle } from './nodes.ts'
 import { GIB, forgetStatuses, nodeOf, place, running } from './placement.ts'
 import type { Placement, Run } from './placement.ts'
+import { endPreview, previewEndedAt, previewing, startPreview } from './preview.ts'
 import { readRecipe, saveRecipe } from './recipes.ts'
 import { PLACES } from '../core/account.ts'
 import { credentials, repositoryEnv } from '../core/credentials.ts'
@@ -325,8 +326,9 @@ async function pump(): Promise<void> {
           continue
         }
         drop()
-        // Its containers may be on their way down for the wait it just left.
+        // Its containers may be on their way down for the wait it just left, and its preview on its way out.
         await resting.get(task.id)
+        await endPreview(task.id)
         // Stopped or discarded in that while: it is no longer in the queue, and must not be started.
         if (getTask(task.id)?.status !== 'queued') continue
         tries(task)
@@ -485,8 +487,13 @@ function rest(): void {
       rested.delete(listed.id)
       continue
     }
+    // A preview runs in those containers; once it has ended, they idle from then.
+    if (previewing(listed.id)) {
+      rested.delete(listed.id)
+      continue
+    }
     if (rested.has(listed.id) || resting.has(listed.id) || !listed.branch || !listed.node || !isThere(listed.node)) continue
-    if (Date.now() - new Date(listed.updated_at).getTime() < REVIEW_IDLE * 60_000) continue
+    if (Date.now() - Math.max(new Date(listed.updated_at).getTime(), previewEndedAt(listed.id) ?? 0) < REVIEW_IDLE * 60_000) continue
     const task = getTask(listed.id)!
     const stopping = (taskJob(task, 'pause').done as Promise<number>)
       .then(count => {
@@ -518,6 +525,17 @@ function rest(): void {
   }
 }
 
+/**
+ * Start a task's application for the operator to try while the task waits for review (`preview.ts`). Its
+ * containers are started again where they were stopped for the wait.
+ */
+export async function preview(taskId: string): Promise<void> {
+  // They may be on their way down right now.
+  await resting.get(taskId)
+  rested.delete(taskId)
+  await startPreview(taskId)
+}
+
 /** Commit what was reviewed, push the branch and open a draft pull request. */
 export async function publish(taskId: string): Promise<void> {
   // A repeat is a measurement and never becomes a pull request, whoever asks.
@@ -525,6 +543,8 @@ export async function publish(taskId: string): Promise<void> {
   // What an earlier try said is over: this try says its own, or nothing.
   const task = set(taskId, { status: 'publishing', stage: 'publish', error: null })
   try {
+    // Publishing removes the environment: a preview in it has ended first.
+    await endPreview(taskId)
     await taskJob(task, 'publish').done
     // The clone is gone with the environment; so is what was handed over for it.
     if (getTask(taskId)?.status === 'done') removeAttachments(taskId)
@@ -546,6 +566,7 @@ export async function discard(taskId: string): Promise<void> {
   // Never placed, it left nothing anywhere.
   if (!task.branch) return
   try {
+    await endPreview(taskId)
     await taskJob(task, 'teardown').done
   } catch (error) {
     const why = said(error)

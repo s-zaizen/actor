@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { connect } from 'node:net'
+import { join } from 'node:path'
 import { GIB, notUnderstood, ownState, pairs, valuesOf } from './state.ts'
 import type { Container, Docker } from './state.ts'
 
@@ -245,10 +247,31 @@ switch (command) {
     break
 
   case 'exec': {
-    const [name, ...inside] = rest
+    // `-i` joins the command's input to this one's; `-u` says who runs it, which makes no difference here.
+    let first = 0
+    while (rest[first]?.startsWith('-')) first += rest[first] === '-u' ? 2 : 1
+    const [name, ...inside] = rest.slice(first)
     const container = state.docker(docker => find(docker, name))
     if (!container?.running) fail(`Error response from daemon: container ${name} is not running`)
     const script = inside.join(' ')
+    /** The application a preview started in the container (`app.ts`): its process, if it still runs. */
+    const application = () => {
+      const pid = Number(state.docker(docker => find(docker, name)?.labels['standin.preview.pid']))
+      try {
+        if (pid) process.kill(pid, 0)
+        return pid || undefined
+      } catch {
+        return undefined
+      }
+    }
+    const endApplication = () => {
+      const pid = application()
+      if (pid) process.kill(pid, 'SIGTERM')
+      state.docker(docker => {
+        const held = find(docker, name)
+        if (held) for (const label of ['standin.preview.pid', 'standin.preview.port']) delete held.labels[label]
+      })
+    }
     const events = () => {
       const kills = state.read<Record<string, { oom: number; oom_kill: number }>>('memory', {})[container!.name] ?? { oom: 0, oom_kill: 0 }
       return `low 0\nhigh 0\nmax 0\noom ${kills.oom}\noom_kill ${kills.oom_kill}`
@@ -256,7 +279,27 @@ switch (command) {
     if (script.includes('memory.peak')) out(`${1 * GIB}\n\n${8 * GIB}\n\n${events()}`)
     else if (script.includes('memory.events')) out(events())
     else if (inside[0] === 'df') out(`Filesystem 1024-blocks Used Available Capacity Mounted on\noverlay 524288000 104857600 419430400 20% /`)
-    else if (script.includes('/dev/tcp/')) {
+    else if (script.includes('actor-preview.')) {
+      // A preview's application: whether it runs, what it printed, and its end.
+      if (script.includes('kill -TERM')) endApplication()
+      else if (script.includes('kill -0')) process.exit(application() ? 0 : 1)
+      else if (inside[0] === 'bash' && script.includes('tail -n')) {
+        const log = join(state.dir, `preview-${container!.name}.log`)
+        out(existsSync(log) ? readFileSync(log, 'utf8') : '')
+      } else notUnderstood(state, 'docker', args)
+    } else if (script.includes('/dev/tcp/localhost/')) {
+      // The container's own port: the application's, once it listens. Asked alone, whether it does; with more, joined to it.
+      const port = Number(application() && state.docker(docker => find(docker, name)?.labels['standin.preview.port']))
+      if (!port) process.exit(1)
+      if (script.includes('cat <&3')) {
+        const socket = connect(port, '127.0.0.1')
+        process.stdin.pipe(socket)
+        socket.pipe(process.stdout)
+        socket.on('error', () => process.exit(1))
+        socket.on('close', () => process.exit(0))
+        // Not ended by the `break` below: it lives as long as either side has something to say.
+      }
+    } else if (script.includes('/dev/tcp/')) {
       // A service listens as soon as it runs: an image's container, or a repository's once its command was started in it.
       const host = script.match(/\/dev\/tcp\/([^/]+)\//)?.[1]
       const listening = state.docker(docker =>
@@ -265,8 +308,11 @@ switch (command) {
       if (!listening) process.exit(1)
     } else if (script.includes('actor-service.')) {
       // A service started from a repository: the stand-in for the devcontainer CLI notes on the container that its command runs.
-      if (inside[0] === 'rm') state.docker(docker => void (find(docker, name)!.labels['standin.service'] = 'stopped'))
-      else if (script.includes('kill -0') && container!.labels['standin.service'] !== 'running') process.exit(1)
+      // Forgotten before its container stops, and with it an application a preview left there.
+      if (inside[0] === 'rm') {
+        state.docker(docker => void (find(docker, name)!.labels['standin.service'] = 'stopped'))
+        endApplication()
+      } else if (script.includes('kill -0') && container!.labels['standin.service'] !== 'running') process.exit(1)
     } else notUnderstood(state, 'docker', args)
     break
   }

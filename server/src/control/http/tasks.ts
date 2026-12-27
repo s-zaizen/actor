@@ -9,7 +9,8 @@ import { estimate } from '../flows.ts'
 import { forPage } from '../record.ts'
 import { shotFile } from './agents.ts'
 import { bus, set } from '../events.ts'
-import { currentDiff, discard, proceed, progressOf, publish, say, start, stop } from '../scheduler.ts'
+import { endPreview, previewOf } from '../preview.ts'
+import { currentDiff, discard, preview, proceed, progressOf, publish, say, start, stop } from '../scheduler.ts'
 import { ask } from '../questions.ts'
 import { EFFORTS, repositoryOf, stagesOf } from '../../core/factory.ts'
 import type { Effort } from '../../core/factory.ts'
@@ -241,16 +242,24 @@ routes.get('/api/tasks/:id/events', c => {
     const sendProgress = (progress: { taskId: string; text: string }) => {
       if (progress.taskId === id) void stream.writeSSE({ event: 'progress', data: JSON.stringify(progress.text) })
     }
+    // The task's preview as it stands. Starting another task's changes this one's too, so every change is said to all.
+    const sendPreview = () => {
+      const task = getTask(id)
+      if (task) void stream.writeSSE({ event: 'preview', data: JSON.stringify(previewOf(task)) })
+    }
     // Subscribe first, then replay: an event stored in between arrives twice and `send` drops the copy.
     bus.on(id, send)
     bus.on('task', sendTask)
     bus.on('progress', sendProgress)
+    bus.on('preview', sendPreview)
     for (const event of eventsAfter(id, after)) send(event)
     sendProgress({ taskId: id, text: progressOf(id) })
+    sendPreview()
     await new Promise<void>(resolve => stream.onAbort(resolve))
     bus.off(id, send)
     bus.off('task', sendTask)
     bus.off('progress', sendProgress)
+    bus.off('preview', sendPreview)
   })
 })
 
@@ -311,6 +320,26 @@ routes.post(
     if (body.text?.trim()) return ask(task.id, body.text.trim())
   }),
 )
+
+// The task's application, started on its node for the operator to open in a browser while the task waits for review.
+routes.get('/api/tasks/:id/preview', c => {
+  const task = getTask(c.req.param('id'))
+  return task ? c.json(previewOf(task)) : c.json({ error: 'No such task.' }, 404)
+})
+
+routes.post('/api/tasks/:id/preview', c => {
+  const task = getTask(c.req.param('id'))
+  if (task && previewOf(task).port === null)
+    return c.json({ error: { ja: 'このサーバーでは、プレビューは使えません。', en: 'This server has no previews.' } }, 409)
+  return action(['review'], held => preview(held.id))(c)
+})
+
+routes.post('/api/tasks/:id/preview/stop', c => {
+  const task = getTask(c.req.param('id'))
+  if (!task) return c.json({ error: 'No such task.' }, 404)
+  void endPreview(task.id)
+  return c.json({ ok: true })
+})
 
 routes.post(
   '/api/tasks/:id/retry',

@@ -9,6 +9,7 @@ import { pause, teardown } from './containers.ts'
 import { currentDiff } from './git.ts'
 import { arrived, begin, children, current, pending, stopped } from './job.ts'
 import { pipeline, publish } from './pipeline.ts'
+import { preview, stopPreview } from './preview.ts'
 import { cacheSizes, status } from './status.ts'
 
 /**
@@ -48,6 +49,8 @@ export async function work(job: Job, send: (message: Upstream) => void): Promise
     case 'run':
       begin(send, job.task, job)
       return pipeline(job)
+    case 'preview':
+      return preview(job, send)
   }
 }
 
@@ -62,5 +65,6 @@ export function control(message: Downstream): void {
     // A task can be between commands, waiting for a service; the flag stops it there.
     stopped.add(current.id)
     children.get(current.id)?.kill('SIGTERM')
+    stopPreview()
   }
 }

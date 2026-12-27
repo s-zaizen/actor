@@ -1,7 +1,7 @@
 import { TableRegion } from "@/components/page"
-import { useId, useRef, useState } from "react"
+import { useId } from "react"
 import { cn } from "cn"
-import { CheckIcon, ChevronRightIcon, ExternalLinkIcon, MinusIcon, XIcon } from "lucide-react"
+import { CheckIcon, ChevronRightIcon, MinusIcon, XIcon } from "lucide-react"
 
 import { Prose } from "@/components/prose"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -9,7 +9,7 @@ import { countOf, hasFailed, headOf, sectionId, sectionOpens } from "@/features/
 import { useFold } from "@/features/task/record/folds"
 import { isFilled } from "@/features/task/record/items"
 import type { ReportSection } from "@/features/task/record/items"
-import { useRoute } from "@/hooks/use-route"
+import { Shots } from "@/features/task/record/shots"
 import { localize, t } from "@/i18n"
 import type { Localized } from "@/i18n"
 
@@ -20,82 +20,6 @@ const RESULT = {
 } as const
 
 const none = () => <p className="text-sm text-muted-foreground">{t("task.report.none")}</p>
-
-/** The pictures a stage took, each with what it shows; a picture opens at its full size over the page. */
-function Shots({ entries }: { entries: Extract<ReportSection, { type: "images" }>["value"] }) {
-  const route = useRoute()
-  const task = route.page === "task" ? route.id : undefined
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [shown, setShown] = useState<{ source: string; caption: string }>()
-  return (
-    <>
-      <ul role="list" className="grid gap-3 sm:grid-cols-2">
-        {entries.map((entry, index) => {
-          const source = task && entry.name ? `/api/tasks/${task}/shots/${entry.name}` : undefined
-          const caption = localize(entry.caption)
-          return (
-            <li key={index} className="flex min-w-0 flex-col gap-1.5">
-              {source ? (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-label={t("task.report.enlarge", { caption })}
-                  onClick={() => {
-                    setShown({ source, caption })
-                    dialog.current?.showModal()
-                  }}
-                  className="block cursor-zoom-in border bg-background"
-                >
-                  <img src={source} alt={caption} loading="lazy" decoding="async" className="aspect-video w-full object-contain" />
-                </button>
-              ) : (
-                <p className="code-text border border-dashed px-3 py-6 text-center text-xs break-all text-muted-foreground">
-                  {t("task.report.noShot", { path: entry.path })}
-                </p>
-              )}
-              <p className="text-xs leading-relaxed text-foreground/75">{caption}</p>
-            </li>
-          )
-        })}
-      </ul>
-      {/* A click beside the picture closes it too: `closedby` where the browser has it, the click on the backdrop where not. */}
-      <dialog
-        ref={dialog}
-        {...({ closedby: "any" } as object)}
-        aria-label={shown?.caption}
-        onClick={event => event.target === event.currentTarget && event.currentTarget.close()}
-        onClose={() => setShown(undefined)}
-        className="m-auto max-h-[94dvh] max-w-[min(96vw,100rem)] border bg-background p-0 text-foreground backdrop:bg-black/70"
-      >
-        {shown && (
-          <figure className="flex max-h-[94dvh] flex-col">
-            <img src={shown.source} alt={shown.caption} className="min-h-0 flex-1 object-contain" />
-            <figcaption className="flex items-center gap-3 border-t px-3 py-2 text-xs">
-              <span className="min-w-0 flex-1 leading-relaxed">{shown.caption}</span>
-              <a
-                href={shown.source}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 text-muted-foreground underline underline-offset-4 hover:text-foreground"
-              >
-                {t("task.report.openShot")} <ExternalLinkIcon className="size-3" />
-              </a>
-              <button
-                type="button"
-                autoFocus
-                aria-label={t("common.close")}
-                onClick={() => dialog.current?.close()}
-                className="shrink-0 cursor-pointer p-1 text-muted-foreground hover:text-foreground"
-              >
-                <XIcon className="size-4" />
-              </button>
-            </figcaption>
-          </figure>
-        )}
-      </dialog>
-    </>
-  )
-}
 
 /** A list longer than `SHOWN` and `SPARE` more shows its first `SHOWN` entries; the others open under a line that counts them. */
 const SHOWN = 6

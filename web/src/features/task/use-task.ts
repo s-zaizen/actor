@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 
 import { api } from "@/lib/api"
-import type { Task, TaskEvent } from "@/lib/types"
+import type { PreviewState, Task, TaskEvent } from "@/lib/types"
 
 /** The task and its events, kept current over one server-sent stream. */
 export function useTask(id: string) {
@@ -10,6 +10,8 @@ export function useTask(id: string) {
   const [missing, setMissing] = useState(false)
   // The latest line of output of what the task is doing; the server does not keep it.
   const [progress, setProgress] = useState("")
+  // The task's preview as it stands; the server says it when the stream opens and whenever it changes.
+  const [preview, setPreview] = useState<PreviewState>()
   useEffect(() => {
     // The newer of what is held and what arrives: the stream's word and an answer to a question may cross.
     const take = (next: Task) => setTask(held => (!held || next.updated_at >= held.updated_at ? next : held))
@@ -28,6 +30,7 @@ export function useTask(id: string) {
       source.addEventListener("open", () => void api.task(id).then(take, () => undefined))
       source.addEventListener("task", message => take(JSON.parse((message as MessageEvent).data) as Task))
       source.addEventListener("progress", message => setProgress(JSON.parse((message as MessageEvent).data) as string))
+      source.addEventListener("preview", message => setPreview(JSON.parse((message as MessageEvent).data) as PreviewState))
       // The browser connects again by itself after a cut. After an answer that was no stream (a proxy's error while
       // the server restarts) it gives up for good, and the page would stand still: the stream is opened anew.
       source.addEventListener("error", () => {
@@ -41,5 +44,5 @@ export function useTask(id: string) {
       source.close()
     }
   }, [id])
-  return { task, events, missing, progress }
+  return { task, events, missing, progress, preview }
 }

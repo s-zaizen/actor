@@ -73,6 +73,14 @@ describe('a factory that asks for an access token', () => {
     assert.equal(own.status, 201)
   })
 
+  it("lets no other origin show the page in a frame, where it could take the operator's clicks", async () => {
+    for (const path of ['/', '/assets/app.js', '/api/login']) {
+      const { headers } = await factory.api(path)
+      assert.equal(headers.get('x-frame-options'), 'SAMEORIGIN', path)
+      assert.equal(headers.get('content-security-policy'), "frame-ancestors 'self'", path)
+    }
+  })
+
   it('squeezes what it sends, but not the stream of a record, whose lines must not wait', async () => {
     const [task] = (await factory.api('/api/tasks')).body
     const config = await fetch(`${factory.url}/api/config`, { headers: { ...factory.signedIn, 'accept-encoding': 'gzip' } })

@@ -132,8 +132,8 @@ export async function pause(task: Task): Promise<number> {
     for (const id of await list(`label=devcontainer.local_folder=${workDir(unit)}`)) ids.add(id)
   }
   if (ids.size === 0) return 0
-  // A service is found running by its process ID; in a container started again that number is another process's.
-  for (const id of ids) await run('docker', ['exec', id, 'rm', '-f', '/tmp/actor-service.pid'], { env })
+  // A service, or a preview's application, is found running by its process ID; in a container started again that number is another process's.
+  for (const id of ids) await run('docker', ['exec', id, 'rm', '-f', '/tmp/actor-service.pid', '/tmp/actor-preview.pid'], { env })
   await must('docker', ['stop', ...ids], { env })
   writeFileSync(restMarker(task), new Date().toISOString())
   return ids.size

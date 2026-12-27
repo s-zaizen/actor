@@ -426,6 +426,81 @@ function Form({
         </Field>
       </Part>
 
+      <Part title={t("definition.editor.preview.title")} help={t("definition.editor.preview.help")}>
+        <label className="flex w-fit cursor-pointer items-center gap-1.5 text-xs">
+          <input type="checkbox" checked={draft.preview.none} onChange={event => onChange({ preview: { ...draft.preview, none: event.target.checked } })} />
+          {t("definition.editor.preview.none")}
+        </label>
+        {!draft.preview.none && (
+          <>
+            <div className="grid gap-3 @xl:grid-cols-[1fr_7rem_7rem]">
+              <Field label={t("definition.editor.preview.command")} help={t("definition.editor.preview.commandHelp")}>
+                {props => (
+                  <Input
+                    {...props}
+                    value={draft.preview.command}
+                    onChange={event => onChange({ preview: { ...draft.preview, command: event.target.value } })}
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    className={cn("h-7", MONO)}
+                  />
+                )}
+              </Field>
+              <Field label={t("definition.editor.service.port")}>
+                {props => (
+                  <Input
+                    {...props}
+                    inputMode="numeric"
+                    value={draft.preview.port}
+                    onChange={event => onChange({ preview: { ...draft.preview, port: event.target.value.replace(/\D/g, "") } })}
+                    className={cn("h-7", MONO)}
+                  />
+                )}
+              </Field>
+              <Field label={t("definition.editor.service.timeout")}>
+                {props => (
+                  <Input
+                    {...props}
+                    inputMode="numeric"
+                    value={draft.preview.timeout}
+                    onChange={event => onChange({ preview: { ...draft.preview, timeout: event.target.value.replace(/\D/g, "") } })}
+                    placeholder="300"
+                    className={cn("h-7", MONO)}
+                  />
+                )}
+              </Field>
+            </div>
+            <div className="grid gap-3 @xl:grid-cols-2">
+              <Field label={t("definition.editor.preview.path")} help={t("definition.editor.preview.pathHelp")}>
+                {props => (
+                  <Input
+                    {...props}
+                    value={draft.preview.path}
+                    onChange={event => onChange({ preview: { ...draft.preview, path: event.target.value } })}
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    placeholder="/"
+                    className={cn("h-7", MONO)}
+                  />
+                )}
+              </Field>
+              <Field label={t("definition.editor.preview.env")} help={t("definition.editor.envHelp")}>
+                {(props, labelledBy) => (
+                  <Lines
+                    aria-labelledby={labelledBy}
+                    aria-describedby={props["aria-describedby"]}
+                    value={draft.preview.env}
+                    onChange={env => onChange({ preview: { ...draft.preview, env } })}
+                  />
+                )}
+              </Field>
+            </div>
+          </>
+        )}
+      </Part>
+
       <Part title={t("definition.editor.findings.title")}>
         <div className="flex flex-col gap-1.5">
           <span className="text-xs">{t("definition.editor.findings.known")}</span>

@@ -41,5 +41,5 @@ COPY scorers /app/scorers
 # One image for both parts: the server (the default command) and a node's
 # agent (`node src/agent.ts`). Either may run as any user.
 ENV ACTOR_ROOT=/app ACTOR_HOST=0.0.0.0 ACTOR_PORT=12000
-EXPOSE 12000 12001
+EXPOSE 12000 12001 12002
 CMD ["node", "src/main.ts"]

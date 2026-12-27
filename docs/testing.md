@@ -18,7 +18,7 @@ The tests need Node.js 22.19 or newer, git and a shell. They need no Docker, no 
 | --- | --- | --- |
 | `server/test/core/`, `control/`, `node/` | One module at a time: the definition, recipes and report forms, the database and its migrations, the figures, the nodes' protocol, where a task is placed, the node's helpers | The module's own functions, in the test's process |
 | `server/test/factory/` | The factory as a whole: a request becomes a task, a node prepares its environment, the stages run, the operator reviews, a pull request is opened | The real server, agent and workers as processes; what is outside actor is stood in for |
-| `web/test/` | What the page computes without drawing: a record's items, a diff, times and sizes, a task's steps, the API client, and that both languages say the same things | The page's modules, loaded by Node |
+| `web/test/` | What the page computes without drawing: a record's items, a diff, times and sizes, a task's steps, how the viewer sizes a picture, the API client, and that both languages say the same things | The page's modules, loaded by Node |
 
 The folders under `server/test/` mirror `server/src/`. A test file is named after the module, or after what it follows through the factory.
 
@@ -46,6 +46,7 @@ What a factory needs from outside is stood in for by the commands in `server/tes
 | `devcontainer` | `up` reads the configuration actor wrote and notes a container. `exec` runs the command on this machine in the task's clone, with a home per container, only the variables the configuration and the call give it, and a `PATH` of a few plain tools. |
 | `claude` | Reads the prompt and the flags as Claude Code does, does what the test's script says for that call (write files, say things, call tools, answer the report form, fail, die, wait) and prints the stream Claude Code prints. With nothing scripted it fills in the form it was given and changes no file. |
 | `gh` | Answers from the test's GitHub, and keeps the pull requests it is asked to open. |
+| A repository's application | What a preview starts when the recipe's command is `standin-app`: a real server on a port of the machine, which the stand-in for `docker` joins a preview's connections to. It says back what it was asked, so a test sees what reached it. |
 | GitHub | A folder of bare repositories. git itself is the real one, told that every `https://github.com/…` leads to that folder. |
 | The network | The server's processes are started so that nothing leaves the machine. What actor asks of the outside is answered by the test: whether a node reaches GitHub, and what OpenRouter has (`factory.openrouter({...})`: its key, its models, the providers that serve one, what a model answers). |
 
@@ -81,6 +82,7 @@ What `test/factory/` follows:
 | `repeat.test.ts` | A request run again from its starting commit, the comparison, and attachments |
 | `message-files.test.ts` | Files sent with a send-back or with words said while a stage runs |
 | `question.test.ts` | A question to a task that waits for review, answered from its record |
+| `preview.test.ts` | A preview of a task under review, the whole way to the stand-in application and back: what reaches the application and what comes back, who is answered, how it ends, a recipe that does not say how |
 | `nodes.test.ts`, `restart.test.ts` | Joining, where a task goes among several nodes, what the operator sets of a node; the server restarting while a node works on |
 | `improve.test.ts` | The scorers and Self Improvement, through the server's own Claude Code call |
 | `local-model.test.ts` | The operator's own model: setting it, and a task that pi runs on it in place of Claude Code (`factory.pi([...])` scripts the stand-in for pi) |

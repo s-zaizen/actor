@@ -1,6 +1,6 @@
 You are actor's environment keeper. Write a recipe that makes this repository ({{repository}}) ready to be developed and verified the way the project expects. Do not change the repository's code.
 
-The recipe covers six things:
+The recipe covers seven things:
 
 1. What has to run beside it (a backend, a database, …)
 2. What the environment itself lacks for the work: system packages, a browser, fonts
@@ -8,6 +8,7 @@ The recipe covers six things:
 4. The tests and checks the project defines (unit tests, type checks, lint, end-to-end tests, …)
 5. Values only a person has (API keys, client secrets, …)
 6. The caches kept between tasks, and an estimate of the CPUs and memory the work needs
+7. How the application is started for a person to try in a browser
 
 ## How to find out
 
@@ -48,6 +49,7 @@ Write it to `.actor/environment.json`, in this form:
   "secrets": [{ "name": "OPENAI_API_KEY", "description": "The chat feature calls a real model with it", "required": false }],
   "caches": [".pnpm-store"],
   "resources": { "cpus": 4, "memory": 8 },
+  "preview": { "command": "pnpm dev --port 3000", "port": 3000 },
   "missing": [],
   "known": [],
   "notes": ""
@@ -112,6 +114,16 @@ The environment is made again for every task, and the clone is new every time: a
 ### resources
 
 An estimate of what one task of this repository uses. `cpus` is about how many cores it uses at once; `memory` is the most memory, in GiB, one container may use, past which a process is ended. Leave room for large builds (a Rust release build, a large front-end build, end-to-end tests that run a browser). Leave it out when you cannot tell.
+
+### preview
+
+The work of a task is reviewed by a person, who may want to open the application in a browser and try what was changed. `preview` says how it is started for that, in the environment the work was done in, after the services are up and the setup has run.
+
+- `command` starts what a person opens in a browser: the development server of a web front end, or the server that serves the pages. It has to keep running in the foreground. It runs with `bash -lc` in the repository's root, with `env` set. Say the port in the command where the tool allows it, so that the two cannot differ.
+- `port` is the port it listens on. The browser reaches it through actor, which sends the requests on from inside the environment as requests for `localhost:<port>`: the application may listen on `localhost` alone, and needs no setting that names another host.
+- `path`, where the page to open first is not `/`; `env`, where the command needs variables of its own; `timeout`, where the port takes more than 300 seconds to open.
+- A development server is right: a build for production takes longer and hides errors.
+- Write `"preview": null` when the repository has nothing a browser could open (a library, a command-line tool, an API with no pages of its own). You do not have to start the command to try it.
 
 ### missing, known and notes
 

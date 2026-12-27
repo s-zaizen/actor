@@ -195,15 +195,15 @@ main {
 ::view-transition-new(session) {
   animation: 220ms cubic-bezier(0.2, 0, 0, 1) both vt-in;
 }
-/* A list reordered in a transition of the whole document (`reorder.ts`): its entries travel, and the page around
-   them changes at once. */
-:root.reordering::view-transition-old(page),
-:root.reordering::view-transition-old(session) {
+/* A list reordered in a transition of the whole document (`reorder.ts`), and a picture that opens over the page or
+   closes again (`shots.tsx`): the entries, or the picture, travel, and the page around them changes at once. */
+:root:is(.reordering, .viewing)::view-transition-old(page),
+:root:is(.reordering, .viewing)::view-transition-old(session) {
   animation: none;
   opacity: 0;
 }
-:root.reordering::view-transition-new(page),
-:root.reordering::view-transition-new(session) {
+:root:is(.reordering, .viewing)::view-transition-new(page),
+:root:is(.reordering, .viewing)::view-transition-new(session) {
   animation: none;
 }
 @keyframes vt-out {
@@ -216,6 +216,14 @@ main {
     opacity: 0;
     translate: 0 6px;
   }
+}
+/* What is scrolled inside a dialog that covers the page, or over its backdrop, does not go on to scroll the page behind. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
@@ -320,7 +328,7 @@ main {
     text-transform: uppercase;
     color: var(--muted-foreground);
   }
-  /* The drafting-paper ground behind the panels. */
+  /* The drafting-paper ground of the factory's panel on the home page. */
   .dots {
     background-image: radial-gradient(color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 1px);
     background-size: 16px 16px;

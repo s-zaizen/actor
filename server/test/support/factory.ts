@@ -320,6 +320,8 @@ export class Factory extends Machine {
   readonly data: string
   readonly port: number
   readonly agentPort: number
+  /** Where a browser finds the preview of a task's application. */
+  readonly previewPort: number
   /** The cookie of a signed-in page, where the factory asks for an access token; see `signIn`. */
   signedIn: Record<string, string> | undefined
   private readonly env: NodeJS.ProcessEnv
@@ -327,12 +329,13 @@ export class Factory extends Machine {
   private nodes: ChildProcess[] = []
   private printed = ''
 
-  private constructor(dir: string, bin: string, state: State, ports: [number, number], options: FactoryOptions) {
+  private constructor(dir: string, bin: string, state: State, ports: [number, number, number], options: FactoryOptions) {
     super(state)
     this.dir = dir
     this.data = join(dir, 'data')
     this.port = ports[0]
     this.agentPort = ports[1]
+    this.previewPort = ports[2]
     this.env = {
       PATH: `${bin}${delimiter}${process.env.PATH}`,
       HOME: join(dir, 'home'),
@@ -354,6 +357,7 @@ export class Factory extends Machine {
       ACTOR_PORT: String(this.port),
       ACTOR_AGENT_HOST: '127.0.0.1',
       ACTOR_AGENT_PORT: String(this.agentPort),
+      ACTOR_PREVIEW_PORT: String(this.previewPort),
       ACTOR_NODE_NAME: 'local',
       ACTOR_LOCAL_AGENT: options.local === false ? '0' : '1',
       CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-standin',
@@ -384,7 +388,9 @@ export class Factory extends Machine {
       }
       options = { ...options, env: { ACTOR_ROOT: root, ...options.env } }
     }
-    const ports: [number, number] = options.port ? [options.port, options.port + 1] : [await freePort(), await freePort()]
+    const ports: [number, number, number] = options.port
+      ? [options.port, options.port + 1, options.port + 2]
+      : [await freePort(), await freePort(), await freePort()]
     const factory = new Factory(dir, bin, state, ports, options)
     const named = Object.fromEntries(Object.keys(repositories).map(github => [github.split('/')[1], github]))
     writeFileSync(join(factory.data, 'factory.yaml'), options.definition ?? shippedFor(named))
@@ -399,6 +405,11 @@ export class Factory extends Machine {
 
   get agentUrl(): string {
     return `http://127.0.0.1:${this.agentPort}`
+  }
+
+  /** The address a browser on this machine opens a preview at. */
+  get previewUrl(): string {
+    return `http://127.0.0.1:${this.previewPort}`
   }
 
   /** actor's own log as the server and the nodes wrote it: each line that is whole, read. */

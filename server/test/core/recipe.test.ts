@@ -107,6 +107,31 @@ describe('parseRecipe', () => {
     assert.deepEqual(read({ resources: { cpus: 5000, memory: 'a lot' } }).resources, { cpus: 1024 })
   })
 
+  it('reads how the application is started for a preview, and keeps apart a recipe that says nothing from one that says there is nothing', () => {
+    assert.equal('preview' in read({}), false)
+    assert.equal(read({ preview: null }).preview, null)
+    assert.deepEqual(read({ preview: { command: ' pnpm dev ', port: '3000', path: '/', timeout: 1, env: {} } }).preview, {
+      command: 'pnpm dev',
+      port: 3000,
+      timeout: 10,
+    })
+    assert.deepEqual(read({ preview: { command: 'pnpm dev', port: 5173, path: '/admin?tab=1', env: { BROWSER: 'none' } } }).preview, {
+      command: 'pnpm dev',
+      port: 5173,
+      path: '/admin?tab=1',
+      env: { BROWSER: 'none' },
+    })
+    assert.match(refusal({ preview: 'pnpm dev' }), /Write preview as an object, or as null/)
+    assert.match(refusal({ preview: { port: 3000 } }), /preview: a command that starts the application is needed/)
+    assert.match(refusal({ preview: { command: 'pnpm dev' } }), /preview: port is not valid/)
+    assert.match(refusal({ preview: { command: 'pnpm dev', port: 70000 } }), /preview: port is not valid/)
+    // A page of this application, and no address of another.
+    for (const path of ['admin', '//elsewhere.example.test/', 'https://elsewhere.example.test/', '/a b'])
+      assert.match(refusal({ preview: { command: 'pnpm dev', port: 3000, path } }), /cannot be used \(a path that starts with \/\)/)
+    assert.deepEqual(written(read({ preview: null })).preview, null)
+    assert.equal('preview' in written(read({})), false)
+  })
+
   it("waits at least 10 seconds for a service's port", () => {
     const timeout = (value: unknown) => read({ services: [{ name: 'db', image: 'postgres:16', port: 5432, timeout: value }] }).services[0].timeout
     assert.equal(timeout(1), 10)

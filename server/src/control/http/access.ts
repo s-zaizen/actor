@@ -30,6 +30,17 @@ export const ownHost: MiddlewareHandler = async (c, next) => {
   )
 }
 
+/**
+ * The page is shown in no frame but its own. A page of another origin that framed it could lay something over it
+ * and have the operator's clicks land on it; and the application of a previewed task is such an origin on this
+ * very address, where the browser sends the page's cookie along.
+ */
+export const unframed: MiddlewareHandler = async (c, next) => {
+  await next()
+  c.header('X-Frame-Options', 'SAMEORIGIN')
+  c.header('Content-Security-Policy', "frame-ancestors 'self'")
+}
+
 /** A page on another site must not be able to start tasks or replace credentials through the operator's browser. */
 export const sameOrigin: MiddlewareHandler = async (c, next) => {
   const origin = c.req.header('origin')
@@ -39,6 +50,17 @@ export const sameOrigin: MiddlewareHandler = async (c, next) => {
     return c.json({ error: 'Cross-origin requests are not accepted.' }, 403)
   }
   await next()
+}
+
+/**
+ * Whether a request to another listener of this server's comes from the operator's browser: with the page's cookie
+ * where there is an access token, else under this machine's own name. A browser sends the cookie to every port of
+ * the address it got it from.
+ */
+export function admitted(headers: { host?: string; cookie?: string }): boolean {
+  if (!accessCookie) return OWN_HOST.test((headers.host ?? '').replace(/:\d+$/, ''))
+  const sent = headers.cookie?.match(/(?:^|;\s*)actor_access=([0-9a-f]+)/)?.[1]
+  return sent !== undefined && sameSecret(sent, accessCookie)
 }
 
 /** Take the access token and answer with the cookie that stands for it. */

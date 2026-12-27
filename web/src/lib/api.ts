@@ -153,6 +153,9 @@ export const api = {
   /** Run a task's request again from the commit it started from, under another model or effort. */
   repeat: (id: string, choice: { model?: string; effort?: string }) => request<Task>(`/api/tasks/${id}/repeat`, choice),
   comparison: (id: string) => request<Comparison>(`/api/tasks/${id}/comparison`),
+  /** Start the task's application on its node, to be opened in a browser; what becomes of it comes over the task's stream. */
+  startPreview: (id: string) => request<{ ok: true }>(`/api/tasks/${id}/preview`, {}),
+  stopPreview: (id: string) => request<{ ok: true }>(`/api/tasks/${id}/preview/stop`, {}),
   /** Something done to a task; words written to it may bring files, as a form. */
   act: (id: string, action: Action, body: Record<string, string> = {}, files: { file: File; path: string }[] = []) =>
     files.length ? upload<{ ok: true }>(`/api/tasks/${id}/${action}`, body, files) : request<{ ok: true }>(`/api/tasks/${id}/${action}`, body),

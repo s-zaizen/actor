@@ -13,7 +13,8 @@ import { ownState } from './state.ts'
 /** What the stand-in does in the calls a step is for. A test writes a list of these; the first that fits a call is taken. */
 export interface Step {
   /**
-   * The calls it is for: a stage by its ID, `recipe` for the writing of a repository's recipe, `consult` for the
+   * The calls it is for: a stage by its ID, `recipe` for the writing of a repository's recipe, `preview` for working
+   * out how its application is started (it writes `standin-app` on port 3000 unless `write` says otherwise), `consult` for the
    * server's own call without tools. With `prompt`, only calls whose prompt has that text. Every call when neither is given.
    */
   stage?: string
@@ -75,7 +76,13 @@ const SHARED = ['pull_request', 'skip', 'gate']
 
 /** What the call is: the server's own (`consult`), the writing of a recipe, or a stage, named by the part of the form that is its own. */
 const kind =
-  format === 'json' ? 'consult' : prompt.includes('.actor/environment.json') && !schema ? 'recipe' : (parts.find(part => !SHARED.includes(part)) ?? '')
+  format === 'json'
+    ? 'consult'
+    : prompt.includes('.actor/environment.json') && !schema
+      ? 'recipe'
+      : prompt.includes('.actor/preview.json') && !schema
+        ? 'preview'
+        : (parts.find(part => !SHARED.includes(part)) ?? '')
 
 const step =
   state.update('claude', [] as Step[], steps => {
@@ -139,6 +146,7 @@ const EMPTY_RECIPE = { services: [], env: {}, setup: [], checks: [], secrets: []
 function writeFiles(): void {
   const files = { ...step.write }
   if (kind === 'recipe' && step.recipe !== null) files['.actor/environment.json'] ??= JSON.stringify({ ...EMPTY_RECIPE, ...step.recipe }, null, 2)
+  if (kind === 'preview' && !('.actor/preview.json' in files)) files['.actor/preview.json'] = JSON.stringify({ command: 'standin-app', port: 3000 })
   for (const [path, text] of Object.entries(files)) {
     if (text === null) rmSync(path, { recursive: true, force: true })
     else {

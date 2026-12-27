@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { STANDINS, notUnderstood, ownState, pairs, valuesOf } from './state.ts'
 import type { Container } from './state.ts'
@@ -138,6 +138,36 @@ if (script.includes('actor-service.pid')) {
   process.exit(0)
 }
 const env = inside(container, pairs(valuesOf(rest.slice(0, first), '--remote-env')))
+if (script.includes('actor-preview.pid')) {
+  // The application a preview starts: a real server on this machine (`app.ts`), when the recipe's command is
+  // `standin-app`, with `--port` for the port the recipe names; any other command ends at once, as one that
+  // cannot be run does.
+  const command = words.at(-1) ?? ''
+  state.called('devcontainer', args, { preview: command, env, container: container.name })
+  rmSync(join(state.dir, `preview-${container.name}.log`), { force: true })
+  const flags = command.split(/\s+/)
+  const app =
+    flags[0] === 'standin-app'
+      ? spawn(
+          process.execPath,
+          [
+            join(import.meta.dirname, 'app.ts'),
+            state.dir,
+            container.name,
+            flags[flags.indexOf('--port') + 1] ?? '3000',
+            ...flags.filter(flag => ['--never', '--fail'].includes(flag)),
+          ],
+          { detached: true, stdio: 'ignore' },
+        )
+      : undefined
+  app?.unref()
+  state.docker(docker => {
+    const held = docker.containers.find(candidate => candidate.id === container.id)!
+    delete held.labels['standin.preview.port']
+    held.labels['standin.preview.pid'] = String(app?.pid ?? 0)
+  })
+  process.exit(0)
+}
 state.called('devcontainer', args, { exec: words, container: container.name })
 const [program, given] = here(words, container)
 if (!existsSync(program)) {

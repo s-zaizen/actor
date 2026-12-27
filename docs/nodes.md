@@ -42,7 +42,7 @@ A repository's saved environment ([environments](environments.md#caches-and-save
 
 ## Tasks that wait
 
-A task that waits for the operator needs its clone, which is on the node's disk, and no running process. After 30 minutes in review, or failed (`ACTOR_REVIEW_IDLE_MINUTES`; 0 keeps them running), actor stops the task's containers and keeps them. Reading the report and the changes, approving and publishing work as before; sent back, let go on or run again, the task starts its containers again as it prepares.
+A task that waits for the operator needs its clone, which is on the node's disk, and no running process. After 30 minutes in review, or failed (`ACTOR_REVIEW_IDLE_MINUTES`; 0 keeps them running), actor stops the task's containers and keeps them. Reading the report and the changes, approving and publishing work as before; sent back, let go on or run again, the task starts its containers again as it prepares. So does a [preview](environments.md#previews) of the task, which keeps them running while it is up; they idle again from its end.
 
 ## Commands that wait
 
@@ -59,4 +59,4 @@ A place a model is asked at (the Claude account, OpenRouter, your own model) can
 
 ## Restarts
 
-A restart of a node's agent fails the tasks that were running there. A restart of the server does not: the agents keep the jobs going and report them when the server is back. "Run again" on a failed task continues it in the same checkout and in its agent's conversation, from the stage it was in; the stages that had ended are not repeated. Claude Code's conversation is kept on the node, pi's and Codex's in the task's environment.
+A restart of a node's agent fails the tasks that were running there. A restart of the server does not: the agents keep the jobs going and report them when the server is back. "Run again" on a failed task continues it in the same checkout and in its agent's conversation, from the stage it was in; the stages that had ended are not repeated. Claude Code's conversation is kept on the node, pi's and Codex's in the task's environment. A preview does not outlast either restart: its node ends the application, and the button starts it again.

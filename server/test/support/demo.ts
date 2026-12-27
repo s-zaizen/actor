@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
+import { crc32, deflateSync } from 'node:zlib'
 import { Factory, WHOLE, shippedFor } from './factory.ts'
 import type { Task } from '../../src/core/task.ts'
 
@@ -20,8 +21,97 @@ const taken = (port: number) =>
 
 const both = (ja: string, en: string) => ({ ja, en })
 
-/** A picture of one pixel, for a stage that shows a screen. */
-const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+type Colour = [number, number, number]
+
+/**
+ * A picture for a stage that shows a screen: a settings page drawn in plain shapes, as wide and as tall as a
+ * screenshot of one would be, so that the page's viewer has something of a real size to show. Narrow, it is a
+ * phone's screen without the list at the side. The words are bars: a picture that only has to be looked at.
+ */
+function screen(width: number, height: number, look: { dark?: boolean; on?: boolean } = {}): string {
+  const tone = (light: Colour, dark: Colour) => (look.dark ? dark : light)
+  const ground = tone([243, 245, 248], [15, 17, 21])
+  const panel = tone([255, 255, 255], [25, 28, 34])
+  const line = tone([223, 227, 232], [44, 49, 58])
+  const ink = tone([21, 23, 26], [232, 235, 240])
+  const faint = tone([150, 158, 168], [110, 118, 130])
+  const accent = tone([47, 107, 255], [110, 160, 255])
+  const pixels = Buffer.alloc(width * height * 3)
+  const fill = (left: number, top: number, wide: number, tall: number, [red, green, blue]: Colour) => {
+    for (let y = Math.max(0, Math.round(top)); y < Math.min(height, Math.round(top + tall)); y++)
+      for (let x = Math.max(0, Math.round(left)); x < Math.min(width, Math.round(left + wide)); x++) pixels.set([red, green, blue], (y * width + x) * 3)
+  }
+  const narrow = width < 600
+  // Everything is measured in the units of a page 640 wide, or 240 on a phone.
+  const u = width / (narrow ? 240 : 640)
+  fill(0, 0, width, height, ground)
+  fill(0, 0, width, 36 * u, panel)
+  fill(0, 36 * u, width, u, line)
+  fill(14 * u, 11 * u, 14 * u, 14 * u, accent)
+  fill(36 * u, 14 * u, 34 * u, 8 * u, ink)
+  const side = narrow ? 0 : 140 * u
+  if (side) {
+    fill(side, 37 * u, u, height, line)
+    for (const [index, wide] of [28, 30, 28, 28].entries()) {
+      if (index === 1) fill(10 * u, (47 + index * 28) * u, 120 * u, 24 * u, panel)
+      fill(20 * u, (55 + index * 28) * u, wide * u, 8 * u, index === 1 ? ink : faint)
+    }
+  }
+  const left = side + (narrow ? 12 : 22) * u
+  const wide = width - left - (narrow ? 12 : 22) * u
+  fill(left, 58 * u, 40 * u, 12 * u, ink)
+  const rows = 3
+  fill(left, 88 * u, wide, rows * 46 * u, line)
+  fill(left + u, 89 * u, wide - 2 * u, rows * 46 * u - 2 * u, panel)
+  for (let row = 0; row < rows; row++) {
+    const top = (88 + row * 46) * u
+    if (row) fill(left, top, wide, u, line)
+    fill(left + 14 * u, top + 19 * u, [78, 70, 30][row] * u, 8 * u, ink)
+    // The first row has the switch the change is about; the others end in a value.
+    if (row === 0) {
+      fill(left + wide - 48 * u, top + 14 * u, 34 * u, 18 * u, look.on ? accent : faint)
+      fill(left + wide - (look.on ? 30 : 46) * u, top + 16 * u, 14 * u, 14 * u, [255, 255, 255])
+    } else fill(left + wide - 62 * u, top + 17 * u, 48 * u, 12 * u, line)
+  }
+  fill(left, (88 + rows * 46 + 14) * u, Math.min(wide, 170 * u), 7 * u, faint)
+
+  const lines = Buffer.alloc((width * 3 + 1) * height)
+  for (let y = 0; y < height; y++) pixels.copy(lines, y * (width * 3 + 1) + 1, y * width * 3, (y + 1) * width * 3)
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)]
+    length.writeUInt32BE(data.length)
+    sum.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, sum])
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(width, 0)
+  head.writeUInt32BE(height, 4)
+  // Eight bits a channel, red, green and blue.
+  head.set([8, 2], 8)
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', head),
+    chunk('IDAT', deflateSync(lines)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+  return `base64:${png.toString('base64')}`
+}
+
+/** The screens a stage looked at, as it saved and listed them: on a desktop and on a phone, before the switch is used and after. */
+const SCREENS = [
+  { file: 'settings.png', picture: screen(1440, 900), caption: 'The settings as they open: the new switch is there, and off.' },
+  { file: 'settings-dark.png', picture: screen(1440, 900, { dark: true, on: true }), caption: 'Right after the switch is turned on: the whole page is dark.' },
+  {
+    file: 'phone-dark.png',
+    picture: screen(390, 844, { dark: true, on: true }),
+    caption: 'On a phone, 390 wide: the rows are in one column and the switch is at the right.',
+  },
+  { file: 'phone.png', picture: screen(390, 844), caption: 'On a phone with the switch off.' },
+  { file: 'reloaded.png', picture: screen(1440, 900, { dark: true, on: true }), caption: 'After a reload: the choice is kept.' },
+]
+const saved = (screens: typeof SCREENS) => Object.fromEntries(screens.map(shot => [`.actor/shots/${shot.file}`, shot.picture]))
+const listed = (screens: typeof SCREENS) => screens.map(shot => ({ path: `.actor/shots/${shot.file}`, caption: shot.caption }))
 
 const greet = (text: string) => `export const greet = name => \`${text}\`\n`
 
@@ -52,9 +142,11 @@ const reviewed = async (request: string, more: { hold?: string } = {}) => {
 
 console.log('Starting a factory to look at…')
 
-// What the settings page has to show: a recipe with a value that is not set, a variable, a skill.
+// What the settings page has to show: a recipe with a value that is not set, a variable, a skill. Its preview
+// starts the stand-in for an application, so the button on a task under review leads somewhere.
 await post('/api/recipes/app', {
   checks: ['node --test'],
+  preview: { command: 'standin-app --port 3000', port: 3000 },
   secrets: [{ name: 'GREETING_API_KEY', description: 'Greets through the greeting service', required: false }],
   known: [{ command: 'node --test', failure: '1 of 3 tests fails.', cause: 'Node.js 20 has no test.mock.timers.', commit: '0f3c2a9e1b7d' }],
   notes: 'A plain Node.js module.',
@@ -81,7 +173,7 @@ factory.claude([
     stage: 'verify',
     cost: 0.18,
     ...worked('greet.js'),
-    write: { '.actor/shots/greeting.png': `base64:${PNG}` },
+    write: saved(SCREENS),
     answer: {
       verify: {
         summary: 'The greeting ends with an exclamation mark.',
@@ -94,7 +186,7 @@ factory.claude([
           { command: 'node --test', result: 'passed', detail: '3 tests' },
           { command: 'npm run lint', result: 'skipped', detail: 'The project has no lint script.' },
         ],
-        screens: [{ path: '.actor/shots/greeting.png', caption: 'The greeting as the page shows it.' }],
+        screens: listed(SCREENS),
         not_verified: ['How the greeting looks in a browser older than two years.'],
       },
       pull_request: {

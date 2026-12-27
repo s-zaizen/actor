@@ -99,7 +99,7 @@ report:
 | `list` | Separate points. |
 | `files` | A path and what changes there, for each file. |
 | `checks` | A command, its result (`passed`, `failed` or `skipped`) and what it showed. |
-| `images` | Up to eight screenshots the stage saved under `.actor/shots/` in the clone, each with what it shows. The node hands each picture to the server, which keeps it with the task. A pull request gets the captions. |
+| `images` | Up to eight screenshots the stage saved under `.actor/shots/` in the clone, each with what it shows. The node hands each picture to the server, which keeps it with the task. The task's page shows them in a viewer: one large with the others in a strip under it, whole or at its own size, and opened over the page to be enlarged and moved about. A pull request gets the captions. |
 
 `key` is lower-case letters, digits and `_`, starting with a letter. `description` is told to Claude Code. A section with `attention: true` is counted beside the approval when it is not empty, with the checks that failed: what could not be verified, in the shipped definition.
 

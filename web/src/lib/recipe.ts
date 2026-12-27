@@ -12,6 +12,7 @@ export const recipeText = (recipe: Recipe | null) =>
       secrets: recipe?.secrets ?? [],
       caches: recipe?.caches ?? [],
       ...(recipe?.resources ? { resources: recipe.resources } : {}),
+      ...(recipe?.preview !== undefined ? { preview: recipe.preview } : {}),
       missing: recipe?.missing ?? [],
       known: recipe?.known ?? [],
       notes: recipe?.notes ?? "",
@@ -19,6 +20,16 @@ export const recipeText = (recipe: Recipe | null) =>
     null,
     2,
   )
+
+/** How the application is started for a preview, as the form holds it. `none` says the repository has nothing a browser could open. */
+export interface PreviewDraft {
+  none: boolean
+  command: string
+  port: string
+  path: string
+  timeout: string
+  env: string
+}
 
 /** A service as the form holds it: every field a text, so that a half-typed number is not lost. */
 export interface ServiceDraft {
@@ -44,6 +55,7 @@ export interface RecipeDraft {
   caches: string
   cpus: string
   memory: string
+  preview: PreviewDraft
   secrets: Recipe["secrets"]
   known: Recipe["known"]
   missing: string
@@ -99,7 +111,10 @@ export const newService = (): ServiceDraft => ({
  * the form writes one entry to a line and would split it, so such a recipe is edited as JSON.
  */
 export function recipeDraft(
-  recipe: Pick<Recipe, "services" | "env" | "install" | "setup" | "checks" | "caches" | "resources" | "secrets" | "known" | "missing" | "notes"> | null,
+  recipe: Pick<
+    Recipe,
+    "services" | "env" | "install" | "setup" | "checks" | "caches" | "resources" | "preview" | "secrets" | "known" | "missing" | "notes"
+  > | null,
 ): RecipeDraft | undefined {
   const services = recipe?.services ?? []
   const single = [
@@ -109,6 +124,7 @@ export function recipeDraft(
     ...(recipe?.caches ?? []),
     ...(recipe?.missing ?? []),
     ...Object.values(recipe?.env ?? {}),
+    ...Object.values(recipe?.preview?.env ?? {}),
     ...services.flatMap(service => [...Object.values(service.env ?? {}), ...(service.caches ?? [])]),
   ]
   if (single.some(entry => entry.includes("\n"))) return undefined
@@ -131,6 +147,14 @@ export function recipeDraft(
     caches: (recipe?.caches ?? []).join("\n"),
     cpus: recipe?.resources?.cpus === undefined ? "" : String(recipe.resources.cpus),
     memory: recipe?.resources?.memory === undefined ? "" : String(recipe.resources.memory),
+    preview: {
+      none: recipe?.preview === null,
+      command: recipe?.preview?.command ?? "",
+      port: recipe?.preview?.port === undefined ? "" : String(recipe.preview.port),
+      path: recipe?.preview?.path ?? "",
+      timeout: recipe?.preview?.timeout === undefined ? "" : String(recipe.preview.timeout),
+      env: envText(recipe?.preview?.env),
+    },
     secrets: (recipe?.secrets ?? []).map(secret => ({ ...secret })),
     known: (recipe?.known ?? []).map(entry => ({ ...entry })),
     missing: (recipe?.missing ?? []).join("\n"),
@@ -161,6 +185,20 @@ export function draftRecipe(draft: RecipeDraft): { recipe: Record<string, unknow
     ...(draft.cpus.trim() ? { cpus: Number(draft.cpus) } : {}),
     ...(draft.memory.trim() ? { memory: Number(draft.memory) } : {}),
   }
+  const shown = parseEnv(draft.preview.env)
+  if ("unreadable" in shown) return shown
+  // Without a command the recipe says nothing of a preview; a port left empty with one is for the server to refuse.
+  const preview = draft.preview.none
+    ? null
+    : draft.preview.command.trim()
+      ? {
+          command: draft.preview.command.trim(),
+          port: Number(draft.preview.port),
+          ...(draft.preview.path.trim() ? { path: draft.preview.path.trim() } : {}),
+          ...(Object.keys(shown.env).length ? { env: shown.env } : {}),
+          ...(draft.preview.timeout.trim() ? { timeout: Number(draft.preview.timeout) } : {}),
+        }
+      : undefined
   return {
     recipe: {
       services,
@@ -171,6 +209,7 @@ export function draftRecipe(draft: RecipeDraft): { recipe: Record<string, unknow
       secrets: draft.secrets.filter(secret => secret.name.trim()).map(secret => ({ ...secret, name: secret.name.trim() })),
       caches: lines(draft.caches),
       ...(Object.keys(resources).length ? { resources } : {}),
+      ...(preview !== undefined ? { preview } : {}),
       missing: lines(draft.missing),
       known: draft.known.filter(entry => entry.command.trim()),
       notes: draft.notes,

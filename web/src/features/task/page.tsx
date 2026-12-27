@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useDiff } from "@/features/task/changes/changes-panel"
 import { parseDiff } from "@/features/task/changes/diff"
 import { BriefingLine, Dock } from "@/features/task/dock"
+import { PreviewChip } from "@/features/task/preview"
 import type { Briefing } from "@/features/task/dock"
 import { isFilled, reportOf, stageRuns, workedTime } from "@/features/task/record/items"
 import { SessionView } from "@/features/task/record/session-view"
@@ -34,7 +35,7 @@ import { useFactory, useNow } from "@/hooks/use-factory"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
 import { api, stagesOf } from "@/lib/api"
-import type { Action, FactoryConfig, Task, TaskEvent } from "@/lib/types"
+import type { Action, FactoryConfig, PreviewState, Task, TaskEvent } from "@/lib/types"
 import { cost, duration } from "@/lib/format"
 import { isActive, statusLabel } from "@/lib/status"
 
@@ -52,7 +53,21 @@ function Elapsed({ task, events }: { task: Task; events: TaskEvent[] }) {
   )
 }
 
-function TaskBody({ task, events, config, step, progress }: { task: Task; events: TaskEvent[]; config: FactoryConfig; step?: string; progress: string }) {
+function TaskBody({
+  task,
+  events,
+  config,
+  step,
+  progress,
+  preview,
+}: {
+  task: Task
+  events: TaskEvent[]
+  config: FactoryConfig
+  step?: string
+  progress: string
+  preview: PreviewState | undefined
+}) {
   const { refresh } = useFactory()
   // Open where both panes fit; on a narrow screen the panel takes the session's place when asked for.
   const [panel, setPanel] = useState(() => window.matchMedia("(min-width: 64rem)").matches)
@@ -207,6 +222,7 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
           </h1>
           <div className="ml-auto flex items-start gap-3">
             <StatusPill status={task.status} label={statusLabel(task)} />
+            <PreviewChip task={task} preview={preview} />
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -361,7 +377,7 @@ function TaskBody({ task, events, config, step, progress }: { task: Task; events
 export function TaskPage({ id, step }: { id: string; step?: string }) {
   const { config, tasks } = useFactory()
   const stream = useTask(id)
-  const { events, missing, progress } = stream
+  const { events, missing, progress, preview } = stream
   // The list already has the task, so the page opens on it instead of a placeholder.
   const task = stream.task ?? tasks.find(candidate => candidate.id === id)
   if (missing) {
@@ -384,5 +400,5 @@ export function TaskPage({ id, step }: { id: string; step?: string }) {
       </div>
     )
   }
-  return <TaskBody task={task} events={events} config={config} step={step} progress={progress} />
+  return <TaskBody task={task} events={events} config={config} step={step} progress={progress} preview={preview} />
 }

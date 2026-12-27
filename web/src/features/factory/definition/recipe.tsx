@@ -70,6 +70,18 @@ export function Companions({
           </span>
         </div>
       )}
+      {recipe && recipe.preview !== undefined && (
+        <div className="flex flex-wrap items-center gap-x-2">
+          <span className="label">{t("definition.recipe.preview")}</span>
+          {recipe.preview ? (
+            <span className="min-w-0 font-mono text-xs wrap-anywhere text-muted-foreground">
+              {recipe.preview.command} · :{recipe.preview.port}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">{t("definition.recipe.noPreview")}</span>
+          )}
+        </div>
+      )}
       {resources && (
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="label">{t("definition.recipe.resources")}</span>

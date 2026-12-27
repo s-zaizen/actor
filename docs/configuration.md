@@ -20,6 +20,8 @@ What you save on the settings page is kept in `data/`; secrets go to `data/secre
 | `ACTOR_AGENT_ALLOW` | any | IPv4 ranges the agents' listener answers, separated by commas (`10.0.0.0/8,192.168.1.0/24`). |
 | `ACTOR_AGENT_IMAGE` | `actor` | The image a joining machine runs the agent from. |
 | `ACTOR_LOCAL_AGENT` | on | `0` keeps the server from running an agent for its own machine. |
+| `ACTOR_PREVIEW_HOST`, `ACTOR_PREVIEW_PORT` | the page's host, the page's port plus two | Where a browser finds the [preview](environments.md#previews) of a task under review: a listener of its own, to be reachable wherever the page is, at the same address. `ACTOR_PREVIEW_PORT=0` turns previews off. |
+| `ACTOR_PREVIEW_IDLE_MINUTES` | `30` | Minutes without a request after which a preview is stopped; `0` keeps it up until it is stopped or its task goes on. |
 | `ACTOR_REVIEW_IDLE_MINUTES` | `30` | Minutes a task waits for review, or stays failed, before its containers are stopped; `0` keeps them running. |
 | `ACTOR_HOLD_TRIAL_SECONDS` | `60` | Seconds after a place refused calls for its account (a wrong key, no credit) until one task is let through to try it again ([a place that cannot answer](nodes.md#a-place-that-cannot-answer)). |
 | `ACTOR_OTLP_ENDPOINT` | none | An OTLP/HTTP address (ending in `/v1/traces`) to send each stage's run to as a trace. |
@@ -99,7 +101,7 @@ The join script sets these on the agent's container; an agent started by hand (`
 
 ## With Compose
 
-`compose.yaml` runs the server and this machine's agent as its first node. It reads `ACTOR_DATA` (required, an absolute host path), `ACTOR_PORT`, `ACTOR_LOG_LEVEL`, `ACTOR_ACCESS_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `ACTOR_GIT_NAME`, `ACTOR_GIT_EMAIL`, `ACTOR_NODE_NAME`, `ACTOR_AGENT_URL`, and `ACTOR_AGENT_BIND`, the address the agents' listener is published on (`127.0.0.1` by default; open it to the nodes' network to let other machines join). No other variable of `.env` reaches the containers: add the ones you need to `compose.yaml`.
+`compose.yaml` runs the server and this machine's agent as its first node. It reads `ACTOR_DATA` (required, an absolute host path), `ACTOR_PORT`, `ACTOR_LOG_LEVEL`, `ACTOR_ACCESS_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `ACTOR_GIT_NAME`, `ACTOR_GIT_EMAIL`, `ACTOR_NODE_NAME`, `ACTOR_AGENT_URL`, `ACTOR_AGENT_BIND`, the address the agents' listener is published on (`127.0.0.1` by default; open it to the nodes' network to let other machines join), and `ACTOR_PREVIEW_PORT`, published on `127.0.0.1` like the page. No other variable of `.env` reaches the containers: add the ones you need to `compose.yaml`.
 
 ## actor's own log
 

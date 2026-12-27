@@ -29,6 +29,20 @@ export interface Service {
   caches?: string[]
 }
 
+/** How the repository's own application is started in a task's environment, for the operator to try what the task made. */
+export interface Preview {
+  /** Runs in the foreground, in the task's checkout, as a service's command does. */
+  command: string
+  /** The port it listens on in the environment; actor waits for it and carries the browser's requests to it. */
+  port: number
+  /** The page the link opens, where that is not `/`. */
+  path?: string
+  /** Given to the command, over the recipe's `env`. */
+  env?: Record<string, string>
+  /** Seconds to wait for the port, for an application that builds first. */
+  timeout?: number
+}
+
 /**
  * What a repository needs running to be developed and verified. Claude Code
  * works it out once, in the repository's first task; later tasks start from it.
@@ -54,6 +68,11 @@ export interface Recipe {
   caches: string[]
   /** What a task of this repository may use on its node. Left out, a measurement or actor's default decides. */
   resources?: Partial<Resources>
+  /**
+   * How the application is started for a preview. `null` says the repository has nothing a browser could open;
+   * left out, nobody has looked yet, and the first preview of a recipe Claude Code wrote has it worked out.
+   */
+  preview?: Preview | null
   /** The most memory (GiB) one container of a task held, as measured on earlier tasks. */
   measured?: { memory: number; at: string }
   /** Values only the operator has, by the name of the environment variable they are entered under on the settings page. */
@@ -99,9 +118,22 @@ export const knownLine = ({ command, failure, cause, commit }: Known) =>
 
 /** The part of a recipe that is written, by Claude Code or the operator, as opposed to found out by running it. */
 export function written(recipe: Recipe) {
-  const { services, env, install, setup, checks, secrets, caches, resources, missing, known, notes } = recipe
+  const { services, env, install, setup, checks, secrets, caches, resources, preview, missing, known, notes } = recipe
   // A recipe written before it had the part has nothing to install.
-  return { services, env, install: install ?? [], setup, checks, secrets, caches, ...(resources ? { resources } : {}), missing, known, notes }
+  return {
+    services,
+    env,
+    install: install ?? [],
+    setup,
+    checks,
+    secrets,
+    caches,
+    ...(resources ? { resources } : {}),
+    ...(preview !== undefined ? { preview } : {}),
+    missing,
+    known,
+    notes,
+  }
 }
 
 /** What an environment variable can be called. */
@@ -133,6 +165,36 @@ function resources(value: unknown): Partial<Resources> | undefined {
   const amount = (entry: unknown, most: number) => (Number(entry) > 0 ? Math.min(Number(entry), most) : undefined)
   const found = { cpus: amount(value.cpus, 1024), memory: amount(value.memory, 4096) }
   return found.cpus || found.memory ? { ...(found.cpus ? { cpus: found.cpus } : {}), ...(found.memory ? { memory: found.memory } : {}) } : undefined
+}
+
+/**
+ * The recipe's `preview` as written: how the application is started, `null` for a repository with nothing to show
+ * in a browser, undefined where it says nothing.
+ */
+export function parsePreview(value: unknown): Preview | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null || value === false) return null
+  if (!isRecord(value)) throw new Problem({ ja: 'preview はオブジェクトか null で書いてください。', en: 'Write preview as an object, or as null.' })
+  const command = String(value.command ?? '').trim()
+  if (!command) throw new Problem({ ja: 'preview: アプリを起動する command が要ります。', en: 'preview: a command that starts the application is needed.' })
+  const port = Number(value.port)
+  if (!(Number.isInteger(port) && port > 0 && port < 65536)) throw new Problem({ ja: 'preview: port が正しくありません。', en: 'preview: port is not valid.' })
+  const path = value.path === undefined || value.path === null ? '' : String(value.path).trim()
+  // A path of this application, and nothing that could name another host.
+  if (path && (!path.startsWith('/') || path.startsWith('//') || /[\s\\]/.test(path)))
+    throw new Problem({
+      ja: `preview: path の「${path}」は使えません（/ で始まるパス）。`,
+      en: `preview: the path "${path}" cannot be used (a path that starts with /).`,
+    })
+  const env = stringMap(value.env, fieldOf('env', 'preview'))
+  const timeout = value.timeout === undefined || value.timeout === null ? undefined : Math.min(Math.max(Number(value.timeout) || 0, 10), 3600)
+  return {
+    command,
+    port,
+    ...(path && path !== '/' ? { path } : {}),
+    ...(Object.keys(env).length ? { env } : {}),
+    ...(timeout ? { timeout } : {}),
+  }
 }
 
 /** How much of the memory measured on earlier runs is still believed after a run that held less. */
@@ -214,6 +276,7 @@ export function parseRecipe(input: unknown, github: string, factory: Factory, so
       })
     return { name, description: String(secret.description ?? ''), required: secret.required === true }
   })
+  const preview = parsePreview(input.preview)
   return {
     services,
     env: stringMap(input.env, fieldOf('env')),
@@ -223,6 +286,7 @@ export function parseRecipe(input: unknown, github: string, factory: Factory, so
     secrets,
     caches: paths(input.caches, fieldOf('caches')),
     ...(resources(input.resources) ? { resources: resources(input.resources) } : {}),
+    ...(preview !== undefined ? { preview } : {}),
     missing: (Array.isArray(input.missing) ? input.missing : []).map(String).filter(Boolean),
     known: knownList(input.known),
     notes: typeof input.notes === 'string' ? input.notes : '',

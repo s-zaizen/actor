@@ -12,7 +12,7 @@ flowchart LR
 
   subgraph server_machine [Server machine]
     page["Page<br/>web/ (React)"]
-    control["Server<br/>server/src/control<br/>API :12000 · agents :12001"]
+    control["Server<br/>server/src/control<br/>API :12000 · agents :12001<br/>preview :12002"]
     data[("data/<br/>actor.db · factory.yaml<br/>recipes · secrets · skills<br/>snapshots · shots")]
     reader["Claude Code, no tools<br/>(self improvement, scorers)"]
     page --- control
@@ -49,7 +49,7 @@ flowchart LR
   control -. "OTLP" .-> viewer
 ```
 
-- Every connection between the two sides goes from a node to the server (`:12001`), never the other way. A node can therefore sit behind the server's network without a listener of its own.
+- Every connection between the two sides goes from a node to the server (`:12001`), never the other way. A node can therefore sit behind the server's network without a listener of its own. A [preview](environments.md#previews) keeps to that: the browser's requests come to a third listener of the server's (`:12002`) and go to the application down connections the node opened.
 - `core/` holds what both sides share; `control/` and `node/` never import each other, and speak through `core/protocol.ts`.
 - A task has a network of its own. Its work container and its services see each other and nothing of another task.
 
@@ -58,7 +58,7 @@ flowchart LR
 1. **Environment**: a clone of the repository on a branch of its own, and its development environment started with the devcontainer CLI, with nothing published on the host and nothing shared with other tasks but the caches the recipe names. ([Environments and recipes](environments.md))
 2. **Recipe**: the services that run beside the repository are started on the task's own network, and the project's setup runs. In a repository's first task, the agent works the recipe out, and corrects it when a start fails.
 3. **Stages**: one call of the agent per stage (`claude -p` for Claude Code), all in one session of it, with the stage's prompt on the agent's input. The shipped line goes from the request to the pull request: triage, plan, implement, verify, and the preparation of the pull request, which runs what the CI runs; each ends in a report of fixed sections. A message you send while a stage runs reaches the next stage. ([The definition](definition.md))
-4. **Review**: the task waits with its reports and its diff. Approve it, or write what to fix and send it back: the stages run again from the second one. A question asked there is answered from the task's record (the request, the reports, what was said, the diff) on the model of its last stage, without starting anything, and the task goes on waiting.
+4. **Review**: the task waits with its reports and its diff. Approve it, or write what to fix and send it back: the stages run again from the second one. **Preview** starts the task's application in its environment and gives a link to it, to try the change in a browser first ([previews](environments.md#previews)). A question asked there is answered from the task's record (the request, the reports, what was said, the diff) on the model of its last stage, without starting anything, and the task goes on waiting.
 5. **Pull request**: on approval actor commits, pushes the branch, opens a draft pull request written into the repository's template, and removes the task's containers and clone.
 
 The same, as what goes between the operator, the server and the node:
@@ -192,8 +192,8 @@ flowchart LR
 
 ```
 server/src/
-  main.ts        the server's entry: the page and its API, the agents' listener, the server's rounds,
-                 and this machine's own agent
+  main.ts        the server's entry: the page and its API, the agents' listener, the previews' listener,
+                 the server's rounds, and this machine's own agent
   agent.ts       a node's entry, for an agent started on its own
   core/          the factory's own terms, shared by both sides: a task, the definition and its flow of
                  stages, a recipe, a report form, the pull request template, the credentials, where a model
@@ -224,11 +224,13 @@ server/src/
     improve.ts       Self Improvement
     scorers.ts       the scorers
     comparison.ts    a task and its repeats side by side
-    http/            the routes, one file per subject; agents.ts is the agents' listener, logged.ts
-                     what the log hears of each request
+    preview.ts       the preview that is up: its state, and the node's connections its requests go down
+    http/            the routes, one file per subject; agents.ts is the agents' listener, preview.ts the
+                     previews', logged.ts what the log hears of each request
   node/          the work on a task, on the node that holds it: the clone, the environment, the services and
-                 the recipe, the calls of the coding agents, the stages, publishing (runner.ts picks the part by
-                 the job; call.ts is what a call is whichever agent makes it, claude.ts and pi.ts the two agents)
+                 the recipe, the calls of the coding agents, the stages, publishing, a preview (runner.ts picks
+                 the part by the job; call.ts is what a call is whichever agent makes it, claude.ts and pi.ts
+                 the two agents)
 server/test/     core/, control/ and node/ test one module each; factory/ runs the whole factory with
                  stand-ins for Docker, Claude Code and GitHub (support/); see docs/testing.md
 web/src/

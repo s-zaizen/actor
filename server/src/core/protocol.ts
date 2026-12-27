@@ -48,6 +48,22 @@ export type Job = { protocol: number } & (
       after?: string
       feedback: string
     })
+  /**
+   * Start the repository's application in the environment of a task that waits for review, and carry the
+   * connections of the operator's browser to it until told to stop. `channel` names this preview to the server
+   * when the node opens the connections they travel on. The rest is what a run gets, to start the environment
+   * again with: a task's containers may have been stopped for the wait.
+   */
+  | (TaskJob & {
+      op: 'preview'
+      recipe?: Recipe
+      env: Record<string, string>
+      resources: Resources
+      pool?: string
+      ceiling?: number
+      equipment?: Equipment
+      channel: string
+    })
   | (TaskJob & { op: 'publish' })
   | (TaskJob & { op: 'teardown' })
   /** Stop the task's containers and keep them; the task's next run starts them again. Answers how many were running. */
@@ -111,6 +127,10 @@ export type Upstream =
   | { type: 'progress'; text: string }
   /** The most memory one of the task's containers held, in bytes. */
   | { type: 'usage'; memory: number }
+  /** What a preview is doing as it starts, for the page only: it is no part of the task's record. */
+  | { type: 'step'; text: Localized; level: 'info' | 'error' }
+  /** A preview's application answers: the port it listens on in the environment, and the page to open first. */
+  | { type: 'preview'; port: number; path: string }
   | { type: 'done'; value?: unknown }
   /** `message` is for the operator, with its translations when the worker wrote it itself. */
   | { type: 'failed'; message: Localized }

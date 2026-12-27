@@ -22,6 +22,12 @@ export interface Run {
 /** The tasks at work. The scheduler keeps it. */
 export const running = new Map<string, Run>()
 
+/**
+ * What a task that is not at work holds on its node all the same: its application runs there for the operator to
+ * try (`preview.ts`), in the place a run of the task would take.
+ */
+export const holding = new Map<string, Pick<Run, 'node' | 'resources'>>()
+
 export type Answer = NodeStatus | { error: Localized }
 
 const statuses = new Map<string, { at: number; value: Promise<Answer>; last?: Answer }>()
@@ -94,10 +100,10 @@ const neededFree = (memory: number, status: NodeStatus) => Math.min(memory + HEA
 /** Free disk below which a node takes no new task: the smaller of 100 GiB and a tenth of the disk. */
 const diskReserve = (total: number) => Math.min(100 * GIB, total / 10)
 
-/** What the tasks at work on a node have been given there. */
+/** What the tasks at work on a node have been given there, and the ones a preview keeps up. */
 export function used(node: string): Resources {
   const total = { cpus: 0, memory: 0 }
-  for (const job of running.values()) {
+  for (const job of [...running.values(), ...holding.values()]) {
     if (job.node !== node) continue
     total.cpus += job.resources.cpus
     total.memory += job.resources.memory

@@ -275,7 +275,13 @@ async function investigate(task: Task, factory: Factory, repo: Repository, failu
       en: `\`.actor/environment.json\` cannot be read as JSON: ${(error as Error).message}`,
     })
   }
-  return saveRecipe({ ...parseRecipe(parsed, repo.github, factory, 'agent'), measured: recipeNow?.measured })
+  const recipe = parseRecipe(parsed, repo.github, factory, 'agent')
+  // Written again without a word on the preview, what was worked out for it before still holds.
+  return saveRecipe({
+    ...recipe,
+    ...(recipe.preview === undefined && recipeNow?.preview !== undefined ? { preview: recipeNow.preview } : {}),
+    measured: recipeNow?.measured,
+  })
 }
 
 /**

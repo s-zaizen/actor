@@ -17,6 +17,7 @@ import { equip } from './equip.ts'
 import { clone, currentDiff, git } from './git.ts'
 import { arrived, conclude, emit, getTask, note, operatorEnv, pending, progress, recipeNow, set, stopped, workDir } from './job.ts'
 import { measure, memoryFailure, memoryKills } from './memory.ts'
+import { endApplication } from './preview.ts'
 import { END } from '../core/flow.ts'
 import { fetchAttachments, nextAfter, rememberNext, runStage } from './stage.ts'
 import { gitAuth } from './git.ts'
@@ -46,6 +47,8 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
       await cacheVolumes(repo.github, [...(recipeNow?.caches ?? []), ...(job.equipment?.tools.length ? [TOOLS_DIR] : [])]),
       recipeNow?.install,
     )
+    // An application a preview left running here would hold the port the work wants for its own.
+    await endApplication(task)
     const recipe = await companions(task, factory, repo)
     killsBefore = await memoryKills(task)
     scratch(task)

@@ -159,6 +159,9 @@ const live = new Map<string, Live>()
 
 const jobs = new Map<string, Running>()
 
+/** The previews an agent reported that this server does not know, and told it to end. */
+const orphaned = new Set<string>()
+
 /** How long a node may be silent before it counts as away. An agent asks again at least every 25 seconds. */
 const AWAY = 60_000
 
@@ -207,7 +210,14 @@ export async function poll(node: NodeDef, reported: Report[], aborted: Promise<v
   state.seenAt = Date.now()
   state.reported = new Set(reported.map(job => job.id))
   for (const job of reported) {
-    if (jobs.has(job.id) || !job.task) continue
+    if (jobs.has(job.id)) continue
+    // A preview from before this server started, or one it gave up waiting for, is nobody's now: its node ends it.
+    // Said once: the agent asks again at once after an answer, and the job takes a moment to end.
+    if (job.id.startsWith('preview-') && !orphaned.has(job.id)) {
+      orphaned.add(job.id)
+      state.commands.push({ type: 'tell', id: job.id, message: { type: 'stop' } })
+    }
+    if (!job.task) continue
     // The work went on while this server was away; take up listening to it.
     const taken = new Promise<unknown>((resolve, reject) => {
       jobs.set(job.id, { node: node.name, on: () => {}, resolve, reject, seq: -1, startedAt: Date.now(), task: job.task })

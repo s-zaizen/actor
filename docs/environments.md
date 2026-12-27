@@ -39,6 +39,7 @@ What a project expects before work can start is the same for every task, and nob
 | `secrets` | The names of the values only the operator has, with what each is for. |
 | `caches` | Folders kept between tasks (below). |
 | `resources` | What one task needs: CPUs, and memory in GiB. |
+| `preview` | How the application is started for the operator to try ([below](#previews)): a command and the port it listens on. `null` for a repository with nothing a browser could open. |
 | `missing` | What could not be set up, and why. |
 | `known` | Checks seen to fail on the unchanged base, so that later tasks do not take them for their own doing. |
 | `notes` | What whoever works there should know. |
@@ -46,6 +47,17 @@ What a project expects before work can start is the same for every task, and nob
 The instructions Claude Code gets for this are `server/src/node/environment.md`. The recipe is kept in `data/recipes/` and later tasks start from it. actor installs what the recipe lists under `install`, starts the services on the task's network, waits for each port, then runs the setup. When a start or the setup fails, Claude Code gets the failure and corrects the recipe, twice at most. A recipe the operator wrote or edited is not rewritten by Claude Code.
 
 Every stage is told what runs, which variables are set, what the setup did, which checks the project defines, which values are missing, which checks are known to fail, and what it may use of the node: its memory, which is a limit, and its CPUs, which are a share that grows to every core while the node is not busy. It is told to give each command a time limit that fits it. A failure that is not among the known ones is the change's doing until the stage has seen the same check fail without the change. The stages do not change the recipe: it changes when the operator edits it on the settings page, or resets it there for the next task to work out again.
+
+## Previews
+
+A change to something with a screen is best judged by using it. While a task waits for review, **Preview** at the head of its page starts the repository's application in the task's own environment, from the task's checkout, and gives a link to it.
+
+- What is started is the recipe's `preview`: a `command` that keeps running, the `port` it listens on, and where needed the `path` to open first, variables of its own (`env`) and how long the port may take (`timeout`, 300 seconds by default). The recipe's services, variables and setup are in place before it. A recipe Claude Code wrote before recipes had the part has it worked out at the first preview (`server/src/node/preview.md`), which is kept in the task's record and counted in its cost; an operator's own recipe is the operator's to complete, on the settings page.
+- The link is the address you reach actor's page at, on the preview's port (`ACTOR_PREVIEW_PORT`, the page's port plus two). The server sends each request on to the application down a connection the task's node opened, so a node needs no port of its own for it, and the application's port is published nowhere. The application is asked as `localhost:<port>`, with `Origin` and `Referer` to match, which is what a development server expects; a redirect to its own address leads back to the link.
+- One preview is up at a time: starting another task's ends it. A preview ends when you stop it, when its task is sent back, approved or discarded, and after 30 minutes without a request (`ACTOR_PREVIEW_IDLE_MINUTES`). While it is up it counts against its node as a run of the task would.
+- What it does not do: an application whose pages call a second port of their own from the browser (an API on another port) is reached on the one port only; addresses the application writes into its pages as `http://localhost:<port>/…` are not rewritten; and a feature the browser gives only to `https` or `localhost` is not there when the link is a plain address on your network.
+
+A preview runs what the task made, so its page is kept apart from actor's: see [security](security.md).
 
 ## Variables and secrets
 

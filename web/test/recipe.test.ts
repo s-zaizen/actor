@@ -15,6 +15,7 @@ const RECIPE = {
   secrets: [{ name: "OPENAI_API_KEY", description: "for the summaries", required: true }],
   caches: [".npm"],
   resources: { cpus: 4, memory: 16 },
+  preview: { command: "npm run dev -- --port 3000", port: 3000, path: "/dashboard", env: { BROWSER: "none" }, timeout: 120 },
   missing: ["octocat/billing"],
   known: [{ command: "npm run e2e", failure: "times out", cause: "no browser", commit: "abc1234" }],
   notes: "Run the migration first.",
@@ -35,6 +36,21 @@ describe("a recipe in the form", () => {
     })
     const made = draftRecipe({ ...draft, setup: "npm ci\n\n  npm run build  \n", secrets: [{ name: " ", description: "", required: true }] })
     assert.deepEqual("recipe" in made && [made.recipe.setup, made.recipe.secrets], [["npm ci", "npm run build"], []])
+  })
+
+  it("keeps apart a preview that is not written, one that is, and a repository with nothing to show", () => {
+    const draft = recipeDraft({ ...RECIPE, preview: undefined })
+    assert.ok(draft)
+    const made = (preview: Partial<typeof draft.preview>) => {
+      const result = draftRecipe({ ...draft, preview: { ...draft.preview, ...preview } })
+      return "recipe" in result ? result.recipe.preview : result
+    }
+    assert.equal(made({}), undefined)
+    assert.equal(made({ port: "3000" }), undefined)
+    assert.deepEqual(made({ command: " npm run dev ", port: "5173" }), { command: "npm run dev", port: 5173 })
+    assert.equal(made({ none: true, command: "npm run dev", port: "5173" }), null)
+    assert.equal(recipeDraft({ ...RECIPE, preview: null })?.preview.none, true)
+    assert.deepEqual(made({ command: "npm run dev", port: "5173", env: "no name here" }), { unreadable: "no name here" })
   })
 
   it("is not opened for a recipe with a line break in an entry", () => {

@@ -92,6 +92,36 @@ export interface Service {
   caches?: string[]
 }
 
+/** How a repository's own application is started for a preview: its command, the port it listens on, and the page to open first. */
+export interface Preview {
+  command: string
+  port: number
+  path?: string
+  env?: Record<string, string>
+  timeout?: number
+}
+
+/** A task's preview as its page shows it: the task's application, started on its node for the operator to open in a browser. */
+export interface PreviewState {
+  /** The port the browser opens, on the address it reached this page at; null on a server that previews nothing. */
+  port: number | null
+  state: "off" | "starting" | "live" | "failed"
+  /** What was done on the way up, oldest first. */
+  steps: { text: Localized; level: "info" | "error"; at: string }[]
+  /** The latest line the application printed as it started. */
+  line: string
+  /** The page the link opens. */
+  path: string
+  error?: Localized
+  since?: string
+  /** Minutes without a request after which it is stopped; 0 for never. */
+  idle: number
+  /** Another task's preview is up; starting this one ends it. */
+  other?: string
+  /** The recipe says the repository has nothing a browser could open. */
+  none: boolean
+}
+
 /** What a repository needs running beside it. Claude Code works it out in the repository's first task. */
 export interface Recipe {
   services: Service[]
@@ -106,6 +136,8 @@ export interface Recipe {
   caches: string[]
   /** What a task may use on its node: CPUs, and memory in GiB. */
   resources?: Partial<Resources>
+  /** How the application is started for a preview; null where there is nothing to show, left out where nobody has looked. */
+  preview?: Preview | null
   /** The most memory (GiB) one container of a task was seen to hold. */
   measured?: { memory: number; at: string }
   /** Values only the operator has, by the name they are entered under. */

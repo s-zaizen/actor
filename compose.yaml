@@ -24,12 +24,16 @@ services:
       ACTOR_AGENT_URL: ${ACTOR_AGENT_URL:-http://127.0.0.1:12001}
       ACTOR_LOCAL_AGENT: "0"
       ACTOR_ACCESS_TOKEN: ${ACTOR_ACCESS_TOKEN:-}
+      # The same port inside and outside: the page's link to a preview names it.
+      ACTOR_PREVIEW_PORT: ${ACTOR_PREVIEW_PORT:-12002}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       GH_TOKEN: ${GH_TOKEN:-}
       ACTOR_GIT_NAME: ${ACTOR_GIT_NAME:-}
       ACTOR_GIT_EMAIL: ${ACTOR_GIT_EMAIL:-}
     ports:
       - "127.0.0.1:${ACTOR_PORT:-12000}:12000"
+      # The application of a task under review, for the browser that has the page.
+      - "127.0.0.1:${ACTOR_PREVIEW_PORT:-12002}:${ACTOR_PREVIEW_PORT:-12002}"
       # Open this to the network of the other nodes to let them join.
       - "${ACTOR_AGENT_BIND:-127.0.0.1}:12001:12001"
     volumes:

@@ -1,4 +1,6 @@
 import { Hono } from 'hono'
+import type { IncomingMessage } from 'node:http'
+import type { Duplex } from 'node:stream'
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -8,6 +10,8 @@ import { logged } from './logged.ts'
 import { attachmentFile } from '../attachments.ts'
 import { getTask } from '../db.ts'
 import { hasAsked, isJoinToken, joinNode, joinScript, nodeOfKey, poll, push } from '../nodes.ts'
+import { offer, wantsTunnel } from '../preview.ts'
+import { log } from '../../core/logger.ts'
 import { DATA, PORT } from '../../core/paths.ts'
 import type { Command, Report, Upstream } from '../../core/protocol.ts'
 
@@ -44,11 +48,36 @@ function inRange(address: string, range: string): boolean {
   return Math.floor(number(address) / size) === Math.floor(number(base) / size)
 }
 
+/** Whether the agents' listener answers an address at all. */
+const fromHere = (address: string | undefined) => !AGENT_ALLOW.length || AGENT_ALLOW.some(range => inRange((address ?? '').replace(/^::ffff:/, ''), range))
+
 agents.use('*', async (c, next) => {
-  const address = ((c.env as { incoming?: { socket?: { remoteAddress?: string } } }).incoming?.socket?.remoteAddress ?? '').replace(/^::ffff:/, '')
-  if (AGENT_ALLOW.length && !AGENT_ALLOW.some(range => inRange(address, range))) return c.json({ error: 'Not from here.' }, 403)
+  if (!fromHere((c.env as { incoming?: { socket?: { remoteAddress?: string } } }).incoming?.socket?.remoteAddress))
+    return c.json({ error: 'Not from here.' }, 403)
   await next()
 })
+
+/**
+ * A node opens a connection for a preview (`/agent/tunnel/<channel>`, asked as an upgrade): from then on it is
+ * a plain pipe, which the preview's listener sends one of the browser's connections down. Taken from the node
+ * the preview runs on and from no other; a node that asks about a preview that is over hears so (410) and stops
+ * asking.
+ */
+export function tunnel(request: IncomingMessage, socket: Duplex): void {
+  const refuse = (status: string) => void socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
+  socket.on('error', () => socket.destroy())
+  const channel = request.url?.match(/^\/agent\/tunnel\/([0-9a-f]{32})$/)?.[1]
+  if (!channel || request.headers.upgrade !== 'actor-tunnel') return refuse('404 Not Found')
+  if (!fromHere(request.socket.remoteAddress)) return refuse('403 Forbidden')
+  const node = nodeOfKey(request.headers.authorization?.replace(/^Bearer\s+/i, '') ?? '')
+  if (!node) {
+    log.warn('preview.tunnel.refused', { from: request.socket.remoteAddress })
+    return refuse('401 Unauthorized')
+  }
+  if (!wantsTunnel(channel)) return refuse('410 Gone')
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: actor-tunnel\r\n\r\n')
+  if (!offer(channel, node.name, socket)) socket.destroy()
+}
 
 const bearer = (c: import('hono').Context) => c.req.header('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
 
