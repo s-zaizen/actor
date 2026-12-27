@@ -98,7 +98,7 @@ report:
 | `text` | A short passage. |
 | `list` | Separate points. |
 | `files` | A path and what changes there, for each file. |
-| `checks` | A command, its result (`passed`, `failed` or `skipped`) and what it showed. |
+| `checks` | A command, its result (`passed`, `failed` or `skipped`) and what it showed. An agent that is not held to the form may write another word: one that plainly says one of the three is read as that (`pass`, `FAILED`, `n/a`), and any other as failed. |
 | `images` | Up to eight screenshots the stage saved under `.actor/shots/` in the clone, each with what it shows. The node hands each picture to the server, which keeps it with the task. The task's page shows them in a viewer: one large with the others in a strip under it, whole or at its own size, and opened over the page to be enlarged and moved about. A pull request gets the captions. |
 
 `key` is lower-case letters, digits and `_`, starting with a letter. `description` is told to Claude Code. A section with `attention: true` is counted beside the approval when it is not empty, with the checks that failed: what could not be verified, in the shipped definition.
@@ -172,7 +172,7 @@ On the other side, what has come of it: each condition with what every round fou
 
 A stage's cost is what its runs reported; what was run again is every run of a stage after its first in a task. A tool's payments are the ones it wrote down for the task ([what a task's environment is given](environments.md)). A task's own page has the rest; `GET /api/goals/<id>` gives what the page shows.
 
-A goal stops, and says why on the home page and on its own, when a round brings no further task while conditions are open, when no more conditions held for `limits.stall_rounds` rounds in a row, after `limits.goal_rounds` rounds, or at `limits.goal_cost`. The operator can stop it too (its tasks at work are stopped with it). A stopped goal goes on when told to, past the limit that stopped it, or is ended as it is. At `limits.daily_cost`, counted over the tasks of all goals, nothing new is started that day. A failed task is run again by the factory, half a minute after it failed and twice at most where it failed, before it is left to the operator; a task that got further and fails somewhere else has its two tries again. A task that could not be published is tried again as often.
+A goal stops, and says why on the home page and on its own, when a round brings no further task while conditions are open, when no more conditions held for `limits.stall_rounds` rounds in a row, after `limits.goal_rounds` rounds, or at `limits.goal_cost`. The operator can stop it too (its tasks at work are stopped with it). A stopped goal goes on when told to, past the limit that stopped it, or is ended as it is: let go on at `limits.goal_cost`, it may cost as much again from there, and the tasks that were stopped with it are run again, however late the stop reached them. Over its cost, a goal still merges a pull request it has opened before it stops. At `limits.daily_cost`, counted over the tasks of all goals, nothing new is started that day. A failed task is run again by the factory, half a minute after it failed and twice at most where it failed, before it is left to the operator; a task that got further and fails somewhere else has its two tries again (the report of a stage that is only run again by such a try is no getting further). A task that could not be published is tried again as often.
 
 `automatic:` holds where this stops:
 

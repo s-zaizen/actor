@@ -99,4 +99,55 @@ describe("what a goal's run says", () => {
     assert.equal(runTitle('Greet in two languages.', 3), 'Greet in two languages. #3')
     assert.equal(runTitle('x'.repeat(100), 12).length, 94)
   })
+  it('gives a name that was given already once more only as the next free one', () => {
+    const read = readRun(
+      report(
+        [
+          ['C1: The page opens', 'failed'],
+          ['C1: Ten samples match', 'passed'],
+          // Without a name it would be the third, which is free.
+          ['It runs offline', 'failed'],
+        ],
+        ['T1 | Lay the ground | after: none', 'T1 | The score | after: none', 'The page'],
+      ),
+      FORM,
+    )
+    // Looked up by its name, the second of two of one name would take the first one's result.
+    assert.deepEqual(
+      read.conditions.map(condition => [condition.id, condition.result]),
+      [
+        ['C1', 'failed'],
+        ['C2', 'passed'],
+        ['C3', 'failed'],
+      ],
+    )
+    assert.deepEqual(
+      read.tasks.map(task => [task.key, task.title]),
+      [
+        ['T1', 'Lay the ground'],
+        ['T2', 'The score'],
+        ['T3', 'The page'],
+      ],
+    )
+  })
+
+  it('leaves out what would have a task come after itself, straight or by way of others', () => {
+    const read = readRun(
+      report(
+        [['C1: The page opens', 'failed']],
+        ['T1 | One | after: T3', 'T2 | Two | after: T1, T2', 'T3 | Three | after: T2, T9', 'T4 | Four | after: T1, T1'],
+      ),
+      FORM,
+    )
+    // T1 after T3 after T2 after T1 is a circle: the entry that closes it goes, and the rest of the order stays.
+    assert.deepEqual(
+      read.tasks.map(task => [task.key, task.after]),
+      [
+        ['T1', []],
+        ['T2', ['T1']],
+        ['T3', ['T2', 'T9']],
+        ['T4', ['T1']],
+      ],
+    )
+  })
 })

@@ -210,6 +210,9 @@ export function workflowProblem(stage: Stage): Localized | undefined {
       ja: 'ファクトリーのワークフローの報告には、key が conditions で type が checks の項目と、key が tasks で type が list の項目が要ります。',
       en: "The report of the factory's workflow needs a section with the key conditions and the type checks, and one with the key tasks and the type list.",
     }
+  if (typeof stage.title === 'string' ? !stage.title.trim() : !complete(stage.title))
+    return { ja: 'ファクトリーのワークフローに名前がありません。', en: "The factory's workflow has no name." }
+  if (!stage.prompt.trim()) return { ja: 'ファクトリーのワークフローの指示が空です。', en: "The factory's workflow has no instructions." }
   return sectionsProblem(stage.title, stage.report ?? [])
 }
 
@@ -220,7 +223,7 @@ function automaticProblem(automatic: Automatic): Localized | undefined {
     if (amount === undefined) continue
     if (!(amount > 0 && amount <= most) || (whole && !Number.isInteger(amount)))
       return {
-        ja: `ファクトリーの上限 ${name} は、${whole ? '1' : '0'} より大きく ${most} までの${whole ? '整数' : '数'}です。`,
+        ja: `ファクトリーの上限 ${name} は、${whole ? '1 以上' : '0 より大きく'} ${most} までの${whole ? '整数' : '数'}です。`,
         en: `A goal's limit ${name} is a ${whole ? 'whole number from 1' : 'number above 0'} up to ${most}.`,
       }
   }

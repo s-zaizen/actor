@@ -74,7 +74,7 @@ const saidOf = (taskId: string) => eventsAfter(taskId, 0).map(event => ({ stage:
 /** Something the factory does with a task, in the task's record: said to the operator, and counted by what it was. */
 function act(
   task: Task,
-  what: 'retry' | 'approve' | 'send-back' | 'take-in' | 'hand-over' | 'merge' | 'end',
+  what: 'retry' | 'approve' | 'send-back' | 'take-in' | 'hand-over' | 'merge' | 'end' | 'stop' | 'resume',
   text: Localized,
   level: 'info' | 'error' = 'info',
 ): void {
@@ -88,11 +88,37 @@ function act(
  */
 function since(task: Task, what: string): number {
   const said = saidOf(task.id)
-  const progress = said.findLastIndex(
-    entry => entry.data.type === 'actor' && entry.data.level === 'report' && entry.stage !== null && entry.stage !== 'prepare' && entry.stage !== 'publish',
-  )
-  return said.slice(progress + 1).filter(entry => entry.data.factory === what).length
+  return said.slice(said.findLastIndex(reported) + 1).filter(entry => entry.data.factory === what).length
 }
+
+/** A stage of a task's line ended with its report. */
+const reported = (entry: { stage: string | null; data: Said }) =>
+  entry.data.type === 'actor' && entry.data.level === 'report' && entry.stage !== null && entry.stage !== 'prepare' && entry.stage !== 'publish'
+
+/**
+ * How often the factory has run a failed task again since the task last got further. A stage that ends with its
+ * report gets the task further, except the stage that had reported last when the task was first run again: where
+ * the failure comes after that report (the changes cannot be taken for the review), running the task again runs
+ * that stage again, which reports again and fails again, and its report says nothing of getting anywhere.
+ */
+function retried(task: Task): number {
+  let count = 0
+  let last: string | null = null
+  let stuck: string | null = null
+  for (const entry of saidOf(task.id)) {
+    if (entry.data.factory === 'retry') {
+      if (count === 0) stuck = last
+      count++
+    } else if (reported(entry)) {
+      if (count === 0 || entry.stage !== stuck) count = 0
+      last = entry.stage
+    }
+  }
+  return count
+}
+
+/** The factory stopped the task with its goal, and has done nothing with it since: it is run again when the goal goes on. */
+const stoppedWithGoal = (task: Task) => saidOf(task.id).findLast(entry => entry.data.factory)?.data.factory === 'stop'
 
 /** Whether a task's last failure is old enough to try again. */
 const cooled = (task: Task) => Date.now() - Date.parse(task.updated_at) >= RETRY_AFTER
@@ -143,10 +169,18 @@ export function readRun(
   const section = (key: string) => sections[form.findIndex(entry => entry.key === key)]
   const checks = section('conditions')
   const list = section('tasks')
+  // A name that was given already is given once: the second of two conditions or tasks of one name gets the next free one.
+  const named = new Set<string>()
+  const once = (letter: string, wanted: string) => {
+    let name = wanted
+    for (let number = 1; named.has(name); number++) name = `${letter}${number}`
+    named.add(name)
+    return name
+  }
   const conditions = (checks?.type === 'checks' ? checks.value : [])
     .filter(entry => entry.command.trim())
     .map((entry, index) => ({
-      id: `C${NAMED.exec(entry.command)?.[1] ?? index + 1}`,
+      id: once('C', `C${NAMED.exec(entry.command)?.[1] ?? index + 1}`),
       text: entry.command.replace(NAMED, '').trim(),
       result: entry.result,
     }))
@@ -163,14 +197,40 @@ export function readRun(
       .trim()
     return [
       {
-        key: key ?? `T${index + 1}`,
+        key: once('T', key ?? `T${index + 1}`),
         title: title.slice(0, 100) || `Task ${index + 1}`,
         request: rest.join('\n').trim() || title,
         after: [...(after ?? '').matchAll(/T\s*(\d+)/gi)].map(match => `T${match[1]}`),
       },
     ]
   })
+  // A task that comes after itself, straight or by way of others, would never start, and its round never end: the
+  // entry that closes such a circle is left out.
+  const byKey = new Map(tasks.map(task => [task.key, task]))
+  const leadsTo = (from: string, to: string, seen = new Set<string>()): boolean => {
+    if (from === to) return true
+    if (seen.has(from)) return false
+    seen.add(from)
+    return (byKey.get(from)?.after ?? []).some(next => leadsTo(next, to, seen))
+  }
+  for (const task of tasks) task.after = [...new Set(task.after)].filter(key => !leadsTo(key, task.key))
   return { conditions, tasks }
+}
+
+/**
+ * Whether a planned task will never start: a task it comes after was given up, or will never start itself. One of
+ * a circle of tasks that come after each other never starts either (a plan from before such circles were taken
+ * out as the report is read).
+ */
+function barred(planned: Planned, round: Planned[], taskOf: (planned: Planned) => Task | undefined, seen = new Set<string>()): boolean {
+  if (planned.task) return false
+  return planned.after.some(key => {
+    const before = round.find(other => other.key === key)
+    if (!before) return false
+    if (seen.has(key)) return true
+    const task = taskOf(before)
+    return task ? dropped(task) : barred(before, round, taskOf, new Set([...seen, key]))
+  })
 }
 
 /** The report a goal's run last handed in, read. */
@@ -238,6 +298,15 @@ function failedChecks(task: Task): string[] {
   return sections.flatMap(section => (section.type === 'checks' ? section.value.filter(entry => entry.result === 'failed').map(entry => entry.command) : []))
 }
 
+/**
+ * How often in a row the checks of a task's pull request could not be asked for. That is no answer about the
+ * checks (GitHub did not answer, the network was away for a moment): they are asked for again at the next looks,
+ * this many times, before it is taken for one. Kept for the time the server runs; after a restart it is asked anew.
+ */
+const unasked = new Map<string, number>()
+
+const ASK_AGAIN = 5
+
 /** Merge a task's pull request. `waiting` while its checks run; `failed` when it cannot be merged, with why in the task's record. */
 async function merge(task: Task): Promise<'merged' | 'waiting' | 'failed'> {
   const url = task.pr_url!
@@ -247,6 +316,15 @@ async function merge(task: Task): Promise<'merged' | 'waiting' | 'failed'> {
   if (checks.code === 8) return 'waiting'
   const none = /no checks reported/i.test(`${checks.stdout}\n${checks.stderr}`)
   if (none && Date.now() - Date.parse(task.updated_at) < SETTLE) return 'waiting'
+  // gh lists the checks one to a line, its parts set apart by tabs; an error of its own lists none.
+  if (checks.code !== 0 && !none && !checks.stdout.includes('\t')) {
+    const times = (unasked.get(task.id) ?? 0) + 1
+    if (times < ASK_AGAIN) {
+      unasked.set(task.id, times)
+      return 'waiting'
+    }
+  }
+  unasked.delete(task.id)
   if (checks.code !== 0 && !none) {
     const output = (checks.stdout.trim() || checks.stderr.trim()).slice(0, 1500)
     act(
@@ -358,7 +436,14 @@ async function attend(task: Task, settings: AutomaticSettings, room: Room): Prom
   // Its node is away, as every node is for a moment after the server starts: looked at again when it is back.
   if (!reachable(task)) return 'pending'
   if (task.status === 'failed') {
-    if (stoppedByOperator(task) || since(task, 'retry') >= RETRIES) return 'operator'
+    // Stopped with its goal, which goes on now: the stop may have reached it only after the goal was told to.
+    if (stoppedByOperator(task) && stoppedWithGoal(task)) {
+      if (room.over) return 'held'
+      act(task, 'resume', both('ファクトリーを再開したので、もう一度実行します', 'The factory goes on, so it is run again'))
+      start(task.id)
+      return 'going'
+    }
+    if (stoppedByOperator(task) || retried(task) >= RETRIES) return 'operator'
     if (room.over) return 'held'
     if (!cooled(task)) return 'pending'
     act(task, 'retry', both('失敗したので、ファクトリーがもう一度実行します', 'It failed, so the factory runs it again'))
@@ -438,7 +523,12 @@ async function step(goalId: string): Promise<void> {
   if (moving(current)) return work(goal)
   if (current.status === 'discarded') return rest(goal, 'stopped', both('ファクトリーの実行が破棄されました。', "The factory's run was discarded."))
   if (current.status === 'failed') {
-    if (!stoppedByOperator(current) && since(current, 'retry') < RETRIES) {
+    if (stoppedByOperator(current) && stoppedWithGoal(current)) {
+      act(current, 'resume', both('ファクトリーを再開したので、もう一度実行します', 'The factory goes on, so it is run again'))
+      start(current.id)
+      return work(goal)
+    }
+    if (!stoppedByOperator(current) && retried(current) < RETRIES) {
       if (!cooled(current)) return work(goal)
       act(current, 'retry', both('失敗したので、もう一度実行します', 'It failed, so it is run again'))
       start(current.id)
@@ -563,14 +653,21 @@ async function step(goalId: string): Promise<void> {
   const today = listTasks()
     .filter(task => task.goal && dayOf(task.updated_at) === dayOf(Date.now()))
     .reduce((sum, task) => sum + task.cost_usd, 0)
+  // Let go on by the operator, it may cost as much again: the limit is held against what it has cost since then.
+  const from = Math.max(0, ...goal.rounds.map(entry => entry.from ?? 0))
   const over =
-    spent >= settings.limits.goal_cost
+    spent - from >= settings.limits.goal_cost
       ? {
           status: 'stopped' as const,
-          why: both(
-            `料金の上限（$${settings.limits.goal_cost}）に届きました（$${spent.toFixed(2)}）。`,
-            `The cost limit of $${settings.limits.goal_cost} was reached ($${spent.toFixed(2)}).`,
-          ),
+          why: from
+            ? both(
+                `料金の上限（$${settings.limits.goal_cost}）に、再開してからまた届きました（再開してから $${(spent - from).toFixed(2)}、合わせて $${spent.toFixed(2)}）。`,
+                `The cost limit of $${settings.limits.goal_cost} was reached again since it was let go on ($${(spent - from).toFixed(2)} since then, $${spent.toFixed(2)} in all).`,
+              )
+            : both(
+                `料金の上限（$${settings.limits.goal_cost}）に届きました（$${spent.toFixed(2)}）。`,
+                `The cost limit of $${settings.limits.goal_cost} was reached ($${spent.toFixed(2)}).`,
+              ),
         }
       : today >= settings.limits.daily_cost
         ? {
@@ -615,20 +712,13 @@ async function step(goalId: string): Promise<void> {
   tasks = tasksOfGoal(goalId)
   const byKey = new Map(mine().map(planned => [planned.key, planned]))
   /** It will never start: a task it comes after was given up, or will never start itself. */
-  const barred = (planned: Planned, seen = new Set<string>()): boolean =>
-    !planned.task &&
-    planned.after.some(key => {
-      const before = byKey.get(key)
-      if (!before || seen.has(key)) return false
-      const task = taskOf(before)
-      return task ? dropped(task) : barred(before, new Set([...seen, key]))
-    })
+  const never = (planned: Planned) => barred(planned, mine(), taskOf)
   if (!over) {
     let atWork = tasks.filter(task => !task.role && moving(task)).length
     const open = goal.conditions.filter(condition => !last.passed.includes(condition.id))
     for (const planned of mine()) {
       if (atWork >= settings.limits.parallel) break
-      if (planned.task || barred(planned)) continue
+      if (planned.task || never(planned)) continue
       const before = planned.after.flatMap(key => byKey.get(key) ?? [])
       if (!before.every(other => taskOf(other) && landed(taskOf(other)!))) continue
       const id = make(goal, tasks, {
@@ -643,9 +733,12 @@ async function step(goalId: string): Promise<void> {
 
   if (pending || tasks.some(task => !task.role && moving(task))) return work(goal)
   if (withOperator.length) return rest(goal, 'waiting', waitingFor(withOperator))
+  // A pull request of the round that was just opened is merged at the next look, whatever the goal has cost:
+  // merging costs nothing, and a goal that stopped here would leave a change it approved half landed.
+  if (over && mine().some(planned => taskOf(planned) !== undefined && landing(taskOf(planned)!))) return work(goal)
   if (over) return rest(goal, over.status, over.why)
   // A task waits for its turn (a pull request before it is on its way): looked at again when that changes.
-  if (!mine().every(planned => (taskOf(planned) ? landed(taskOf(planned)!) || dropped(taskOf(planned)!) : barred(planned)))) return work(goal)
+  if (!mine().every(planned => (taskOf(planned) ? landed(taskOf(planned)!) || dropped(taskOf(planned)!) : never(planned)))) return work(goal)
   // Everything of this round is settled: look at the base branch again.
   work(goal)
   make(goal, tasks, { title: runTitle(goal.title, number + 1), prompt: requestOf(goal, tasks), role: 'factory' })
@@ -682,8 +775,13 @@ export function stopGoal(goalId: string): Promise<void> {
     const goal = getGoal(goalId)
     if (!goal || goal.status === 'done' || goal.status === 'stopped') return
     rest(goal, 'stopped', BY_OPERATOR)
-    // A pull request being opened is let finish: half of one helps nobody.
-    for (const task of tasksOfGoal(goalId)) if (moving(task) && task.status !== 'publishing') void stop(task.id)
+    // A pull request being opened is let finish: half of one helps nobody. What is stopped here says so in its
+    // record: it is the factory's to run again when the goal goes on, however late the stop reaches it.
+    for (const task of tasksOfGoal(goalId)) {
+      if (!moving(task) || task.status === 'publishing') continue
+      act(task, 'stop', both('ファクトリーを止めたので、このタスクも止めます', 'The factory was stopped, and this task with it'))
+      void stop(task.id)
+    }
   })
 }
 
@@ -692,11 +790,17 @@ export function resumeGoal(goalId: string): Promise<void> {
   return inTurn(goalId, () => {
     const goal = getGoal(goalId)
     if (goal?.status !== 'stopped') return
-    const rounds = goal.rounds.map((round, index) => (index === goal.rounds.length - 1 ? { ...round, go: true as const } : round))
+    const tasks = tasksOfGoal(goalId)
+    // Past the limit that stopped it: what it has cost up to here no longer counts against what it may cost.
+    const from = tasks.reduce((sum, task) => sum + task.cost_usd, 0)
+    const rounds = goal.rounds.map((round, index) => (index === goal.rounds.length - 1 ? { ...round, go: true as const, from } : round))
     updateGoal(goalId, { status: 'active', reason: null, rounds })
     record('info', 'server', 'goal', both(`${goal.title}: ファクトリーを再開しました`, `${goal.title}: the factory goes on`), { data: { goal: goalId } })
-    const tasks = tasksOfGoal(goalId)
-    for (const task of tasks) if (task.status === 'failed' && stoppedByOperator(task)) start(task.id)
+    for (const task of tasks) {
+      if (task.status !== 'failed' || !stoppedByOperator(task)) continue
+      act(task, 'resume', both('ファクトリーを再開したので、もう一度実行します', 'The factory goes on, so it is run again'))
+      start(task.id)
+    }
     // Its own last run was discarded before it said anything: the round is looked at anew.
     if (tasks.findLast(task => task.role === 'factory')?.status === 'discarded')
       make(goal, tasks, { title: runTitle(goal.title, goal.rounds.length + 1), prompt: requestOf(goal, tasks), role: 'factory' })
@@ -715,11 +819,11 @@ export function closeGoal(goalId: string): Promise<void> {
   })
 }
 
-/** A goal as the pages list it: how it stands, how many of its conditions held in each round, and what it waits for. */
 /** A goal as the page lists it: how it stands, in figures. What each condition and task came to is on the goal's own page. */
-function listed({ plan, rounds, conditions, reason, ...goal }: Goal, tasks = tasksOfGoal(goal.id)) {
+function listed({ plan, rounds, conditions, reason, ...goal }: Goal, settings: AutomaticSettings, tasks = tasksOfGoal(goal.id)) {
   const round = plan.filter(planned => planned.round === rounds.length)
   const byId = new Map(tasks.map(task => [task.id, task]))
+  const taskOf = (planned: Planned) => (planned.task ? byId.get(planned.task) : undefined)
   const merged = (planned: Planned) => Boolean(planned.task && byId.has(planned.task) && landed(byId.get(planned.task)!))
   return {
     ...goal,
@@ -729,12 +833,22 @@ function listed({ plan, rounds, conditions, reason, ...goal }: Goal, tasks = tas
     rounds: rounds.map(round => round.passed.length),
     /** The tasks asked for in the round it is in. */
     planned: round.length,
+    /** The factory carries it through: it has a run of its own, whatever became of that. Without one it is a group of tasks, each the operator's. */
+    carried: tasks.some(task => task.role === 'factory'),
     /**
-     * Those of them that have not been started: each with the tasks it comes after that have not landed yet;
-     * one without any waits only for its turn among the tasks at work.
+     * The tasks of the round the factory has left to the operator, as they stand: a task of a goal that waits for
+     * its review or has failed is otherwise the factory's own to take up, and waits for nobody.
+     */
+    handed: round.flatMap(planned => {
+      const task = taskOf(planned)
+      return task && planned.seen === lookedAt(task, settings) ? [task.id] : []
+    }),
+    /**
+     * Those of them that have not been started and still can be: each with the tasks it comes after that have
+     * not landed yet; one without any waits only for its turn among the tasks at work.
      */
     queued: round
-      .filter(planned => !planned.task)
+      .filter(planned => !planned.task && !barred(planned, round, taskOf))
       .map(planned => ({
         title: planned.title,
         after: planned.after.flatMap(key => round.filter(other => other.key === key && !merged(other)).map(other => other.title)),
@@ -743,7 +857,9 @@ function listed({ plan, rounds, conditions, reason, ...goal }: Goal, tasks = tas
 }
 
 export function goalsForPage() {
-  return listGoals().map(goal => listed(goal))
+  // The definition is read once for all of them: the page asks for this list every few seconds.
+  const settings = automaticOf(loadFactory())
+  return listGoals().map(goal => listed(goal, settings))
 }
 
 /**
@@ -758,19 +874,22 @@ export function goalInFull(id: string) {
   const tasks = tasksOfGoal(id)
   const byId = new Map(tasks.map(task => [task.id, task]))
   const records = new Map(tasks.map(task => [task.id, eventsAfter(task.id, 0)]))
-  const { limits } = automaticOf(loadFactory())
+  const settings = automaticOf(loadFactory())
+  const { limits } = settings
   /** The round a run of the goal's own looked in, or is to look in: its name says so where it has not looked yet. */
   const roundOf = (task: Task) => {
     const looked = goal.rounds.findIndex(round => round.task === task.id)
     return looked >= 0 ? looked + 1 : Number(/ #(\d+)$/.exec(task.title)?.[1] ?? goal.rounds.length + 1)
   }
-  const part = (round: number, title: string, task: Task | undefined, after: string[] = []) => {
+  const part = (round: number, title: string, task: Task | undefined, after: string[] = [], never = false) => {
     const events = task ? records.get(task.id)! : []
     const said = events.map(event => (event.data ?? {}) as Said)
     return {
       round,
       title,
       task: task?.id ?? null,
+      /** Asked for and never to be started: a task it was to come after was given up, or its round ended without it. */
+      barred: never,
       /** A run of the goal's own, and not a task it asked for. */
       own: task?.role === 'factory',
       /** How it stands and what it cost, for a task the page's list no longer has (a discarded one); null and 0 before there is a task. */
@@ -792,7 +911,7 @@ export function goalInFull(id: string) {
   const numbers = [...new Set([...own.map(roundOf), ...goal.plan.map(planned => planned.round)])].sort((one, other) => one - other)
   const asked = new Set(goal.plan.flatMap(planned => (planned.task ? [planned.task] : [])))
   return {
-    goal: listed(goal, tasks),
+    goal: listed(goal, settings, tasks),
     limits: { cost: limits.goal_cost, rounds: limits.goal_rounds },
     /** What all of its runs and tasks cost, as it is held against the limit (discarded ones count), and its own runs of that. */
     cost: {
@@ -820,6 +939,8 @@ export function goalInFull(id: string) {
               planned.title,
               planned.task ? byId.get(planned.task) : undefined,
               planned.task ? [] : planned.after.flatMap(key => round.filter(other => other.key === key && !landedAlready(other)).map(other => other.title)),
+              // In a round that is over, whatever was not started never will be.
+              !planned.task && (number < goal.rounds.length || barred(planned, round, other => (other.task ? byId.get(other.task) : undefined))),
             ),
           ),
         ]

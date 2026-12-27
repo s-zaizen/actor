@@ -106,11 +106,58 @@ describe('fill', () => {
         [{ path: 'src/b.ts', change: '' }],
         [
           { command: 'npm test', result: 'passed', detail: '' },
-          { command: '', result: 'skipped', detail: { ja: '詳細', en: 'Detail' } },
+          { command: '', result: 'passed', detail: { ja: '詳細', en: 'Detail' } },
         ],
       ],
     )
     assert.doesNotThrow(() => markdownOf(filled))
+  })
+
+  it('reads a result written in another word as what it plainly says, and one nobody can read as failed', () => {
+    // A check that passed or could not be made counts as settled: a goal ends on such conditions, and a task is
+    // merged on such checks. A word that says neither must not settle anything.
+    const written = [
+      'passed',
+      'PASS',
+      'Passed with warnings',
+      'ok',
+      'success',
+      true,
+      'failed',
+      'FAIL',
+      'error',
+      'skipped',
+      'n/a',
+      'not run',
+      'pending',
+      'unknown',
+      '',
+      undefined,
+      3,
+    ]
+    const [, , checks] = fill(sections.slice(0, 3), { checks: written.map((result, index) => ({ command: `check ${index}`, result })) })
+    assert.deepEqual(
+      (checks.value as { result: string }[]).map(entry => entry.result),
+      [
+        'passed',
+        'passed',
+        'passed',
+        'passed',
+        'passed',
+        'passed',
+        'failed',
+        'failed',
+        'failed',
+        'skipped',
+        'skipped',
+        'skipped',
+        'failed',
+        'failed',
+        'failed',
+        'failed',
+        'failed',
+      ],
+    )
   })
 
   it('reads what was written as an object of parts as text, the first part as what the others are about', () => {

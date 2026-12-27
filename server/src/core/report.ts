@@ -199,12 +199,24 @@ export function fill(sections: Section[], output: Record<string, unknown>): Fill
       type,
       value: parts.map(entry => ({
         command: plain(entry.command),
-        // A result that is none of the three was not read as passed.
-        result: entry.result === 'passed' || entry.result === 'failed' ? entry.result : ('skipped' as const),
+        result: resultOf(entry.result),
         detail: words(entry.detail),
       })),
     }
   })
+}
+
+/**
+ * A check's result as it was written. An agent that is not held to the form may write another word for one of the
+ * three ("pass", "FAILED", "n/a"): what plainly says one of them is read as that. Anything else is read as failed:
+ * a check that passed or could not be made counts as settled by whoever reads the report, and a word nobody can
+ * read must not settle anything.
+ */
+function resultOf(value: unknown): 'passed' | 'failed' | 'skipped' {
+  const word = typeof value === 'string' ? value.trim().toLowerCase() : value === true ? 'passed' : ''
+  if (/^(pass|ok(ay)?\b|success|succeed|green\b|fine\b)/.test(word)) return 'passed'
+  if (/^(skip|n\/?a\b|not (run|checked|applicable)\b|could not be checked)/.test(word)) return 'skipped'
+  return 'failed'
 }
 
 /** One part of something an agent wrote where a text belongs, as text: a number as it reads, what has parts of its own as JSON. */

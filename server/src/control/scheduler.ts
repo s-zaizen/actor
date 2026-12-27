@@ -169,10 +169,12 @@ export const progressOf = (taskId: string) => progressNow.get(taskId) ?? ''
 function relay(taskId: string, github: string, message: Upstream): void {
   switch (message.type) {
     case 'event': {
-      const data = message.data as { type?: string; refused?: Place; text?: Localized } | null
+      const data = message.data as { type?: string; refused?: Place; text?: Localized; failed?: boolean; error?: unknown; message?: { model?: string } } | null
       if (data?.type === 'actor' && data.refused) refusals.set(taskId, { place: data.refused, why: data.text ?? '' })
-      // The task that tries a held place got an answer there: the place takes calls again.
-      if (holds.size && data?.type === 'assistant') {
+      // The task that tries a held place got an answer there: the place takes calls again. What stands in an
+      // answer's place to say that the call failed is none: pi's last message of a refused call, and the one
+      // Claude Code writes itself, in no model's name.
+      if (holds.size && data?.type === 'assistant' && !data.failed && !data.error && data.message?.model !== '<synthetic>') {
         const task = getTask(taskId)
         const place = task && placeAt(task, message.stage)
         if (place && holds.get(place)?.trial === taskId) release(place)

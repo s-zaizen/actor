@@ -398,12 +398,38 @@ const wellFormed = (proposal: Proposal): boolean =>
   Array.isArray(proposal.edits) &&
   proposal.edits.every(edit => typeof edit?.old === 'string' && typeof edit?.new === 'string')
 
+/**
+ * An edit as it fits a text: as it was written where what it replaces stands in the text exactly once. The model
+ * is shown a repository's instructions inside a YAML block, a few spaces in, and a piece of several lines copied
+ * from there carries those spaces on every line: where the edit does not fit as written, it is tried with that
+ * much indentation taken off both of its sides.
+ */
+function fitted(text: string, edit: Edit): Edit | undefined {
+  const fits = (old: string) => old !== '' && text.split(old).length === 2
+  if (fits(edit.old)) return edit
+  const depths = edit.old
+    .split('\n')
+    .slice(1)
+    .filter(line => line.trim())
+    .map(line => /^ */.exec(line)![0].length)
+  for (let depth = depths.length ? Math.min(...depths) : 0; depth > 0; depth--) {
+    const out = (piece: string) =>
+      piece
+        .split('\n')
+        .map(line => line.replace(new RegExp(`^ {1,${depth}}`), ''))
+        .join('\n')
+    if (fits(out(edit.old))) return { old: out(edit.old), new: out(edit.new) }
+  }
+  return undefined
+}
+
 /** The edits made to a text, each replacing what stands in it exactly once; nothing where one does not fit, or where they change nothing. */
-function rewritten(text: string, edits: Edit[]): string | undefined {
+export function rewritten(text: string, edits: Edit[]): string | undefined {
   let now = text
   for (const edit of edits) {
-    if (!edit.old || now.split(edit.old).length !== 2) return undefined
-    now = now.replace(edit.old, () => edit.new)
+    const fit = fitted(now, edit)
+    if (!fit) return undefined
+    now = now.replace(fit.old, () => fit.new)
   }
   return now.trim() && now !== text ? now : undefined
 }

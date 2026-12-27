@@ -412,6 +412,8 @@ async function run(task: Task, stage: string, prompt: string, call: Call, told: 
         emit(task.id, stage, {
           type: 'assistant',
           parent_tool_use_id: null,
+          // pi ends a call that failed (one the provider refused, among them) with a message of the model's that says so.
+          ...(ended.error ? { failed: true as const } : {}),
           message: {
             id: message.responseId ?? `${session}-${began}-${turns}`,
             model: model.name,

@@ -79,6 +79,8 @@ export interface Round {
   skipped: string[]
   /** The operator let the goal go on after this round although a limit had stopped it there. */
   go?: true
+  /** What the goal had cost when it was let go on: the cost limit is held against what it has cost since. */
+  from?: number
 }
 
 /** A task a goal's run asked for: its request, the planned tasks that have to land before it, and the task made from it. */

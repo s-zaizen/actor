@@ -32,6 +32,8 @@ export interface Began {
 export interface Answer {
   type: 'assistant'
   parent_tool_use_id: string | null
+  /** The call failed, and this says so in an answer's place: the model said nothing. */
+  failed?: true
   message: { id: string; model: string; role: 'assistant'; usage: Usage; content: Block[] }
 }
 

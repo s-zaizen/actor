@@ -146,3 +146,58 @@ describe('a place that refuses calls for its account', () => {
     assert.deepEqual(factory.notUnderstood(), [])
   })
 })
+
+/**
+ * The same on pi, which ends a call that failed with a message of the model's that says so: that message is no
+ * answer of the place's, and the task that tries must not end the hold with it.
+ */
+describe('a place that refuses the task that tries, on pi', () => {
+  let factory: Factory
+
+  const KEY = 'sk-or-v1-standin'
+  const REFUSAL = '402: {"message":"This request requires more credits, or fewer max_tokens.","code":402}'
+  const MODEL = 'openrouter/acme/coder-1'
+  const post = (path: string, body: unknown = {}) => factory.api(path, { method: 'POST', body })
+  const journal = async () => ((await factory.api('/api/journal')).body.entries as { kind: string; level: string; text: { en: string } }[]).reverse()
+  const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+  /** How often pi was asked for a stage of a task. */
+  const asked = (id: string) =>
+    factory.calls('pi').filter(call => call.cwd.includes(`/work/${id}/`) && call.kind !== 'catalog' && call.kind !== 'recipe').length
+
+  before(async () => {
+    factory = await Factory.start({
+      repositories: { 'acme/app': { 'README.md': '# app\n' } },
+      env: { CLAUDE_CODE_OAUTH_TOKEN: '', ACTOR_HOLD_TRIAL_SECONDS: '2' },
+    })
+    factory.openrouter({
+      key: KEY,
+      models: { 'acme/coder-1': { name: 'Acme: Coder 1', efforts: ['high', 'medium', 'low'], providers: { swift: { name: 'Swift' } } } },
+    } as never)
+    assert.equal((await post('/api/connections/openrouter', { key: KEY })).status, 200)
+    assert.equal((await post('/api/connections/openrouter', { models: 'acme/coder-1', harness: 'pi' })).status, 200)
+    // The recipe is written, and every call after it is refused.
+    factory.pi([{ stage: 'recipe', cost: 0.01, recipe: { notes: 'A plain repository.' } }, { error: REFUSAL }], [])
+  })
+
+  after(() => factory.stop())
+
+  it('goes on waiting, and starts no other task, when the task let through is refused again', async () => {
+    const waits = (task: Task) => factory.notes(task.id).some(note => note.includes('Waiting: calls to OpenRouter are refused'))
+    const first = await factory.until((await factory.request('app', 'Say it in bold.', { model: MODEL })).id, task => task.status === 'queued' && waits(task))
+    const second = await factory.until((await factory.request('app', 'Say it in italics.', { model: MODEL })).id, waits)
+    const before = asked(first.id)
+    await sleep(2100)
+    // Anything that has the line looked at again will do.
+    const third = await factory.request('app', 'Say it underlined.', { model: MODEL })
+    await factory.eventually(() => asked(first.id) > before, 'the first task to be let through to try')
+    await factory.until(first.id, task => task.status === 'queued' && asked(task.id) > before)
+    // Long enough for a task that was wrongly let go on to have been started.
+    await sleep(1500)
+    assert.deepEqual(
+      (await journal()).filter(entry => entry.kind === 'hold').map(entry => [entry.level, entry.text.en.split(' (')[0]]),
+      [['error', 'Calls to OpenRouter are refused, so the tasks that ask there wait']],
+    )
+    assert.deepEqual([asked(second.id), asked(third.id)], [0, 0])
+    for (const task of [first, second, third]) assert.equal((await factory.task(task.id)).status, 'queued')
+  })
+})

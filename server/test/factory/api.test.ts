@@ -89,6 +89,9 @@ describe("the page's API", () => {
           conditions: 0,
           rounds: [],
           planned: 0,
+          // The factory carries it through, and has left none of its tasks to the operator.
+          carried: true,
+          handed: [],
           queued: [],
           created_at: '',
           updated_at: '',

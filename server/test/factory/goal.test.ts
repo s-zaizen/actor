@@ -87,6 +87,9 @@ describe('a goal', () => {
         'acme/limits': { 'README.md': '# limits\n' },
         'acme/halt': { 'README.md': '# halt\n' },
         'acme/again': { 'README.md': '# again\n' },
+        'acme/halted': { 'README.md': '# halted\n' },
+        'acme/stuck': { 'README.md': '# stuck\n' },
+        'acme/odd': { 'README.md': '# odd\n' },
       },
       // A pull request without checks is merged at once here; a real one is given a minute to show that it has some.
       // What failed is tried again at once; a real factory waits half a minute for what stood in the way to pass.
@@ -539,11 +542,21 @@ describe('a goal', () => {
 
   it('starts nothing more once it has cost what a goal may cost', async () => {
     await set({ limits: { goal_cost: 0.01 } })
-    factory.claude([round([['C1: c.txt is there | check: ls c.txt', 'failed']], ['T1 | Add c | after: none\nAdd c.txt.'])])
+    factory.claude([
+      round([['C1: c.txt is there | check: ls c.txt', 'failed']], ['T1 | Add c | after: none\nAdd c.txt.']),
+      { stage: 'implement', write: { 'c.txt': 'c\n' } },
+    ])
     const id = await start('limits', 'Add one more file.')
-    const goal = await untilGoal(id, 'stopped')
+    let goal = await untilGoal(id, 'stopped')
     assert.match(english(goal.reason), /^The cost limit of \$0\.01 was reached \(\$0\.\d\d\)\.$/)
     assert.equal((await parts(id)).length, 1)
+    // Told to go on, it goes on past the limit: the task the round asked for is carried out and merged. What that
+    // costs is held against the limit anew, and stops it again before its next look.
+    assert.equal((await factory.api(`/api/goals/${id}/resume`, { method: 'POST', body: {} })).status, 200)
+    goal = await untilGoal(id, found => found.status === 'stopped' && english(found.reason) !== english(goal.reason))
+    assert.match(english(goal.reason), /^The cost limit of \$0\.01 was reached again since it was let go on \(\$0\.\d\d since then, \$0\.\d\d in all\)\.$/)
+    const [, carried, ...more] = await parts(id)
+    assert.deepEqual([carried.title, carried.pr_state, more.length], ['Add c', 'merged', 0])
     // Stopped, it can be ended as it is: it is then no longer one that is worked on, and cannot be gone on with.
     assert.equal((await factory.api(`/api/goals/${id}/close`, { method: 'POST', body: {} })).status, 200)
     const ended = await goalOf(id)
@@ -567,6 +580,22 @@ describe('a goal', () => {
     assert.equal(notes.filter(note => note.startsWith('error publish:')).length, 1)
     assert.equal(task.pr_state, 'merged')
     assert.equal(factory.remote('acme/limits').read('main', 'f.txt'), 'f\n')
+  })
+
+  it("asks again for a pull request's checks when they could not be asked for, and takes only a check that failed for one", async () => {
+    factory.claude([
+      round([['C1: h.txt is there | check: ls h.txt', 'failed']], ['T1 | Add h | after: none\nAdd h.txt.']),
+      { stage: 'implement', write: { 'h.txt': 'h\n' } },
+      round([['C1: h.txt is there', 'passed']], []),
+    ])
+    // GitHub does not answer twice: that says nothing about the checks.
+    factory.standins.break('gh pr checks', { times: 2, message: 'error connecting to api.github.com' })
+    const id = await start('limits', 'Add h.')
+    await untilGoal(id, 'done')
+    const [, task] = await parts(id)
+    assert.equal(task.pr_state, 'merged')
+    assert.ok(!factory.notes(task.id).some(note => note.includes('checks did not pass')))
+    assert.equal(factory.remote('acme/limits').read('main', 'h.txt'), 'h\n')
   })
 
   it('runs a failed task again twice where it failed, and twice again where it fails later', async () => {
@@ -612,6 +641,92 @@ describe('a goal', () => {
     assert.equal((await factory.api(`/api/goals/${id}/resume`, { method: 'POST', body: {} })).status, 200)
     await untilGoal(id, 'done')
     assert.equal(factory.remote('acme/halt').read('main', 'd.txt'), 'd\n')
+  })
+
+  it('runs a task again that it stopped with the goal, however late the stop reaches the task', async () => {
+    factory.claude([
+      round([['C1: d.txt is there | check: ls d.txt', 'failed']], ['T1 | Add d | after: none\nAdd d.txt.']),
+      { stage: 'implement', times: 1, hold: 'never' },
+      { stage: 'implement', write: { 'd.txt': 'd\n' } },
+      round([['C1: d.txt is there', 'passed']], []),
+    ])
+    const id = await start('halted', 'Add a file.')
+    const task = await part(id, 2, 'running')
+    await factory.eventually(() => factory.stages(task.id).some(call => call.kind === 'implement'), 'the task to be at work')
+    // Told to go on at once: the task has not ended yet, and fails as stopped only after the goal is at work again.
+    assert.equal((await factory.api(`/api/goals/${id}/stop`, { method: 'POST', body: {} })).status, 200)
+    assert.equal((await factory.api(`/api/goals/${id}/resume`, { method: 'POST', body: {} })).status, 200)
+    await untilGoal(id, 'done')
+    const notes = factory.notes(task.id)
+    assert.ok(notes.some(note => note.includes('The factory was stopped, and this task with it')))
+    assert.equal(notes.filter(note => note.includes('The factory goes on, so it is run again')).length, 1)
+    // A stop is no failure: none of the tries a failed task has was spent on it.
+    assert.ok(!notes.some(note => note.includes('It failed, so the factory runs it again')))
+    assert.equal(factory.remote('acme/halted').read('main', 'd.txt'), 'd\n')
+  })
+
+  it('runs a task again twice and no more where it fails after its last stage has reported', async () => {
+    factory.claude([
+      round([['C1: a.txt is there | check: ls a.txt', 'failed']], ['T1 | Add a | after: none\nAdd a.txt.']),
+      // A folder with a repository of its own that has no commit: the changes cannot be taken for the review.
+      {
+        stage: 'implement',
+        times: 1,
+        write: { 'a.txt': 'a\n', 'sub/.git/HEAD': 'ref: refs/heads/main\n', 'sub/.git/objects/keep': '', 'sub/.git/refs/keep': '' },
+      },
+    ])
+    const id = await start('stuck', 'Add a file.')
+    const goal = await untilGoal(id, 'waiting')
+    assert.equal(english(goal.reason), 'failed: Add a')
+    const [, task] = await parts(id)
+    // The last stage reported again each time it was run again: that is no getting further, and gives no new tries.
+    assert.equal(factory.notes(task.id).filter(note => note.includes('It failed, so the factory runs it again')).length, 2)
+    assert.equal((await factory.api(`/api/goals/${id}/stop`, { method: 'POST', body: {} })).status, 200)
+  })
+
+  it('reads a run that names two tasks alike, has tasks come after each other, or writes a result in another word', async () => {
+    factory.claude([
+      round(
+        [
+          // Neither of the three words: read as what they plainly say, and never as "could not be checked".
+          ['C1: a.txt is there | check: ls a.txt', 'fail' as Result],
+          ['C1: b.txt is there | check: ls b.txt', 'FAILED' as Result],
+        ],
+        // Two under one name, each after the other: both are made, and neither waits for the other for good.
+        ['T1 | Add a | after: T2\nAdd a.txt.', 'T1 | Add b | after: T1\nAdd b.txt.'],
+      ),
+      { stage: 'implement', times: 1, write: { 'a.txt': 'a\n' } },
+      { stage: 'implement', times: 1, write: { 'b.txt': 'b\n' } },
+      round(
+        [
+          ['C1: a.txt is there', 'passed'],
+          ['C2: b.txt is there', 'Pass' as Result],
+        ],
+        [],
+      ),
+    ])
+    const id = await start('odd', 'Add two files.')
+    const goal = await untilGoal(id, 'done')
+    // Two conditions, none of which held at first; a goal that read "fail" as not checked would have ended there.
+    assert.deepEqual([goal.conditions, goal.rounds], [2, [0, 2]])
+    const full = (await factory.api<any>(`/api/goals/${id}`)).body
+    assert.deepEqual(
+      full.conditions.map((condition: any) => [condition.id, condition.results]),
+      [
+        ['C1', ['failed', 'passed']],
+        ['C2', ['failed', 'passed']],
+      ],
+    )
+    const made = full.parts.filter((entry: any) => !entry.own)
+    assert.deepEqual(
+      made.map((entry: any) => [entry.round, entry.title, entry.barred]),
+      [
+        [1, 'Add a', false],
+        [1, 'Add b', false],
+      ],
+    )
+    assert.equal(new Set(made.map((entry: any) => entry.task)).size, 2)
+    assert.deepEqual([factory.remote('acme/odd').read('main', 'a.txt'), factory.remote('acme/odd').read('main', 'b.txt')], ['a\n', 'b\n'])
   })
 
   it('asked nothing of the stand-ins that they do not know', () => {

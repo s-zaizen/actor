@@ -5,7 +5,20 @@ import { addEvent, addImprovement, createTask, getImprovement, listLogs, updateT
 import { factoryText, resetFactory, saveFactoryText } from '../../src/control/definition.ts'
 import { measureOf, watchOf } from '../../src/control/effect.ts'
 import { set } from '../../src/control/events.ts'
-import { apply, consider, improvements, lastLook, lookOnRecord, reject, standing, stageLines, startLook, stopLook, waiting } from '../../src/control/improve.ts'
+import {
+  apply,
+  consider,
+  improvements,
+  lastLook,
+  lookOnRecord,
+  reject,
+  rewritten,
+  standing,
+  stageLines,
+  startLook,
+  stopLook,
+  waiting,
+} from '../../src/control/improve.ts'
 import { record } from '../../src/control/journal.ts'
 import { claudeToken } from '../../src/core/credentials.ts'
 import { inLanguage } from '../../src/core/i18n.ts'
@@ -631,5 +644,28 @@ describe('the figure a change is measured by', () => {
       before: { value: 1, count: 1 },
       after: { value: 2, count: 1 },
     })
+  })
+})
+
+describe('an edit to instructions', () => {
+  const text = 'Check the change.\n\n- Run the tests.\n  - With coverage.\n- Read the diff.\n'
+
+  it('replaces what stands in them exactly once, and is nothing where it does not fit or changes nothing', () => {
+    assert.equal(rewritten(text, [{ old: 'Run the tests.', new: 'Run the tests twice.' }]), text.replace('Run the tests.', 'Run the tests twice.'))
+    assert.equal(rewritten(text, [{ old: 'Run the linter.', new: 'Run it.' }]), undefined)
+    assert.equal(rewritten(text, [{ old: '- ', new: '* ' }]), undefined)
+    assert.equal(rewritten(text, [{ old: 'Read the diff.', new: 'Read the diff.' }]), undefined)
+  })
+
+  it('fits a piece of several lines that was copied with the indentation it was shown in', () => {
+    // The model reads the instructions inside a YAML block, six spaces in, and copies them as it sees them.
+    const shown = (piece: string) => piece.replaceAll('\n', '\n      ')
+    const made = rewritten(text, [{ old: shown('- Run the tests.\n  - With coverage.'), new: shown('- Run the tests.\n  - With coverage.\n  - Twice.') }])
+    assert.equal(made, 'Check the change.\n\n- Run the tests.\n  - With coverage.\n  - Twice.\n- Read the diff.\n')
+    // The indentation the instructions have themselves stays as it is.
+    assert.equal(
+      rewritten(text, [{ old: '      - Run the tests.\n        - With coverage.', new: '      - Run them.\n        - With coverage.' }]),
+      text.replace('Run the tests.', 'Run them.'),
+    )
   })
 })
