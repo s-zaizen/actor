@@ -9,7 +9,9 @@ import {
   saveFactory,
   saveFactoryText,
   shippedStages,
+  shippedTemplate,
   shippedWorkflow,
+  writtenTemplate,
 } from '../definition.ts'
 import { lookAgain } from '../goals.ts'
 import { listModels } from '../models.ts'
@@ -55,6 +57,8 @@ routes.get('/api/config', c => {
       // The stages its tasks go through, and whether that is a line of its own.
       stages: stagesOf(factory, name),
       ownStages: Boolean(repo.stages?.length),
+      // Its line as the definition has it: a stage of the factory by its ID, or a stage of its own; null where it has none of its own.
+      line: repo.stages?.length ? repo.stages : null,
       // The line its pull requests' descriptions are signed with; empty for none.
       pr_label: labelOf(repo) ?? '',
       // What runs beside it, once its first task has worked that out.
@@ -79,6 +83,11 @@ routes.get('/api/config', c => {
     workflow: factoryStage(factory),
     workflowOwn: Boolean(factory.automatic?.workflow),
     workflowShipped: shippedWorkflow(),
+    // The design template a goal with screens starts from: this definition's own, or the shipped one.
+    template: writtenTemplate(factory),
+    templateShipped: shippedTemplate(),
+    // Whether the template is given at all. It is not until it is turned on: off, it is kept as it is written.
+    design: factory.automatic?.design === true,
     signedIn: Boolean(claudeToken()),
     // Saved from the settings page, as opposed to read from factory.yaml.
     custom: factoryIsCustom(),
@@ -136,9 +145,47 @@ function ownWorkflow(stage: Stage): Stage | undefined {
   return JSON.stringify(own) === JSON.stringify(shippedWorkflow()) ? undefined : own
 }
 
+/** A stage as the page sent it, as the definition keeps one: the factory's, or one of a repository's own. */
+const stageWritten = (stage: Stage): Stage => ({
+  id: stage.id,
+  // A title comes as one text or as a map of the languages, and is kept as it came.
+  title: mapped(readLocalized(stage.title), text => text.trim()),
+  prompt: stage.prompt,
+  ...(stage.report?.length ? { report: stage.report.map(section => ({ ...section, title: mapped(readLocalized(section?.title), text => text.trim()) })) } : {}),
+  ...(stage.log?.length ? { log: stage.log.map(line => ({ ...line, title: mapped(readLocalized(line?.title), text => text.trim()) })) } : {}),
+  // The stage's model, effort and harness as the page chose them; its conditions as the page was given them.
+  ...flowOf(stage),
+})
+
+/**
+ * A repository's line as the page sent it: a stage of the factory by its ID, or a stage of the repository's own.
+ * None where it names the factory's stages one for one, in their order: such a line says nothing, and goes with
+ * the factory's as those change.
+ */
+function lineWritten(line: (string | Stage)[] | null, stages: Stage[]): (string | Stage)[] | undefined {
+  const entries: (string | Stage)[] = []
+  for (const entry of line ?? []) {
+    if (typeof entry === 'string') {
+      if (entry.trim()) entries.push(entry.trim())
+    } else if (entry && typeof entry === 'object') entries.push(stageWritten(entry))
+  }
+  const same = entries.length === stages.length && entries.every((entry, at) => entry === stages[at].id)
+  return entries.length === 0 || same ? undefined : entries
+}
+
 routes.post('/api/factory', async c => {
   const body = (await c.req.json()) as {
-    repositories?: { name?: string; github?: string; base?: string; pr_template?: string; pr_title?: string; pr_branch?: string; pr_label?: string }[]
+    repositories?: {
+      name?: string
+      github?: string
+      base?: string
+      pr_template?: string
+      pr_title?: string
+      pr_branch?: string
+      pr_label?: string
+      /** Its line: a stage of the factory by its ID, or one of its own; `null` for the factory's line. A page that does not edit lines sends none, and the line stays. */
+      line?: (string | Stage)[] | null
+    }[]
     model?: string | null
     effort?: string | null
     harness?: string | null
@@ -149,7 +196,12 @@ routes.post('/api/factory', async c => {
     automatic?: AutomaticSettings
     /** The workflow of a goal's own run; `null` for the shipped one again. */
     workflow?: Stage | null
+    /** The design template; `null` for the shipped one again, empty for none. */
+    template?: string | null
+    /** Whether the template is given; a page that does not know of the switch sends none, and it stays as it is. */
+    design?: boolean
   }
+  const stages = (body.stages ?? []).map(stageWritten)
   const repositories: Factory['repositories'] = {}
   const before = loadFactory()
   for (const entry of body.repositories ?? []) {
@@ -193,16 +245,30 @@ routes.post('/api/factory', async c => {
       ...(entry.pr_template?.trim() ? { pr_template: entry.pr_template.trim() } : {}),
       ...(entry.pr_title?.trim() ? { pr_title: entry.pr_title.trim() } : {}),
       ...(entry.pr_branch?.trim() ? { pr_branch: entry.pr_branch.trim() } : {}),
-      // The rows of the page do not edit a repository's own stages; they stay as the definition has them.
-      ...(repositoryOf(before, name)?.github === github && before.repositories[name].stages ? { stages: before.repositories[name].stages } : {}),
+      // A page from before a repository's line could be edited sends none: it stays as the definition has it.
+      ...(entry.line === undefined
+        ? repositoryOf(before, name)?.github === github && before.repositories[name].stages
+          ? { stages: before.repositories[name].stages }
+          : {}
+        : lineWritten(entry.line, stages)
+          ? { stages: lineWritten(entry.line, stages) }
+          : {}),
       ...(label === '' ? { pr_label: false as const } : label && label !== PR_LABEL ? { pr_label: label } : {}),
     }
   }
   // A page loaded before goals had settings sends none, and one from before a goal's run had a
   // workflow to edit sends none of that: either stays as the definition has it.
-  const { workflow: keptWorkflow, ...keptSettings } = before.automatic ?? {}
+  const { workflow: keptWorkflow, template: keptTemplate, design: keptDesign, ...keptSettings } = before.automatic ?? {}
   const workflow = body.workflow === undefined ? keptWorkflow : body.workflow === null ? undefined : ownWorkflow(body.workflow)
-  const settings = { ...(body.automatic ? automaticWritten(body.automatic) : keptSettings), ...(workflow ? { workflow } : {}) }
+  // The template is written down only where it is not the shipped one: a definition that changes nothing of it goes with the shipped one as that changes.
+  const template =
+    body.template === undefined ? keptTemplate : body.template === null || body.template.trim() === shippedTemplate() ? undefined : body.template.trim()
+  const settings = {
+    ...(body.automatic ? automaticWritten(body.automatic) : keptSettings),
+    ...(workflow ? { workflow } : {}),
+    ...(template !== undefined ? { template } : {}),
+    ...((body.design === undefined ? keptDesign === true : body.design) ? { design: true as const } : {}),
+  }
   const automatic = Object.keys(settings).length ? settings : undefined
   const factory: Factory = {
     repositories,
@@ -216,18 +282,7 @@ routes.post('/api/factory', async c => {
     // A page loaded before self improvement had settings sends none: they stay as the definition has them.
     ...((body.improve ? written(body.improve) : before.improve) ? { improve: body.improve ? written(body.improve) : before.improve } : {}),
     ...(automatic ? { automatic } : {}),
-    // A title comes as one text or as a map of the languages, and is kept as it came.
-    stages: (body.stages ?? []).map(stage => ({
-      id: stage.id,
-      title: mapped(readLocalized(stage.title), text => text.trim()),
-      prompt: stage.prompt,
-      ...(stage.report?.length
-        ? { report: stage.report.map(section => ({ ...section, title: mapped(readLocalized(section?.title), text => text.trim()) })) }
-        : {}),
-      ...(stage.log?.length ? { log: stage.log.map(line => ({ ...line, title: mapped(readLocalized(line?.title), text => text.trim()) })) } : {}),
-      // The stage's model, effort and harness as the page chose them; its conditions as the page was given them.
-      ...flowOf(stage),
-    })),
+    stages,
   }
   const problem = definitionProblem(factory)
   if (problem) return c.json({ error: problem }, 400)

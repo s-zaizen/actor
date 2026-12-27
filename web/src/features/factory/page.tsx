@@ -3,13 +3,13 @@ import { useState } from "react"
 import { Page, ViewTab, ViewTabs } from "@/components/page"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { ConnectionsSection } from "@/features/factory/connections"
-import { DefinitionProvider, LinePanel, RepositoriesPanel, SaveBar, useDefinition, YamlPanel } from "@/features/factory/definition/definition"
+import { DefinitionProvider, LinePanel, SaveBar, useDefinition, YamlPanel } from "@/features/factory/definition/definition"
 import { ImprovePanel } from "@/features/factory/definition/improve"
 import { EquipmentSection } from "@/features/factory/equipment"
 import { NodesSection } from "@/features/factory/nodes"
 import { t } from "@/i18n"
 
-const VIEWS = ["connections", "nodes", "equipment", "repositories", "line", "improve", "yaml"] as const
+const VIEWS = ["connections", "nodes", "equipment", "line", "improve", "yaml"] as const
 type View = (typeof VIEWS)[number]
 const STORED = "actor.factory.view"
 
@@ -26,6 +26,8 @@ export function openOn(view: View): void {
 function remembered(): View {
   try {
     const stored = localStorage.getItem(STORED)
+    // The repositories had a view of their own once: they stand with the workflows now.
+    if (stored === "repositories") return "line"
     if (VIEWS.includes(stored as View)) return stored as View
   } catch {
     // Without storage the first view opens.
@@ -33,7 +35,7 @@ function remembered(): View {
   return "connections"
 }
 
-/** The views of the settings by name; the repositories' carries a mark while one of them waits for the operator. */
+/** The views of the settings by name; the workflows' carries a mark while a repository's environment waits for the operator. */
 function Views() {
   const troubled = useDefinition()?.troubled
   return (
@@ -41,7 +43,7 @@ function Views() {
       {VIEWS.map(view => (
         <ViewTab key={view} value={view}>
           {t(`definition.page.views.${view}`)}
-          {view === "repositories" && troubled && (
+          {view === "line" && troubled && (
             <>
               <span aria-hidden className="size-2 border border-foreground/60 bg-highlight" />
               <span className="sr-only">{t("definition.repositories.waiting")}</span>
@@ -78,9 +80,6 @@ export function FactoryPage() {
           </TabsContent>
           <TabsContent value="equipment">
             <EquipmentSection />
-          </TabsContent>
-          <TabsContent value="repositories">
-            <RepositoriesPanel />
           </TabsContent>
           <TabsContent value="line">
             <LinePanel />

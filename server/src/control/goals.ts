@@ -1,6 +1,6 @@
 import { copyAttachments, removeAttachments } from './attachments.ts'
 import { createTask, eventsAfter, getDiff, getGoal, getTask, listGoals, listTasks, newId, tasksOfGoal, updateGoal, updateTask } from './db.ts'
-import { factoryStage, loadFactory } from './definition.ts'
+import { designPart, factoryStage, loadFactory } from './definition.ts'
 import { bus, emit } from './events.ts'
 import { record } from './journal.ts'
 import { isThere } from './nodes.ts'
@@ -632,7 +632,7 @@ async function step(goalId: string): Promise<void> {
       if (!before.every(other => taskOf(other) && landed(taskOf(other)!))) continue
       const id = make(goal, tasks, {
         title: planned.title,
-        prompt: `${planned.request}\n\n---\n\nThis task is one part of a larger goal: ${goal.title}\nThe conditions of that goal which do not hold yet (other tasks deal with the ones this request does not name):\n${open.map(condition => `- ${condition.id}: ${condition.text}`).join('\n')}`,
+        prompt: `${planned.request}\n\n---\n\nThis task is one part of a larger goal: ${goal.title}\nThe conditions of that goal which do not hold yet (other tasks deal with the ones this request does not name):\n${open.map(condition => `- ${condition.id}: ${condition.text}`).join('\n')}${designPart(loadFactory())}`,
       })
       goal = updateGoal(goalId, { plan: goal.plan.map(entry => (entry.key === planned.key ? { ...entry, task: id } : entry)) })
       tasks = tasksOfGoal(goalId)

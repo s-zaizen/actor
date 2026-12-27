@@ -380,6 +380,84 @@ describe("the page's API", () => {
       assert.deepEqual([now.workflowOwn, now.workflow.prompt], [false, config.workflow.prompt])
     })
 
+    it('has the design template a goal with screens starts from: the shipped one until it is changed, written down only where it differs, and none once emptied', async () => {
+      const config = (await get('/api/config')).body
+      const save = (template: string | null | undefined) =>
+        post('/api/factory', { repositories: config.repositories, model: config.model, stages: config.stages, automatic: config.automatic, template })
+      assert.equal(config.template, config.templateShipped)
+      assert.match(config.template, /^# Design\n/)
+      assert.match(config.template, /\n## Check\n/)
+      // Sent back as it came, nothing is written: the definition goes on with the shipped one.
+      assert.equal((await save(config.template)).status, 200)
+      assert.doesNotMatch((await get('/api/factory/yaml')).body.text, /template:/)
+      // Changed, it is the definition's own.
+      assert.equal((await save('# Design\n\nDense tables.\n')).status, 200)
+      assert.deepEqual(
+        [(await get('/api/config')).body.template, (await get('/api/config')).body.templateShipped],
+        ['# Design\n\nDense tables.', config.templateShipped],
+      )
+      assert.match((await get('/api/factory/yaml')).body.text, /automatic:\n(  .*\n)*?  template: \|-?\n    # Design\n/)
+      // A page that does not know of it sends none: it stays.
+      assert.equal((await save(undefined)).status, 200)
+      assert.equal((await get('/api/config')).body.template, '# Design\n\nDense tables.')
+      // Emptied, the factory gives none; `null` is the shipped one again.
+      assert.equal((await save('')).status, 200)
+      assert.equal((await get('/api/config')).body.template, '')
+      assert.equal((await save(null)).status, 200)
+      assert.equal((await get('/api/config')).body.template, config.templateShipped)
+      assert.doesNotMatch((await get('/api/factory/yaml')).body.text, /template:/)
+      // It is given to nobody until it is turned on, and stays as it is written meanwhile; a page that does not know of the switch leaves it.
+      const turned = (design: boolean | undefined) =>
+        post('/api/factory', { repositories: config.repositories, model: config.model, stages: config.stages, automatic: config.automatic, design })
+      assert.equal(config.design, false)
+      assert.equal((await turned(true)).status, 200)
+      assert.deepEqual([(await get('/api/config')).body.design, (await get('/api/config')).body.template], [true, config.templateShipped])
+      assert.match((await get('/api/factory/yaml')).body.text, /automatic:\n(  .*\n)*?  design: true\n/)
+      assert.equal((await turned(undefined)).status, 200)
+      assert.equal((await get('/api/config')).body.design, true)
+      assert.equal((await turned(false)).status, 200)
+      assert.equal((await get('/api/config')).body.design, false)
+      assert.doesNotMatch((await get('/api/factory/yaml')).body.text, /design:/)
+    })
+
+    it("takes a repository's line from the page: the factory's workflows by their IDs and the repository's own, and none where it is the factory's line again", async () => {
+      const config = (await get('/api/config')).body
+      const [first, ...rest] = config.repositories
+      const ids: string[] = config.stages.map((stage: { id: string }) => stage.id)
+      const save = (line: unknown) => post('/api/factory', { repositories: [{ ...first, line }, ...rest], model: config.model, stages: config.stages })
+      const lineOf = async () => (await get('/api/config')).body.repositories[0]
+      assert.deepEqual([first.line, first.ownStages], [null, false])
+      // One workflow of its own, the others the factory's: only this repository runs on it.
+      const own = { ...config.stages.at(-1), prompt: `Check twice.\n${config.stages.at(-1).prompt}` }
+      assert.equal((await save([...ids.slice(0, -1), own])).status, 200)
+      let now = await lineOf()
+      assert.deepEqual(
+        [
+          now.ownStages,
+          now.line.map((entry: string | { id: string }) => (typeof entry === 'string' ? entry : `own ${entry.id}`)),
+          now.stages.at(-1).prompt.split('\n')[0],
+        ],
+        [true, [...ids.slice(0, -1), `own ${ids.at(-1)}`], 'Check twice.'],
+      )
+      assert.equal((await get('/api/config')).body.stages.at(-1).prompt, config.stages.at(-1).prompt)
+      // A page that does not edit lines sends none, and the line stays.
+      const { line: _line, ...lineless } = first
+      assert.equal((await post('/api/factory', { repositories: [lineless, ...rest], model: config.model, stages: config.stages })).status, 200)
+      assert.equal((await lineOf()).ownStages, true)
+      // A workflow the factory does not have is refused.
+      const unknown = await save([...ids, 'no-such-workflow'])
+      assert.equal(unknown.status, 400)
+      assert.match(unknown.body.error.en, /the factory has no workflow "no-such-workflow"/)
+      // Named one for one in the factory's order, it is no line of its own; so is `null`.
+      assert.equal((await save([...ids.slice(0, -1), own])).status, 200)
+      assert.equal((await save(ids)).status, 200)
+      now = await lineOf()
+      assert.deepEqual([now.line, now.ownStages], [null, false])
+      assert.equal((await save([...ids.slice(0, -1), own])).status, 200)
+      assert.equal((await save(null)).status, 200)
+      assert.equal((await lineOf()).ownStages, false)
+    })
+
     it('offers every shipped stage, whatever the definition in use has, for a stage added on the page to start from', async () => {
       const { body } = await get('/api/stage-templates')
       // The shipped line's, then the others that ship.

@@ -369,6 +369,8 @@ export interface FactoryConfig {
     pr_label: string
     stages: Stage[]
     ownStages: boolean
+    /** Its line as the definition has it: a stage of the factory by its ID, or a stage of its own; null where it has none of its own. */
+    line: (string | Stage)[] | null
     recipe: Recipe | null
     env: string[]
     resources: Resources
@@ -389,6 +391,11 @@ export interface FactoryConfig {
   workflow: Stage
   workflowOwn: boolean
   workflowShipped: Stage
+  /** The design template a goal with screens starts from: the definition's own, or the shipped one, which `templateShipped` always is. */
+  template: string
+  templateShipped: string
+  /** Whether the template is given at all: turned off, it is kept as it is written and given to nobody. */
+  design: boolean
   signedIn: boolean
   /** Saved from the settings page, as opposed to read from `factory.yaml`. */
   custom: boolean

@@ -242,7 +242,7 @@ web/src/
                  factory (the settings), journal, improve
   components/, hooks/, lib/, locales/    what the features share; lib/types.ts is what the server answers
 web/test/        tests of what the page computes without drawing
-stages/          the shipped stages' instructions, and the workflow of a goal's own run (factory.yaml, factory.md)
+stages/          the shipped stages' instructions, the workflow of a goal's own run (factory.yaml, factory.md), and the design template (design.md)
 scorers/         the scorers, one folder each
 ```
 

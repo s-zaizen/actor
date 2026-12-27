@@ -38,11 +38,13 @@ const english = (text: Localized | null) => (text === null ? '' : typeof text ==
 describe('a goal', () => {
   let factory: Factory
 
-  /** Set where a goal stops as the settings page does, over how that is set now. */
-  async function set(patch: { limits: Record<string, number> }): Promise<void> {
+  /** Set where a goal stops as the settings page does, over how that is set now; with `design`, whether the design template is given. */
+  async function set(patch: { limits?: Record<string, number>; design?: boolean }): Promise<void> {
     const config = (await factory.api<any>('/api/config')).body
     const automatic = { limits: { ...config.automatic.limits, ...patch.limits } }
-    const saved = await factory.api('/api/factory', { body: { repositories: config.repositories, model: config.model, stages: config.stages, automatic } })
+    const saved = await factory.api('/api/factory', {
+      body: { repositories: config.repositories, model: config.model, stages: config.stages, automatic, design: patch.design },
+    })
     assert.equal(saved.status, 200, JSON.stringify(saved.body))
   }
 
@@ -121,6 +123,8 @@ describe('a goal', () => {
         [],
       ),
     ])
+    // The design template is given once it is turned on.
+    await set({ design: true })
     const id = await start('loop', 'Greet in two languages.\n\nEnglish and Spanish.')
     const goal = await untilGoal(id, 'done')
     assert.deepEqual([goal.conditions, goal.rounds, goal.reason], [2, [0, 2], null])
@@ -172,6 +176,19 @@ describe('a goal', () => {
       index.prompt,
       /^Add index\.js that exports both\.\n\n---\n\nThis task is one part of a larger goal: Greet in two languages\.\n[^]*- C1: greet\.js greets in English \| check: /,
     )
+    // Each task is given the factory's design template after its request; the goal's own run, before the goal in its instructions.
+    assert.match(index.prompt, /\n\n---\n\nThe factory's design template is below\. [^\n]+\n\n````markdown\n# Design\n[^]*\n## Check\n[^]*\n````$/)
+    const told = String(factory.stages(first.id).find(call => call.kind === 'factory')!.prompt)
+    assert.match(
+      told,
+      /\n# The factory's design template\n\nFor a goal with screens a person uses, and only for such a goal\. [^\n]+\n\n````markdown\n# Design\n[^]*\n````\n\n# The goal\n\n/,
+    )
+    // The instructions still end with the goal: the template stands before it.
+    assert.ok(told.indexOf('# The goal') > told.indexOf("# The factory's design template"))
+    assert.match(told.slice(told.indexOf('# The goal')), /Greet in two languages\./)
+    assert.doesNotMatch(told.slice(told.indexOf('# The goal')), /# Design/)
+    assert.doesNotMatch(first.prompt, /design template/)
+    await set({ design: false })
     assert.match(second.prompt, /^Greet in two languages\.\n\nEnglish and Spanish\.\n\n## Round 2\n/)
     assert.match(second.prompt, /- C2: hola\.js greets in Spanish \| check: [^\n]+\n\n### How they stood in the last round\n\n- C1: failed\n- C2: failed\n/)
     assert.match(second.prompt, /- Greet in English: merged \(https:\/\/github\.com\/acme\/loop\/pull\/\d\)\n/)
@@ -186,6 +203,8 @@ describe('a goal', () => {
     const id = await start('moved', 'Say hey.')
     const task = await part(id, 2, found => found.base_sha !== null)
     await factory.eventually(() => factory.stages(task.id).some(call => call.kind === 'implement'), 'the task to be at work')
+    // The design template is off unless it is turned on: this task was given none.
+    assert.doesNotMatch(task.prompt, /design template/)
     // Somebody changes the same line on the base branch while the task works.
     const theirs = remote.commit({ 'greet.js': "export const greet = () => 'Hi'\n" }, 'Say hi')
     factory.claude([

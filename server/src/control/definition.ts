@@ -47,12 +47,59 @@ export const shippedWorkflow = (): Stage => readStage(parse(readFileSync(FACTORY
 /** The workflow of a goal's own run: the definition's own where it has one, else the shipped one. */
 export const factoryStage = (factory: Factory): Stage => factory.automatic?.workflow ?? shippedWorkflow()
 
+/** The design template as it ships: what a goal with screens starts from, and what becomes the repository's `DESIGN.md`. */
+export const shippedTemplate = (): string => readFileSync(join(ROOT, 'stages', 'design.md'), 'utf8').trim()
+
+/** The design template as it is written: the definition's own where it has one (an empty one is none at all), else the shipped one. */
+export const writtenTemplate = (factory: Factory): string => (factory.automatic?.template ?? shippedTemplate()).trim()
+
+/** The design template a goal's run and its tasks are given: the one written where the design is turned on, else none. */
+export const designTemplate = (factory: Factory): string => (factory.automatic?.design === true ? writtenTemplate(factory) : '')
+
+/** The template as it is handed to an agent: fenced, so that where it begins and ends cannot be mistaken, whatever headings it has. */
+const fenced = (template: string) => `\`\`\`\`markdown\n${template}\n\`\`\`\``
+
+/**
+ * What a goal's own run is told of the design template: when the template counts, what the tasks do with it, and
+ * the template itself. Said here and not in the workflow's instructions, so that a workflow the operator has
+ * rewritten is told as well.
+ */
+const forRun = (template: string) => `# The factory's design template
+
+For a goal with screens a person uses, and only for such a goal. The task that lays the ground of the project writes \`DESIGN.md\` at the repository's root from this template where the repository has none, and starts the project as the template says: say so in that task's request (the task is given the template itself). Where the goal names examples to look like, sites or pictures, name them in that request too, each with what the goal says of it: that task looks at them and writes into \`DESIGN.md\` what is taken from each. Every task that makes or changes a screen keeps to \`DESIGN.md\`. Each check the template names is one of the goal's conditions, worded so that it is checked by opening the screens. A repository that has a \`DESIGN.md\` keeps it: the template is not used there, and that document's checks are the ones that count. Where the goal names a stack or a look of its own, the goal stands.
+
+${fenced(template)}`
+
+/**
+ * A workflow's instructions with a part put in before the request: before the heading the request stands under,
+ * where it has one, so that the instructions still end with the request. At the end where they name no request.
+ */
+function before(prompt: string, part: string): string {
+  const at = prompt.lastIndexOf('{{task}}')
+  if (at < 0) return `${prompt.trimEnd()}\n\n${part}\n`
+  const heading = /(^|\n)#+ [^\n]*\n\s*$/.exec(prompt.slice(0, at))
+  const cut = heading ? heading.index + heading[1].length : at
+  return `${prompt.slice(0, cut).trimEnd()}\n\n${part}\n\n${prompt.slice(cut)}`
+}
+
+/** What a task of a goal is told of the design template, after its request. */
+export const designPart = (factory: Factory): string => {
+  const template = designTemplate(factory)
+  return template
+    ? `\n\n---\n\nThe factory's design template is below. It concerns a task that makes or changes a screen a person uses; any other task leaves it aside. A repository that has a DESIGN.md keeps to that one, and this template is not used there. Where the repository has none and this task lays the ground of the project, write DESIGN.md at the repository's root from this template, its opening lines filled in from the goal and from the examples the request names, each of them looked at first, and start the project as it says. Every other task keeps to the DESIGN.md that is there. Where the request names a stack or a look of its own, the request stands.\n\n${fenced(template)}`
+    : ''
+}
+
 /**
  * The definition as one task sees it: with the stages it goes through as the stages. For a task that changes the
  * repository those are the repository's; for a goal's own run, the one workflow of such a run.
  */
-export const forTask = (factory: Factory, task: Pick<Task, 'repo' | 'role'>): Factory =>
-  task.role === 'factory' ? { ...factory, stages: [factoryStage(factory)] } : forRepository(factory, task.repo)
+export const forTask = (factory: Factory, task: Pick<Task, 'repo' | 'role'>): Factory => {
+  if (task.role !== 'factory') return forRepository(factory, task.repo)
+  const stage = factoryStage(factory)
+  const template = designTemplate(factory)
+  return { ...factory, stages: [template ? { ...stage, prompt: before(stage.prompt, forRun(template)) } : stage] }
+}
 
 /** The stages of one repository's line as YAML, each with its instructions in full: what a look at that repository's instructions reads. */
 export const lineYaml = (factory: Factory, repository: string): string => stringify({ stages: stagesOf(factory, repository).map(written) }, { lineWidth: 0 })

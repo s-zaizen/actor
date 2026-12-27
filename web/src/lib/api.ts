@@ -85,7 +85,17 @@ export const api = {
   /** The providers that serve one of OpenRouter's models, in OpenRouter's order. */
   routedProviders: (model: string) => request<{ providers: RoutedProvider[] }>(`/api/connections/openrouter/providers?model=${encodeURIComponent(model)}`),
   saveFactory: (definition: {
-    repositories: { name: string; github: string; base: string; pr_template: string; pr_title: string; pr_branch: string; pr_label: string }[]
+    repositories: {
+      name: string
+      github: string
+      base: string
+      pr_template: string
+      pr_title: string
+      pr_branch: string
+      pr_label: string
+      /** The repository's own line of workflows; null for the factory's. */
+      line: (string | Stage)[] | null
+    }[]
     stages: FactoryConfig["stages"]
     model: string | null
     effort: string | null
@@ -96,6 +106,10 @@ export const api = {
     automatic: AutomaticSettings
     /** The workflow of a goal's own run; the server writes it down only where it is not the shipped one. */
     workflow: FactoryConfig["workflow"]
+    /** The design template; written down only where it is not the shipped one, and empty for none. */
+    template: string
+    /** Whether the template is given at all. */
+    design: boolean
   }) => request<{ ok: true }>("/api/factory", definition),
   /** A repository's own pull request template, read from GitHub. */
   prTemplate: (github: string, base: string) => request<{ path: string; template: string }>("/api/github/pr-template", { github, base }),

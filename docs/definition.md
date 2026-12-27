@@ -147,7 +147,7 @@ repositories:
           Run `just ci`, read the whole diff, …
 ```
 
-The stage a line ends with (the last one, or the one before it when the last can be skipped) fills in the pull request, so a stage that runs what the template's checklist asks for belongs at the end. The settings page shows such a line in the repository's row; it is edited in the YAML.
+The stage a line ends with (the last one, or the one before it when the last can be skipped) fills in the pull request, so a stage that runs what the template's checklist asks for belongs at the end. On the settings page, the workflows stand under Workflows, with a column of the repositories beside them. "Default" is the factory's own line, which every repository runs on unless it has something of its own. A repository shows everything its tasks go through, in order: the repository (its base branch), its environment (the recipe and the values), the design template and the factory's own workflow (the same for every repository), the workflows of its line, and its pull request (title, branch, body, label). A workflow that is the factory's becomes the repository's own there ("Change it for this repository only"), with its own instructions, model and report, and goes back to the factory's the same way. A line in another order, or with a stage the factory does not have, is written in the YAML.
 
 ## Self improvement
 
@@ -178,7 +178,21 @@ automatic:
 - `limits` are the values above when left out. `task_reworks` is how often one task is sent back before it is left to the operator; raised, the factory takes such a task up again.
 - `workflow` is the workflow of a goal's own run, written as a stage is, in place of the shipped one (`stages/factory.yaml` and `stages/factory.md`). actor reads the conditions and the tasks out of its report, so its form keeps a section `conditions` of the type `checks` (each entry's command written as `C<n>: <condition> | check: <how>`) and a section `tasks` of the type `list` (each entry's first line `T<n> | <title> | after: <T numbers or none>`, the request on the lines after).
 
-The settings page has the limits under Models and workflows, in the advanced settings, and the workflow there as "00 Factory", before the workflows of a task.
+- `template` is the design template, in place of the shipped one (`stages/design.md`): one document that says how a project with screens is started, what its screens keep to, and what is checked of them. Empty, the factory gives none.
+- `design: true` turns the template on. Left out, the template is given to nobody and stays as it is written: what a goal builds then looks as its agent, and any skill it has, makes it.
+
+The settings page has the limits under Workflows, in the advanced settings of the default, and the template and the workflow there as "Design" and "00 Factory", before the workflows of a task.
+
+### The design template
+
+What a goal builds looks the way the model happens to make it unless something says otherwise. Turned on ("Design" on the settings page; it starts off), the template says it, for a goal with screens a person uses and only for such a goal:
+
+- The goal's own run is given the template after its instructions. Each check the template names becomes one of the goal's conditions, checked by opening the screens.
+- Every task of the goal is given the template after its request. The task that lays the ground writes it into the repository as `DESIGN.md` where there is none, its opening lines filled in from the goal, and starts the project as it says; every other task that makes or changes a screen keeps to the `DESIGN.md` that is there.
+- Where the goal names examples to look like (sites, pictures), the goal's own run names them in the request of the task that lays the ground, which looks at each and writes at the head of `DESIGN.md` what is taken from it. A model asked for a look in adjectives returns the usual one; an example with what is liked about it is the shortest way to say another.
+- A repository that has a `DESIGN.md` keeps it: the template is not used there. A request that names a stack or a look of its own stands over the template.
+
+Outside a goal, the shipped stages say the same of a repository's `DESIGN.md`: a change to a screen keeps to it, and the verify stage holds the screens against it.
 
 What the factory judges a task by is the task's own last report and the kinds of files it changed; whether the result is right is judged by the next run, on the base branch, against the conditions. A change that was merged and turns out wrong is not taken back by itself: the next round is asked for a task that mends it. A pull request is merged once `gh pr checks` reports that its checks passed; a repository without checks has its pull requests merged a minute after they were opened (`ACTOR_MERGE_SETTLE_SECONDS`).
 

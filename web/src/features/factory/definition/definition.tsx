@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import { EffortPicker, harnessName, HarnessPicker, ModelPicker } from "@/features/factory/definition/model"
-import { Repositories } from "@/features/factory/definition/repositories"
+import { RepositoryFlow } from "@/features/factory/definition/flow"
+import { RepositoryColumn } from "@/features/factory/definition/repositories"
 import type { Definition } from "@/features/factory/definition/shared"
 import { AutomaticParts } from "@/features/factory/definition/automatic"
 import { AddStage, StageParts } from "@/features/factory/definition/stages"
@@ -18,7 +20,7 @@ import { lined, moved } from "@/lib/order"
 import type { FactoryConfig, Harness } from "@/lib/types"
 
 const pick = (config: FactoryConfig): Definition => ({
-  repositories: config.repositories.map(({ name, github, base, pr_template, pr_title, pr_branch, pr_label }) => ({
+  repositories: config.repositories.map(({ name, github, base, pr_template, pr_title, pr_branch, pr_label, line }) => ({
     name,
     github,
     base,
@@ -26,6 +28,7 @@ const pick = (config: FactoryConfig): Definition => ({
     pr_title,
     pr_branch,
     pr_label,
+    line,
   })),
   stages: config.stages,
   model: config.model,
@@ -36,6 +39,8 @@ const pick = (config: FactoryConfig): Definition => ({
   improve: config.improve,
   automatic: config.automatic,
   workflow: config.workflow,
+  template: config.template,
+  design: config.design,
 })
 
 /** The definition as it is being edited: one draft behind the views of the settings page, saved as one. */
@@ -114,42 +119,31 @@ export function DefinitionProvider({ onSaved, children }: { onSaved: () => void;
 /** The definition being edited; undefined until the configuration has arrived. */
 export const useDefinition = () => useContext(DefinitionContext)
 
-/** The repositories the factory works on. */
-export function RepositoriesPanel() {
-  const editing = useDefinition()
-  if (!editing) return null
-  const { config, draft, change, refreshConfig } = editing
-  return (
-    <Repositories
-      value={draft.repositories}
-      onChange={repositories => change({ repositories })}
-      known={config.repositories}
-      defaultTemplate={config.prTemplateDefault}
-      defaultTitle={config.prTitleDefault}
-      onRecipeChanged={refreshConfig}
-    />
-  )
-}
-
-/** The entries of the definition's own model and effort, of its other settings, and of the workflow of a goal's own run; a stage's ID never begins with a sign. */
+/** The entries of the definition's own model and effort, of its other settings, of the design template, and of the workflow of a goal's own run; a stage's ID never begins with a sign. */
 const MODEL = "+model"
 const ADVANCED = "+advanced"
+const TEMPLATE = "+template"
 const FACTORY = "+factory"
 
 /** How many entries stand before the workflows a task goes through. */
-const FIXED = 3
+const FIXED = 4
 
 /**
- * The model the stages run with, and the stages themselves, as the other tabs are laid out: the list down the side,
- * the definition's model first and then the stages in the order they run, each with the model and effort it runs
- * with; the panel of the one chosen beside it.
+ * The workflows, and whose they are. A column of the repositories at the side chooses: the factory's own, which
+ * every repository runs on unless it has something of its own, or one repository's. Beside it the list of what
+ * was chosen, in the order it runs, and the panel of the entry chosen in that. The factory's own list has its
+ * model, its other settings, the design template, the workflow of a goal's own run and the workflows of a task;
+ * a repository's has everything its tasks go through (`RepositoryFlow`).
  */
 export function LinePanel() {
   const editing = useDefinition()
   const { models } = useModels()
+  // The repository whose flow is shown, by its GitHub name; none for the factory's own.
+  const [scope, setScope] = useState<string>()
   const [chosen, setChosen] = useState(MODEL)
   if (!editing) return null
-  const { draft, change } = editing
+  const { config, draft, change, refreshConfig } = editing
+  const repository = draft.repositories.find(candidate => candidate.github === scope)
   const named = (model: string | null) => listedAs(model, models)?.name ?? model ?? t("definition.model.default")
   /** What a workflow runs with, in short (the agent where one is named), and whether the agent and the effort fit the model. */
   const standing = (model: string | null, harness: Harness | null, effort: string | null) => ({
@@ -165,6 +159,20 @@ export function LinePanel() {
       // Where a factory stops, in short: what one may cost, and how many of its tasks are at work at once.
       status: t("definition.advanced.standing", { cost: draft.automatic.limits.goal_cost, parallel: draft.automatic.limits.parallel }),
       ok: true,
+    },
+    // What a goal with screens starts from: the document its repository gets as DESIGN.md.
+    {
+      key: TEMPLATE,
+      title: t("definition.template.title"),
+      status: !draft.design
+        ? t("definition.template.off")
+        : !draft.template.trim()
+          ? t("definition.template.none")
+          : draft.template.trim() === config.templateShipped
+            ? t("definition.template.shipped")
+            : t("definition.template.own"),
+      // Hollow while it is off: there is nothing set to stand for.
+      ok: draft.design ? true : undefined,
     },
     // What a goal runs first, and again after every round: before the workflows of a task, and not one of them.
     {
@@ -186,7 +194,7 @@ export function LinePanel() {
   ]
   const current = entries.find(entry => entry.key === chosen) ?? entries[0]
   const index = draft.stages.findIndex(stage => stage.id === current.key)
-  return (
+  const usual = (
     <ListAndPanel
       label={t("definition.page.views.line")}
       entries={entries}
@@ -207,6 +215,63 @@ export function LinePanel() {
       <Panel key={current.key} entry={current}>
         {current.key === ADVANCED ? (
           <AutomaticParts settings={draft.automatic} onChange={automatic => change({ automatic })} />
+        ) : current.key === TEMPLATE ? (
+          <>
+            <Part>
+              <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+                <div className="flex min-w-48 flex-1 flex-col gap-1">
+                  <label htmlFor="definition-design" className="cursor-pointer text-sm font-medium">
+                    {t("definition.template.on")}
+                  </label>
+                  <p id="definition-design-help" className="max-w-prose text-xs text-pretty text-muted-foreground">
+                    {t("definition.template.onHelp")}
+                  </p>
+                </div>
+                <input
+                  id="definition-design"
+                  type="checkbox"
+                  role="switch"
+                  {...({ switch: "" } as Record<string, string>)}
+                  checked={draft.design}
+                  onChange={event => change({ design: event.target.checked })}
+                  aria-describedby="definition-design-help"
+                  className="size-4 shrink-0 cursor-pointer accent-foreground"
+                />
+              </div>
+            </Part>
+            <Part>
+              <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+                <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2.5">
+                  <p className="text-sm text-pretty">{t("definition.template.about")}</p>
+                  <p className="text-xs text-pretty text-muted-foreground">{t("definition.template.when")}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-muted-foreground"
+                  // Nothing to go back to while it is the shipped one.
+                  disabled={draft.template.trim() === config.templateShipped}
+                  onClick={() => change({ template: config.templateShipped })}
+                >
+                  {t("definition.workflow.reset")}
+                </Button>
+              </div>
+            </Part>
+            <Part>
+              <label htmlFor="definition-template" className="text-sm">
+                {t("definition.template.label")}
+              </label>
+              <Textarea
+                id="definition-template"
+                value={draft.template}
+                onChange={event => change({ template: event.target.value })}
+                spellCheck={false}
+                className="max-h-[32rem] min-h-32 text-sm leading-relaxed"
+              />
+              <p className="text-xs text-muted-foreground">{t("definition.template.help")}</p>
+            </Part>
+          </>
         ) : current.key === FACTORY ? (
           <>
             <Part>
@@ -264,6 +329,33 @@ export function LinePanel() {
         )}
       </Panel>
     </ListAndPanel>
+  )
+  return (
+    <div className="grid items-start gap-6 @4xl/page:grid-cols-[11.5rem_minmax(0,1fr)]">
+      <RepositoryColumn
+        value={draft.repositories}
+        onChange={repositories => change({ repositories })}
+        known={config.repositories}
+        chosen={repository?.github}
+        onChoose={setScope}
+      />
+      {repository ? (
+        // Drawn anew for each repository: the entry chosen in its flow, and what is typed into its parts, belong to that one.
+        <RepositoryFlow
+          key={repository.github}
+          config={config}
+          draft={draft}
+          change={change}
+          github={repository.github}
+          standing={standing}
+          onUsual={entry => (setScope(undefined), setChosen(entry === "template" ? TEMPLATE : FACTORY))}
+          onGone={() => setScope(undefined)}
+          onRecipeChanged={refreshConfig}
+        />
+      ) : (
+        usual
+      )}
+    </div>
   )
 }
 

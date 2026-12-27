@@ -134,6 +134,14 @@ export interface Automatic {
    * goal is measured by, checks it, and asks for the tasks that come next. Written as a stage is.
    */
   workflow?: Stage
+  /**
+   * The design template, in place of the shipped one (`stages/design.md`): what a goal with screens starts from.
+   * The task that lays the ground writes it into the repository as `DESIGN.md` where there is none, and the
+   * goal's other tasks keep to that. Empty: the factory gives none.
+   */
+  template?: string
+  /** True: the template is given. Left out, it is given to nobody, and stays as it is written for when it is turned on. */
+  design?: true
 }
 
 /** These settings in full: what the definition sets, and the usual for the rest. */
@@ -169,7 +177,12 @@ export function automaticWritten(settings: AutomaticSettings): Automatic | undef
  */
 function readAutomatic(raw: unknown): Automatic | undefined {
   if (!raw || typeof raw !== 'object') return undefined
-  const { limits, workflow } = raw as { limits?: Record<string, unknown> | null; workflow?: Partial<StageEntry> | null }
+  const { limits, workflow, template, design } = raw as {
+    limits?: Record<string, unknown> | null
+    workflow?: Partial<StageEntry> | null
+    template?: unknown
+    design?: unknown
+  }
   const amounts = Object.fromEntries(
     Object.keys(LIMITS).flatMap(name => (limits?.[name] === undefined || limits[name] === null ? [] : [[name, Number(limits[name])]])),
   )
@@ -177,6 +190,8 @@ function readAutomatic(raw: unknown): Automatic | undefined {
     ...(Object.keys(amounts).length ? { limits: amounts } : {}),
     // One stage: there is none before it to pass it over, and none after it to wait before.
     ...(workflow ? { workflow: readStage({ ...workflow, id: FACTORY_STAGE, skip: undefined, gate: undefined }) } : {}),
+    ...(typeof template === 'string' ? { template } : {}),
+    ...(design === true ? { design: true as const } : {}),
   }
   return Object.keys(automatic).length ? automatic : undefined
 }

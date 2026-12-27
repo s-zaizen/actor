@@ -1,12 +1,21 @@
 import { lazy, Suspense } from "react"
 import { cn } from "cn"
 
-import type { AutomaticSettings, FactoryConfig, Harness, ImproveSettings } from "@/lib/types"
+import type { AutomaticSettings, FactoryConfig, Harness, ImproveSettings, Stage } from "@/lib/types"
 
 /** What "Save definition" saves. A repository's recipe is not part of it: Claude Code writes that, and it is saved on its own. */
 export interface Definition {
-  /** `pr_label` is the line a repository's pull requests are signed with; empty for none. */
-  repositories: { name: string; github: string; base: string; pr_template: string; pr_title: string; pr_branch: string; pr_label: string }[]
+  /** `pr_label` is the line a repository's pull requests are signed with; empty for none. `line` is the repository's own line of workflows; null for the factory's. */
+  repositories: {
+    name: string
+    github: string
+    base: string
+    pr_template: string
+    pr_title: string
+    pr_branch: string
+    pr_label: string
+    line: (string | Stage)[] | null
+  }[]
   stages: FactoryConfig["stages"]
   model: string | null
   effort: string | null
@@ -20,6 +29,10 @@ export interface Definition {
   automatic: AutomaticSettings
   /** The workflow of a goal's own run. */
   workflow: FactoryConfig["workflow"]
+  /** The design template a goal with screens starts from; empty for none. */
+  template: string
+  /** Whether the template is given at all. */
+  design: boolean
 }
 
 // The editor is the heaviest thing on the page and most visits never open it.
