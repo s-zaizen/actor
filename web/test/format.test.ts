@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
 import { setLanguage } from "../src/i18n.ts"
-import { cost, duration, shortDate, size, timeAgo } from "../src/lib/format.ts"
+import { cost, duration, price, shortDate, size, timeAgo, tokenCount } from "../src/lib/format.ts"
 
 const NOW = Date.parse("2026-06-15T12:00:00.000Z")
 /** The time `seconds` before NOW, written as the server writes times; a negative number is a time after it. */
@@ -123,5 +123,18 @@ describe("shortDate", () => {
     assert.equal(shortDate("2026-03-05T12:00:00"), "3/5")
     setLanguage("ja")
     assert.equal(shortDate("2026-12-31T12:00:00"), "12/31")
+  })
+})
+
+describe("price and tokenCount", () => {
+  it("keeps the tenth of a cent of a price under ten cents, and writes any other as a cost", () => {
+    assert.deepEqual([price(0.01), price(0.094), price(0.0056), price(0.25), price(3), price(0)], ["$0.01", "$0.094", "$0.006", "$0.25", "$3.00", "$0.00"])
+  })
+
+  it("counts tokens by the thousand, and by the million from where the thousands would round to one", () => {
+    assert.deepEqual(
+      [tokenCount(0), tokenCount(999), tokenCount(1000), tokenCount(536_800), tokenCount(999_499), tokenCount(999_500), tokenCount(12_340_000)],
+      ["0", "999", "1k", "537k", "999k", "1.0M", "12.3M"],
+    )
   })
 })

@@ -1,22 +1,23 @@
-import { useEffect, useState } from "react"
-import { ArrowRightIcon, CheckIcon, ChevronLeftIcon, MinusIcon, XIcon } from "lucide-react"
+import { useEffect, useId, useState } from "react"
+import { ArrowRightIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
 
-import { StatusIcon, StatusPill } from "@/components/status"
+import { StatusPill } from "@/components/status"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Heading } from "@/features/tasks/heading"
-import { useTaskLine } from "@/features/tasks/task-row"
+import { Conditions } from "@/features/goal/conditions"
+import { Cost } from "@/features/goal/cost"
+import { Standing } from "@/features/goal/standing"
+import { Work } from "@/features/goal/work"
 import { useFactory, useNow } from "@/hooks/use-factory"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
 import { clock, cost, duration } from "@/lib/format"
-import { conditionParts, figuresOf, runsItself } from "@/lib/goals"
-import { STATUS_LABEL as TASK_STATUS } from "@/lib/status"
-import type { Goal, GoalDetail, GoalPart, Status, Task } from "@/lib/types"
+import { accountOf, figuresOf, runsItself } from "@/lib/goals"
+import type { Goal, GoalDetail, Status, Task } from "@/lib/types"
 
 /** How a goal stands, as a task's state would be shown: at work, waiting for the operator, or come to its end. */
 const AS_STATUS: Record<Goal["status"], Status> = { active: "running", waiting: "review", stopped: "review", done: "done" }
@@ -29,9 +30,6 @@ const STATUS_LABEL = (status: Goal["status"]) =>
       : status === "stopped"
         ? t("goal.status.stopped")
         : t("goal.status.done")
-
-/** The number of a pull request, from its address. */
-const pullNumber = (task: Task) => task.pr_url?.match(/\/pull\/(\d+)/)?.[1]
 
 /**
  * The goal's rounds, where a task's page has its stages: what each look found, each leading to the run that
@@ -68,7 +66,7 @@ function Rounds({ goal, detail, parts }: { goal: Goal; detail: GoalDetail; parts
               {step.passed !== undefined && (
                 <span className="tabular-nums opacity-70">{t("goal.score", { passed: step.passed, total: detail.conditions.length })}</span>
               )}
-              {state === "done" && <CheckIcon className="size-3" />}
+              {state === "done" && <CheckIcon aria-hidden className="size-3" />}
               {state === "current" && <span className="size-1.5 animate-pulse bg-brand-foreground" />}
             </a>
           </li>
@@ -78,216 +76,109 @@ function Rounds({ goal, detail, parts }: { goal: Goal; detail: GoalDetail; parts
   )
 }
 
-/** One of the goal's figures: what it counts, the count, and a few words under it. */
-function Figure({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {
+/** One of the header's small figures: what it counts, the count, and a few words or a bar after it. */
+function Meter({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-[1_1_9.5rem] flex-col gap-1.5 px-4 py-3 shadow-[1px_0_0_var(--border),0_1px_0_var(--border)]">
-      <dt className="label">{label}</dt>
-      <dd className="flex flex-col gap-1">
-        <b className="text-lg leading-snug font-semibold tracking-tight tabular-nums">{value}</b>
-        {children && <small className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">{children}</small>}
+    <div className="flex items-center gap-1.5 whitespace-nowrap">
+      <dt>{label}</dt>
+      <dd className="flex items-center gap-1.5">
+        <b className="font-medium text-foreground tabular-nums">{value}</b>
+        {children}
       </dd>
     </div>
   )
 }
 
-/** All of the goal in one band: its conditions, its round, its tasks, what it cost and how long it has taken. */
-function Figures({ goal, detail, parts, own }: { goal: Goal; detail: GoalDetail; parts: Task[]; own: boolean }) {
+/**
+ * The goal's figures, each said once, beside its rounds: where it works, how many of its tasks are done and at
+ * work, what it has cost of what it may, and how long it has been going. What every figure is stands written
+ * beside it, and not in a tooltip.
+ */
+function Meters({ goal, detail, parts, own }: { goal: Goal; detail: GoalDetail; parts: Task[]; own: boolean }) {
   const figures = figuresOf(detail, parts)
   const going = goal.status === "active" || goal.status === "waiting"
   const now = useNow(1000, going)
   const elapsed = (going ? now : new Date(goal.updated_at).getTime()) - new Date(goal.created_at).getTime()
-  const said = [
-    figures.active > 0 && t("shell.home.goalActive", { count: figures.active }),
-    figures.waiting > 0 && t("shell.home.goalWaiting", { count: figures.waiting }),
-    figures.queued > 0 && t("shell.home.goalQueued", { count: figures.queued }),
-    figures.merged > 0 && t("goal.figures.merged", { count: figures.merged }),
-  ].filter(Boolean)
+  const held = detail.parts.filter(part => part.held && !part.own).length
+  const working = Math.max(0, figures.active - held)
   return (
-    <dl className="flex flex-wrap overflow-hidden border bg-card">
-      {own && (
-        <Figure
-          label={t("goal.conditions.heading")}
-          value={figures.conditions ? t("goal.score", { passed: figures.passed, total: figures.conditions }) : t("goal.none")}
-        >
-          {figures.conditions === 0 ? (
-            t("shell.home.goalSettling")
-          ) : (
-            <>
-              {/* A square a condition, filled where it held at the last look. */}
-              <span aria-hidden className="inline-flex gap-0.5">
-                {detail.conditions.map(condition => (
-                  <i
-                    key={condition.id}
-                    className={cn("size-2 border", condition.results.at(-1) === "passed" ? "border-foreground bg-foreground" : "border-(--field)")}
-                  />
-                ))}
-              </span>
-              {goal.rounds.length > 1 && <span className="font-mono text-[0.6875rem] tabular-nums">{goal.rounds.join(" → ")}</span>}
-            </>
-          )}
-        </Figure>
+    <dl className="ml-auto flex flex-wrap items-center gap-x-[1.125rem] gap-y-1.5 text-xs text-muted-foreground">
+      <div>
+        <dt className="sr-only">{t("goal.meters.repository")}</dt>
+        <dd className="border px-1.5 py-0.5 font-mono">{goal.repo}</dd>
+      </div>
+      {figures.total > 0 && (
+        <Meter label={t("goal.meters.tasks")} value={t("goal.score", { passed: figures.done, total: figures.total })}>
+          {working > 0 && <span>{t("goal.meters.working", { count: working })}</span>}
+          {held > 0 && <span>{t("goal.meters.held", { count: held })}</span>}
+        </Meter>
       )}
-      {own && (
-        <Figure label={t("goal.figures.round")} value={t("goal.round", { round: figures.round })}>
-          {t("goal.figures.roundLimit", { limit: detail.limits.rounds })}
-        </Figure>
-      )}
-      <Figure
-        label={t("goal.figures.tasks")}
-        value={figures.total ? t("goal.figures.tasksDone", { done: figures.done, total: figures.total }) : t("goal.none")}
-      >
-        {said.length > 0 && said.join(" · ")}
-      </Figure>
-      <Figure label={t("goal.figures.cost")} value={cost(figures.spent)}>
-        {own &&
-          [t("goal.figures.costLimit", { limit: `$${detail.limits.cost}` }), figures.own > 0 && t("goal.figures.costOwn", { cost: cost(figures.own) })]
-            .filter(Boolean)
-            .join(" · ")}
-      </Figure>
-      <Figure label={t("goal.figures.elapsed")} value={duration(elapsed)}>
-        {t("goal.figures.started", { at: clock(goal.created_at, now) })}
-      </Figure>
+      <Meter label={t("goal.meters.cost")} value={cost(figures.spent)}>
+        {own && (
+          <>
+            <span className="tabular-nums">{t("goal.meters.costOf", { limit: `$${detail.limits.cost}` })}</span>
+            <meter
+              className="gauge"
+              aria-label={t("goal.meters.costGauge", { limit: `$${detail.limits.cost}` })}
+              min={0}
+              max={detail.limits.cost}
+              value={Math.min(figures.spent, detail.limits.cost)}
+            />
+          </>
+        )}
+      </Meter>
+      <Meter label={t("goal.meters.elapsed")} value={duration(elapsed)}>
+        <span className="tabular-nums">{t("goal.meters.started", { at: clock(goal.created_at, now) })}</span>
+      </Meter>
     </dl>
   )
 }
 
-/** A run of the goal's own, or a task it asked for: what became of it on one line, with what it took. */
-function PartRow({ part, task, detail }: { part: GoalPart; task: Task; detail: GoalDetail }) {
-  const line = useTaskLine(task)
-  const looked = detail.rounds.find(round => round.task === task.id)
-  const number = pullNumber(task)
-  const said = task.role
-    ? looked
-      ? t(looked.asked ? "goal.parts.looked" : "goal.parts.lookedNone", { passed: looked.passed, total: detail.conditions.length, asked: looked.asked })
-      : line
-    : [
-        part.sentBack > 0 && t("goal.parts.sentBack", { count: part.sentBack }),
-        part.retries > 0 && t("goal.parts.retries", { count: part.retries }),
-        number && t("goal.parts.pull", { number }),
-        line,
-      ]
-        .filter(Boolean)
-        .join(" · ")
+/** What the factory did, oldest first, folded away until it is asked for: a search of the page still reaches it. */
+function Events({ happened, now }: { happened: { at: string; task: string; text: string }[]; now: number }) {
   return (
-    <a href={href({ page: "task", id: task.id })} className="group flex items-center gap-3.5 bg-background px-4 py-3 transition-colors hover:bg-muted/60">
-      <StatusIcon status={task.status} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="w-fit max-w-full truncate text-sm font-medium" style={{ viewTransitionName: `task-${task.id}` }}>
-          {task.role ? t("goal.parts.ownRun", { round: part.round }) : task.title}
-        </span>
-        <span className="truncate text-xs text-muted-foreground">{said}</span>
-      </span>
-      <span className="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums">
-        {part.worked >= 1000 && <span className="font-sans whitespace-nowrap">{duration(part.worked)}</span>}
-        <span className="min-w-12 text-right">{task.cost_usd > 0 ? cost(task.cost_usd) : t("goal.none")}</span>
-      </span>
-    </a>
-  )
-}
-
-/** A part whose task the list of tasks does not have, as a discarded one: how it stood and what it took, as the server last knew. */
-function GoneRow({ part }: { part: GoalPart & { task: string; status: Status } }) {
-  return (
-    <a
-      href={href({ page: "task", id: part.task })}
-      className="group flex items-center gap-3.5 bg-background px-4 py-3 text-muted-foreground transition-colors hover:bg-muted/60"
-    >
-      <StatusIcon status={part.status} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="w-fit max-w-full truncate text-sm">{part.own ? t("goal.parts.ownRun", { round: part.round }) : part.title}</span>
-        <span className="truncate text-xs">{TASK_STATUS[part.status]}</span>
-      </span>
-      <span className="flex shrink-0 items-center gap-3 font-mono text-xs tabular-nums">
-        {part.worked >= 1000 && <span className="font-sans whitespace-nowrap">{duration(part.worked)}</span>}
-        <span className="min-w-12 text-right">{part.cost > 0 ? cost(part.cost) : t("goal.none")}</span>
-      </span>
-    </a>
-  )
-}
-
-/** A task the goal has asked for and not started: no task to open, only what is to come and what it waits for. */
-function QueuedRow({ part }: { part: GoalPart }) {
-  return (
-    <div className="flex items-center gap-3.5 bg-background px-4 py-3 text-muted-foreground">
-      <span role="img" aria-label={t("goal.parts.queuedLabel")} className="size-2.5 shrink-0 border border-dashed border-current" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="w-fit max-w-full truncate text-sm">{part.title}</span>
-        <span className="truncate text-xs">
-          {part.after.length ? t("goal.parts.queuedAfter", { after: part.after.join(t("common.list.separator")) }) : t("goal.parts.queued")}
-        </span>
-      </span>
-    </div>
-  )
-}
-
-const MARK = {
-  passed: { icon: CheckIcon, tone: "text-added", label: () => t("goal.conditions.passed") },
-  failed: { icon: XIcon, tone: "text-destructive", label: () => t("goal.conditions.failed") },
-  skipped: { icon: MinusIcon, tone: "text-muted-foreground", label: () => t("goal.conditions.skipped") },
-}
-
-/** The conditions with what each round found of them: a column a round. */
-function Conditions({ detail }: { detail: GoalDetail }) {
-  return (
-    // Positioned, so that what is hidden for screen readers inside the table stays inside its scrolling box.
-    <div className="relative overflow-x-auto border bg-card">
-      <table className="w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b bg-muted">
-            <th scope="col" className="label px-3.5 py-1.5 text-left font-normal">
-              {t("goal.conditions.column")}
-            </th>
-            {detail.rounds.map((_, index) => (
-              <th key={index} scope="col" className="label w-14 px-1 py-1.5 text-center font-normal whitespace-nowrap">
-                {t("goal.round", { round: index + 1 })}
-              </th>
+    <details className="disclosure group">
+      <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-2.5 gap-y-0.5 py-1 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <ChevronRightIcon
+          aria-hidden
+          className="size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
+        />
+        <span className="text-sm group-hover:underline group-hover:underline-offset-4">{t("goal.events.heading")}</span>
+        <span className="label tabular-nums">{happened.length}</span>
+        <span className="ml-auto text-xs text-muted-foreground">{t("goal.events.note")}</span>
+      </summary>
+      <div className="pt-1.5">
+        {happened.length === 0 ? (
+          <p className="border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">{t("goal.events.none")}</p>
+        ) : (
+          <ol role="list" className="flex flex-col divide-y border bg-card text-[0.8125rem]">
+            {happened.map((entry, index) => (
+              // A long record is laid out as it is come to.
+              <li key={index} className="flex gap-3.5 px-3.5 py-1.5 [contain-intrinsic-size:auto_2rem] [content-visibility:auto]">
+                <time dateTime={entry.at} className="shrink-0 font-mono text-xs leading-5 text-muted-foreground tabular-nums">
+                  {clock(entry.at, now)}
+                </time>
+                <a href={href({ page: "task", id: entry.task })} className="min-w-0 wrap-anywhere underline-offset-4 hover:underline">
+                  {entry.text}
+                </a>
+              </li>
             ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {detail.conditions.map(condition => {
-            const { text, check } = conditionParts(condition.text)
-            return (
-              <tr key={condition.id}>
-                <th scope="row" className="px-3.5 py-2.5 text-left align-top font-normal">
-                  <span className="flex items-start gap-3">
-                    <span className="label mt-0.5 shrink-0">{condition.id}</span>
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <span className="wrap-anywhere">{text}</span>
-                      {check && <code className="code-text text-xs wrap-anywhere text-muted-foreground">{check}</code>}
-                    </span>
-                  </span>
-                </th>
-                {condition.results.map((result, index) => {
-                  const { icon: Icon, tone, label } = MARK[result]
-                  return (
-                    <td key={index} className="px-1 py-2.5 text-center align-top">
-                      <span className={cn("inline-flex", tone)}>
-                        <Icon aria-hidden className="size-3.5" />
-                        <span className="sr-only">{label()}</span>
-                      </span>
-                    </td>
-                  )
-                })}
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
+          </ol>
+        )}
+      </div>
+    </details>
   )
 }
 
 function GoalBody({ goal, detail, parts }: { goal: Goal; detail: GoalDetail; parts: Task[] }) {
   const { refresh } = useFactory()
+  const work = useId()
   const byId = new Map(parts.map(task => [task.id, task]))
   // The factory carries it through, or it is a group of tasks started by hand: only the first has rounds and conditions.
   const own = runsItself(parts)
-  const figures = figuresOf(detail, parts)
   const going = goal.status === "active" || goal.status === "waiting"
-  const now = useNow(1000, going)
-  const elapsed = (going ? now : new Date(goal.updated_at).getTime()) - new Date(goal.created_at).getTime()
+  // What is held up says for how long, to the minute.
+  const now = useNow(30_000, going)
   const act = (what: "stopGoal" | "resumeGoal" | "closeGoal") => void api[what](goal.id).then(refresh, cause => toast.error((cause as Error).message))
   const nameOf = (id: string) => {
     const task = byId.get(id)
@@ -351,86 +242,40 @@ function GoalBody({ goal, detail, parts }: { goal: Goal; detail: GoalDetail; par
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Rounds goal={goal} detail={detail} parts={byId} />
-          <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span className="border px-1.5 py-0.5 font-mono">{goal.repo}</span>
-            <Tooltip>
-              <TooltipTrigger render={<span className="tabular-nums" />}>{duration(elapsed)}</TooltipTrigger>
-              <TooltipContent>{t("goal.header.elapsed")}</TooltipContent>
-            </Tooltip>
-            {figures.spent > 0 && (
-              <Tooltip>
-                <TooltipTrigger render={<span className="tabular-nums" />}>{cost(figures.spent)}</TooltipTrigger>
-                <TooltipContent>{t("goal.header.cost")}</TooltipContent>
-              </Tooltip>
-            )}
-          </span>
+          <Meters goal={goal} detail={detail} parts={parts} own={own} />
         </div>
       </header>
 
       <div className="@container min-h-0 flex-1">
-        {/* Two sides, as a task's page has them: how it is getting on, and what has come of it, each scrolling by itself. On a narrow screen one under the other, scrolling together. */}
+        {/* Two sides, as a task's page has them: the work, and what has come of it, each scrolling by itself and keeping its width whether or not a scrollbar shows. On a narrow screen one under the other, scrolling together. */}
         <div className="h-full min-h-0 @max-4xl:overflow-y-auto @4xl:grid @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-          <section className="relative @4xl:min-h-0 @4xl:overflow-y-auto">
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 py-6 sm:px-6">
-              {goal.status !== "active" && goal.reason && (
-                <p role="status" className="border bg-muted/30 px-4 py-3 text-sm text-pretty">
-                  {localize(goal.reason)}
-                </p>
-              )}
-              <Figures goal={goal} detail={detail} parts={parts} own={own} />
-              <section className="flex flex-col gap-2">
-                <Heading index="01" count={detail.parts.length} note={t("goal.parts.note", { time: duration(figures.worked), cost: cost(figures.spent) })}>
-                  {t("goal.parts.heading")}
-                </Heading>
-                <div className="flex flex-col divide-y border">
-                  {detail.parts.map(part => {
-                    const task = part.task ? byId.get(part.task) : undefined
-                    return task ? (
-                      <PartRow key={task.id} part={part} task={task} detail={detail} />
-                    ) : part.task && part.status ? (
-                      <GoneRow key={part.task} part={{ ...part, task: part.task, status: part.status }} />
-                    ) : (
-                      <QueuedRow key={`${part.round} ${part.title}`} part={part} />
-                    )
-                  })}
-                </div>
-              </section>
-              <section className="flex flex-col gap-2">
-                <Heading index="02" count={happened.length} note={t("goal.events.note")}>
-                  {t("goal.events.heading")}
-                </Heading>
-                {happened.length === 0 ? (
-                  <p className="border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">{t("goal.events.none")}</p>
-                ) : (
-                  <ol role="list" className="flex flex-col divide-y border bg-card text-[0.8125rem]">
-                    {happened.map((entry, index) => (
-                      <li key={index} className="flex gap-3.5 px-3.5 py-1.5">
-                        <time dateTime={entry.at} className="shrink-0 font-mono text-xs leading-5 text-muted-foreground tabular-nums">
-                          {clock(entry.at, now)}
-                        </time>
-                        <a href={href({ page: "task", id: entry.task })} className="min-w-0 wrap-anywhere underline-offset-4 hover:underline">
-                          {entry.text}
-                        </a>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </section>
+          <section aria-labelledby={work} className="relative [scrollbar-gutter:stable] overscroll-contain @4xl:min-h-0 @4xl:overflow-y-auto">
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 sm:px-6">
+              <Standing goal={goal} detail={detail} parts={parts} own={own} now={now} />
+              <h2 id={work} className="sr-only">
+                {t("goal.work.heading")}
+              </h2>
+              <Work goal={goal} detail={detail} byId={byId} />
             </div>
           </section>
-          <aside className="relative bg-muted/20 @max-4xl:border-t @4xl:min-h-0 @4xl:overflow-y-auto @4xl:border-l">
-            <section className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 py-6 sm:px-5">
-              <Heading index="03" count={detail.conditions.length} note={detail.rounds.length > 0 ? t("goal.conditions.note") : undefined}>
-                {t("goal.conditions.heading")}
-              </Heading>
+          <aside
+            aria-label={t("goal.outcome")}
+            className="relative [scrollbar-gutter:stable] overscroll-contain bg-muted/20 @max-4xl:border-t @4xl:min-h-0 @4xl:overflow-y-auto @4xl:border-l"
+          >
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-5">
               {detail.conditions.length === 0 ? (
-                <p className="border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">
-                  {own ? t("goal.conditions.settling") : t("goal.conditions.none")}
-                </p>
+                <section className="flex flex-col gap-2">
+                  <h2 className="text-sm">{t("goal.conditions.heading")}</h2>
+                  <p className="border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">
+                    {own ? t("goal.conditions.settling") : t("goal.conditions.none")}
+                  </p>
+                </section>
               ) : (
                 <Conditions detail={detail} />
               )}
-            </section>
+              <Cost account={accountOf(detail)} limit={own ? detail.limits.cost : undefined} />
+              <Events happened={happened} now={now} />
+            </div>
           </aside>
         </div>
       </div>
@@ -466,8 +311,9 @@ function useGoal(id: string, stamp: string, live: boolean): GoalDetail | undefin
 }
 
 /**
- * One goal: everything of its runs and tasks in one place. What it has cost and taken, how its tasks stand, what
- * the factory did with them, and what each round found of its conditions. A task's own page has the rest.
+ * One goal: everything of its runs and tasks in one place, each thing said once. How it stands and what holds it
+ * up, the work round by round, and beside that what has come of it: its conditions, what it cost and where that
+ * went, and what the factory did. A task's own page has the rest.
  */
 export function GoalPage({ id }: { id: string }) {
   const { goals, tasks, loaded } = useFactory()

@@ -135,6 +135,20 @@ function heldBy(task: Task): { place: Place; hold: Hold } | undefined {
   return undefined
 }
 
+/**
+ * What keeps a task from going on, where a place it asks refuses calls: the place, since when, and what it said.
+ * For a task that waits in the line, and for the one that is let through to try. A goal's page says it first.
+ */
+export function heldUp(task: Task): { place: Localized; since: string; why: Localized } | undefined {
+  if (task.status !== 'queued' && task.status !== 'preparing' && task.status !== 'running') return undefined
+  for (const place of placesOf(task)) {
+    const held = holds.get(place)
+    if (held && (task.status === 'queued' || held.trial === task.id))
+      return { place: PLACES[place], since: new Date(held.since).toISOString(), why: { ja: words(held.why, 'ja'), en: words(held.why, 'en') } }
+  }
+  return undefined
+}
+
 /** A task is started while a place it asks is held: it is the one that tries, and the next try is put off. */
 function tries(task: Task): void {
   for (const place of placesOf(task)) {

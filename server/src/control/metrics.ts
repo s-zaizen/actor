@@ -2,6 +2,7 @@ import { eventsAfter, listTasks } from './db.ts'
 import { stageRuns } from './runs.ts'
 import type { ModelUsage, StageRun } from './runs.ts'
 import type { Localized } from '../core/i18n.ts'
+import type { TaskEvent } from '../core/task.ts'
 
 /**
  * What Claude Code did, in numbers: tokens, cost, turns and tool calls, per run of a stage and added up. All
@@ -136,8 +137,11 @@ function measure(task: string, run: StageRun): RunMetrics {
   return metrics
 }
 
+/** The runs of the stages in a task's record, measured. `events` is the whole record, oldest first. */
+export const measured = (task: string, events: TaskEvent[]): RunMetrics[] => stageRuns(events).map(run => measure(task, run))
+
 /** Every run of a stage in one task, measured: what a comparison of the task's runs adds up. */
-export const runsOf = (task: string): RunMetrics[] => stageRuns(eventsAfter(task, 0)).map(run => measure(task, run))
+export const runsOf = (task: string): RunMetrics[] => measured(task, eventsAfter(task, 0))
 
 /** The middle of some numbers; 0 for none. */
 export const median = (values: number[]) => {

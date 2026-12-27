@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import { conditionParts, figuresOf, leadOf, recentOf, runsItself, workedOn } from "../src/lib/goals.ts"
-import type { Goal, GoalDetail, GoalPart, Status, Task } from "../src/lib/types.ts"
+import { accountOf, conditionParts, figuresOf, leadOf, recentOf, runsItself, tokensOf, workedOn } from "../src/lib/goals.ts"
+import type { Goal, GoalDetail, GoalPart, Spent, StageCost, Status, Task, ToolCost } from "../src/lib/types.ts"
 
 const task = (id: string, status: Status, goal: string | null = null, role: Task["role"] = null) => ({ id, status, goal, role }) as Task
 const goal = (id: string, status: Goal["status"] = "waiting") => ({ id, title: id, status }) as Goal
@@ -84,6 +84,8 @@ describe("a goal's own page", () => {
       worked: id ? 60_000 : 0,
       retries: 0,
       sentBack: 0,
+      spent: null,
+      held: null,
     })
     const standing = (id: string, status: Status, more: Partial<Task> = {}) => ({ ...task(id, status, "g1"), pr_state: null, ...more }) as Task
     const detail = {
@@ -127,5 +129,129 @@ describe("a goal's own page", () => {
     } as unknown as GoalDetail
     const figures = figuresOf(detail, [])
     assert.deepEqual([figures.round, figures.passed, figures.conditions, figures.total, figures.spent], [1, 0, 0, 0, 0])
+  })
+})
+
+describe("a goal's cost, taken apart", () => {
+  const stage = (id: string, cost: number, more: Partial<StageCost> = {}): StageCost => ({
+    stage: id,
+    title: { ja: id, en: id },
+    model: "small",
+    runs: 1,
+    cost,
+    again: 0,
+    input: 10,
+    cacheRead: 100,
+    cacheWrite: 0,
+    output: 5,
+    ...more,
+  })
+  const paid = (asked: string, count: number, cost: number, more: Partial<ToolCost> = {}): ToolCost => ({
+    tool: "pictures",
+    title: "Pictures",
+    asked,
+    count,
+    cost,
+    unknown: 0,
+    ...more,
+  })
+  const part = (round: number, cost: number, spent: Spent | null): GoalPart =>
+    ({
+      round,
+      title: `r${round}`,
+      task: spent ? `t${round}${cost}` : null,
+      own: false,
+      status: "done",
+      cost,
+      after: [],
+      worked: 0,
+      retries: 0,
+      sentBack: 0,
+      spent,
+      held: null,
+    }) as GoalPart
+  const detail = {
+    parts: [
+      // The goal's own run: its environment and its one workflow.
+      part(1, 0.75, { stages: [stage("prepare", 0.25), stage("factory", 0.5)], tools: [], other: 0 }),
+      part(1, 2.5, {
+        stages: [stage("plan", 0.5, { model: "large" }), stage("implement", 1.5, { runs: 2, again: 0.5 })],
+        tools: [paid("a/make", 1, 0.25), paid("a/edit", 2, 0.25, { unknown: 1, why: "no price" })],
+        other: 0,
+      }),
+      part(2, 1.25, {
+        stages: [stage("plan", 0.25, { model: "large" }), stage("implement", 0.5, { model: null })],
+        tools: [paid("a/edit", 1, 0.25)],
+        other: 0.25,
+      }),
+      // One that has not been started has cost nothing.
+      part(2, 0, null),
+    ],
+  }
+
+  it("comes to the same sum by stage, by round and by model", () => {
+    const account = accountOf(detail)
+    assert.equal(account.total, 4.5)
+    for (const lines of [account.stages, account.rounds, account.models])
+      assert.equal(
+        lines.reduce((sum, line) => sum + line.cost, 0),
+        4.5,
+      )
+  })
+
+  it("lists the stages in the order they were first gone through, then what the tools paid and what nothing accounts for", () => {
+    assert.deepEqual(
+      accountOf(detail).stages.map(line => [line.key, line.cost, line.again]),
+      [
+        ["prepare", 0.25, 0],
+        ["factory", 0.5, 0],
+        ["plan", 0.75, 0],
+        ["implement", 2, 0.5],
+        ["tools", 0.75, 0],
+        ["other", 0.25, 0],
+      ],
+    )
+    // A stage keeps the name the record has for it; the two the page has the word for carry none.
+    assert.deepEqual(
+      accountOf(detail).stages.map(line => line.label),
+      [{ ja: "prepare", en: "prepare" }, { ja: "factory", en: "factory" }, { ja: "plan", en: "plan" }, { ja: "implement", en: "implement" }, null, null],
+    )
+  })
+
+  it("lists the rounds in their order, and the models with the dearest first, a tool beside them", () => {
+    const account = accountOf(detail)
+    assert.deepEqual(
+      account.rounds.map(line => [line.key, line.cost, line.again]),
+      [
+        ["round:1", 3.25, 0.5],
+        ["round:2", 1.25, 0],
+      ],
+    )
+    assert.deepEqual(
+      account.models.map(line => [line.key, line.label, line.cost]),
+      [
+        ["model:small", "small", 2.25],
+        ["model:large", "large", 0.75],
+        ["tool:pictures", "Pictures", 0.75],
+        ["model:", null, 0.5],
+        ["other", null, 0.25],
+      ],
+    )
+  })
+
+  it("puts the payments of one tool for one thing in one line, and adds up what was run again and the tokens", () => {
+    const account = accountOf(detail)
+    assert.deepEqual(account.tools, [
+      { tool: "pictures", title: "Pictures", asked: "a/make", count: 1, cost: 0.25, unknown: 0 },
+      { tool: "pictures", title: "Pictures", asked: "a/edit", count: 3, cost: 0.5, unknown: 1, why: "no price" },
+    ])
+    assert.equal(account.again, 0.5)
+    assert.deepEqual(account.tokens, { input: 60, cacheRead: 600, cacheWrite: 0, output: 30 })
+    assert.deepEqual(tokensOf(detail.parts[1].spent!), { input: 20, cacheRead: 200, cacheWrite: 0, output: 10 })
+  })
+
+  it("is nothing for a goal that has cost nothing", () => {
+    const account = accountOf({ parts: [part(1, 0, null)] })
+    assert.deepEqual([account.total, account.stages, account.rounds, account.models, account.tools, account.again], [0, [], [], [], [], 0])
   })
 })

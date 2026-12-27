@@ -5,7 +5,8 @@ import { bus, emit } from './events.ts'
 import { record } from './journal.ts'
 import { isThere } from './nodes.ts'
 import { workedTime } from './runs.ts'
-import { STOPPED, finish, publish, rework, start, stop } from './scheduler.ts'
+import { STOPPED, finish, heldUp, publish, rework, start, stop } from './scheduler.ts'
+import { spentOf } from './spent.ts'
 import { ghEnv } from '../core/credentials.ts'
 import { run } from '../core/exec.ts'
 import { automaticOf } from '../core/factory.ts'
@@ -780,6 +781,10 @@ export function goalInFull(id: string) {
       worked: workedTime(events),
       retries: said.filter(entry => entry.factory === 'retry').length,
       sentBack: said.filter(entry => entry.type === 'actor' && entry.level === 'feedback').length,
+      /** What it cost, taken apart: by stage, by what its tools paid, and what neither accounts for. */
+      spent: task ? spentOf(task, events) : null,
+      /** The place that refuses calls and so keeps it waiting, if one does. */
+      held: (task && heldUp(task)) ?? null,
     }
   }
   const own = tasks.filter(task => task.role === 'factory')

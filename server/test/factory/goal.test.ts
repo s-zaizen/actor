@@ -400,6 +400,22 @@ describe('a goal', () => {
     // A task was at work for a while; one that has not been started, for none.
     assert.ok(ended.parts[1].worked > 0)
     assert.equal(midway.parts[2].worked, 0)
+    // What each cost is taken apart by stage: the lines of a part come to what the task cost, and the task that was
+    // sent back ran stages again. One that has not been started has cost nothing to take apart, and nothing holds any up.
+    for (const entry of ended.parts) {
+      const lines =
+        entry.spent.stages.reduce((sum: number, line: any) => sum + line.cost, 0) +
+        entry.spent.tools.reduce((sum: number, line: any) => sum + line.cost, 0) +
+        entry.spent.other
+      assert.ok(Math.abs(lines - entry.cost) < 0.005, `${entry.title}: ${lines} of ${entry.cost}`)
+      assert.equal(entry.held, null)
+    }
+    assert.ok(
+      ended.parts[1].spent.stages.some((line: any) => line.runs > 1 && line.again > 0),
+      JSON.stringify(ended.parts[1].spent.stages),
+    )
+    assert.ok(ended.parts[2].spent.stages.every((line: any) => line.runs === 1 && line.again === 0))
+    assert.deepEqual([midway.parts[2].spent, midway.parts[2].held], [null, null])
     assert.equal((await factory.api('/api/goals/gnone')).status, 404)
     // Nothing of it was left for a person: the factory approved it as it was.
     const notes = factory.notes(dependency.id)

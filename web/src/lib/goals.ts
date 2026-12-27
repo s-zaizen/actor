@@ -1,5 +1,6 @@
 import { isActive, needsAttention } from "@/lib/status"
-import type { Goal, GoalDetail, Task } from "@/lib/types"
+import type { Localized } from "@/i18n"
+import type { Goal, GoalDetail, Spent, Task, ToolCost } from "@/lib/types"
 
 /** A line of the recent tasks: a task that stands alone, or a goal with its tasks under it. */
 export type Recent = { task: Task } | { goal: Goal; parts: Task[] }
@@ -74,3 +75,110 @@ export function figuresOf(detail: GoalDetail, parts: Task[]) {
     worked: detail.parts.reduce((sum, part) => sum + part.worked, 0),
   }
 }
+
+/**
+ * A line of a cost taken apart: what it stands for, what it came to, and how much of that was run again. `label`
+ * is the name the record has for it (a stage's title, a model's name, a tool's); null where the page has the
+ * word, by `key`: `tools` (what the tools paid, in a list of stages), `other` (what nothing accounts for),
+ * `model:` (answers that named no model), `round:0` (tasks made a part of the goal by hand).
+ */
+export interface CostLine {
+  key: string
+  label: Localized | null
+  cost: number
+  again: number
+}
+
+/** The tokens of some runs: sent fresh, read from the cache, written to it, and written by the model. */
+export interface Tokens {
+  input: number
+  cacheRead: number
+  cacheWrite: number
+  output: number
+}
+
+/** The tokens over the stages of one cost. */
+export const tokensOf = (spent: Spent): Tokens =>
+  spent.stages.reduce(
+    (sum, line) => ({
+      input: sum.input + line.input,
+      cacheRead: sum.cacheRead + line.cacheRead,
+      cacheWrite: sum.cacheWrite + line.cacheWrite,
+      output: sum.output + line.output,
+    }),
+    { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
+  )
+
+/** What some tools paid, with the payments of one tool for one thing in one line. */
+function toolsOf(lines: ToolCost[]): ToolCost[] {
+  const merged = new Map<string, ToolCost>()
+  for (const line of lines) {
+    const held = merged.get(`${line.tool} ${line.asked}`)
+    if (!held) merged.set(`${line.tool} ${line.asked}`, { ...line })
+    else Object.assign(held, { count: held.count + line.count, cost: held.cost + line.cost, unknown: held.unknown + line.unknown, why: held.why ?? line.why })
+  }
+  return [...merged.values()]
+}
+
+/**
+ * What a goal cost, taken apart three ways over all of its runs and tasks: by the stage the money went into (in
+ * the order the stages were first gone through, then what the tools paid and what nothing accounts for), by the
+ * round, and by the model that was asked (the dearest first, a tool standing beside the models). With it, the
+ * tools' payments one by one, what was run again in all, and the tokens. Every way comes to the same sum.
+ */
+export function accountOf(detail: Pick<GoalDetail, "parts">) {
+  const spents = detail.parts.flatMap(part => (part.spent ? [{ part, spent: part.spent }] : []))
+  const total = detail.parts.reduce((sum, part) => sum + part.cost, 0)
+  const add = (lines: Map<string, CostLine>, key: string, label: Localized | null, cost: number, again = 0) => {
+    if (cost <= 0) return
+    const line = lines.get(key) ?? { key, label, cost: 0, again: 0 }
+    line.cost += cost
+    line.again += again
+    lines.set(key, line)
+  }
+  const stages = new Map<string, CostLine>()
+  const models = new Map<string, CostLine>()
+  const rounds = new Map<string, CostLine>()
+  let paid = 0
+  let other = 0
+  for (const { part, spent } of spents) {
+    const again = spent.stages.reduce((sum, line) => sum + line.again, 0)
+    add(rounds, `round:${part.round}`, null, part.cost, again)
+    for (const line of spent.stages) {
+      add(stages, line.stage, line.title, line.cost, line.again)
+      add(models, `model:${line.model ?? ""}`, line.model, line.cost, line.again)
+    }
+    for (const line of spent.tools) {
+      paid += line.cost
+      add(models, `tool:${line.tool ?? ""}`, line.title ?? line.tool, line.cost)
+    }
+    other += spent.other
+  }
+  // A part the page was told nothing of (a record that could not be read) is still a part of the sum.
+  other += Math.max(0, total - spents.reduce((sum, { part }) => sum + part.cost, 0))
+  add(stages, "tools", null, paid)
+  add(stages, "other", null, other)
+  add(models, "other", null, other)
+  return {
+    total,
+    stages: [...stages.values()],
+    rounds: [...rounds.values()].sort((one, another) => Number(one.key.slice(6)) - Number(another.key.slice(6))),
+    models: [...models.values()].sort((one, another) => another.cost - one.cost),
+    tools: toolsOf(spents.flatMap(({ spent }) => spent.tools)),
+    again: spents.reduce((sum, { spent }) => sum + spent.stages.reduce((all, line) => all + line.again, 0), 0),
+    tokens: spents.reduce<Tokens>(
+      (sum, { spent }) => {
+        const tokens = tokensOf(spent)
+        return {
+          input: sum.input + tokens.input,
+          cacheRead: sum.cacheRead + tokens.cacheRead,
+          cacheWrite: sum.cacheWrite + tokens.cacheWrite,
+          output: sum.output + tokens.output,
+        }
+      },
+      { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
+    ),
+  }
+}
+
+export type Account = ReturnType<typeof accountOf>

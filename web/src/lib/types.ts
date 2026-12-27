@@ -509,6 +509,43 @@ export interface Goal {
   updated_at: string
 }
 
+/** A stage of a task over all the runs it took: what they cost, how much of that was run again, and their tokens. */
+export interface StageCost {
+  stage: string
+  title: Localized
+  /** The model its last run asked; null where no answer said. */
+  model: string | null
+  runs: number
+  cost: number
+  /** Of the cost, the runs after the first: what was run again after a failed check, a send-back or a failure. */
+  again: number
+  input: number
+  cacheRead: number
+  cacheWrite: number
+  output: number
+}
+
+/** What one tool paid for one thing it asked: how often, what that came to, and how many payments named no amount. */
+export interface ToolCost {
+  /** The tool's name as it wrote it down; null where it named none. */
+  tool: string | null
+  /** The name the settings page has for it, where it is one of actor's tools. */
+  title: string | null
+  /** The model or the endpoint it asked; null where the record does not say. */
+  asked: string | null
+  count: number
+  cost: number
+  unknown: number
+  why?: string
+}
+
+/** What a run or a task cost, taken apart: by stage, by what its tools paid, and what neither accounts for. */
+export interface Spent {
+  stages: StageCost[]
+  tools: ToolCost[]
+  other: number
+}
+
 /** A run of a goal's own, or a task it asked for, as the goal's page lists it: what only its record says. */
 export interface GoalPart {
   /** The round it belongs to; 0 for a task made a part of the goal by hand. */
@@ -528,6 +565,10 @@ export interface GoalPart {
   /** How often the factory ran it again after a failure, and how often it was sent back. */
   retries: number
   sentBack: number
+  /** What it cost, taken apart; null before there is a task. */
+  spent: Spent | null
+  /** The place that refuses calls and so keeps it waiting, since when, and what the place said; null where none does. */
+  held: { place: Localized; since: string; why: Localized } | null
 }
 
 /** A goal with all of its runs and tasks in one place, for its own page. */

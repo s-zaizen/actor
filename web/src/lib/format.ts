@@ -54,5 +54,12 @@ export function size(bytes: number): string {
 /** The subscription is not billed per call, so this is what the API would have cost. */
 export const cost = (usd: number) => `$${usd.toFixed(2)}`
 
+/** The price of one thing, which may be less than a cent: to the tenth of a cent where the cents alone would lose it. */
+export const price = (usd: number) => `$${usd > 0 && usd < 0.1 ? usd.toFixed(3).replace(/0$/, "") : usd.toFixed(2)}`
+
+/** A count of tokens as it is said: by the thousand, and by the million from where the thousands would round to one. */
+export const tokenCount = (count: number) =>
+  count >= 999_500 ? `${(count / 1_000_000).toFixed(1)}M` : count >= 1000 ? `${Math.round(count / 1000)}k` : String(Math.round(count))
+
 /** A date as month and day, in the language of the page. */
 export const shortDate = (iso: string) => new Date(iso).toLocaleDateString(language() === "ja" ? "ja-JP" : "en-US", { month: "numeric", day: "numeric" })
