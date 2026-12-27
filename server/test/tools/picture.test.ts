@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -61,6 +61,10 @@ exports.createHiggsfieldClient = options => ({
     if (/refuse/.test(input.prompt)) return { isCompleted: false, isNsfw: true, jobs: [{ status: 'nsfw' }] }
     if (/break/.test(input.prompt)) throw new Error('Authentication failed for ' + options.credentials)
     if (/penniless/.test(input.prompt)) throw Object.assign(new Error('Not enough credits'), { statusCode: 403 })
+    // Made, and its file is not where the service says it is.
+    if (/lost/.test(input.prompt)) return { isCompleted: true, jobs: [{ status: 'completed', results: { raw: { url: options.baseURL + '/gone/lost.png' } } }] }
+    // Slow enough for the commands that were started beside this one to have looked at what was made before them.
+    if (/beside/.test(input.prompt)) await new Promise(resolve => setTimeout(resolve, 300))
     return { isCompleted: true, jobs: [{ status: 'completed', results: { raw: { url: options.baseURL + '/files/' + encodeURIComponent(input.prompt) + '.png' } } }] }
   },
 })
@@ -179,6 +183,40 @@ describe('picture', () => {
     const keyless = await picture(['--out', 'docs/design/no.png', 'Anything'], { HF_CREDENTIALS: '' })
     assert.equal(keyless.status, 1)
     assert.match(keyless.stderr, /no key for Higgsfield \(HF_CREDENTIALS\)/)
+  })
+
+  it('writes down a picture that was made and paid for even where its file never arrives', async () => {
+    const lines = () => readFileSync(join(repo, '.actor/spend.jsonl'), 'utf8').trim().split('\n')
+    const places = () => readdirSync(join(repo, '.actor/pictures')).length
+    const before = { lines: lines().length, places: places() }
+    const ran = await picture(['--out', 'docs/design/lost.png', 'A lost one'])
+    assert.equal(ran.status, 1)
+    assert.match(ran.stderr, /the picture was made but could not be fetched \(404\)\. It is paid for and counts among the task's pictures; it is still at http/)
+    assert.equal(existsSync(join(repo, 'docs/design/lost.png')), false)
+    // Counted into the task's cost, and among the pictures the task may make.
+    assert.deepEqual([lines().length, places()], [before.lines + 1, before.places + 1])
+    const paid = JSON.parse(lines().at(-1)!) as Record<string, unknown>
+    assert.deepEqual([paid.usd, paid.file], [0.016, 'docs/design/lost.png'])
+    // What the service refused took no place: those before gave theirs back.
+    const refused = await picture(['--out', 'docs/design/no.png', 'refuse this'])
+    assert.equal(refused.status, 1)
+    assert.equal(places(), before.places + 1)
+  })
+
+  it('makes no more than a task may of pictures asked for side by side', async () => {
+    const made = readdirSync(join(repo, '.actor/pictures')).length
+    const before = calls().length
+    // Six at once, with room for three: each started before any of the others was made.
+    const ran = await Promise.all(
+      Array.from({ length: 6 }, (_unused, index) =>
+        picture(['--out', `docs/design/beside-${index}.png`, `beside ${index}`], { ACTOR_PICTURES_MOST: String(made + 3) }),
+      ),
+    )
+    assert.deepEqual(ran.map(one => one.status).sort(), [0, 0, 0, 1, 1, 1])
+    for (const one of ran.filter(one => one.status === 1)) assert.match(one.stderr, /this task has made its \d+ pictures; no more are made/)
+    // The service was asked for three, and three were paid.
+    assert.equal(calls().length, before + 3)
+    assert.equal(readdirSync(join(repo, '.actor/pictures')).length, made + 3)
   })
 
   it('refuses what it cannot ask for before it asks anything', async () => {

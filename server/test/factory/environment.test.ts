@@ -115,6 +115,14 @@ describe("a task's environment", () => {
       assert.equal(readFileSync(join(factory.data, 'work', task.id, '.environment-built'), 'utf8'), 'image')
     })
 
+    it('from the environment saved as that later candidate without one task waiting for another: it is there', async () => {
+      // Two that start together. A look for the first candidate's saved environment alone finds none, task after
+      // task, and each would hold the others back through all of its own start.
+      const [one, other] = await Promise.all([reviewed('built', 'Add a switch.'), reviewed('built', 'Add a knob.')])
+      for (const task of [one, other])
+        assert.ok(!factory.notes(task.id).some(note => note.includes('Another task is making')), factory.notes(task.id).join('\n'))
+    })
+
     it('never part of the change: what actor writes into the clone is kept from git', async () => {
       const task = await reviewed('plain', 'Add nothing.')
       assert.ok(existsSync(join(clone(task), '.devcontainer', '.actor.devcontainer.json')))

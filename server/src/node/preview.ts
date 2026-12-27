@@ -15,7 +15,7 @@ import type { Preview, Recipe } from '../core/recipe.ts'
 import type { Task } from '../core/task.ts'
 import { agentName, call, remoteEnv } from './call.ts'
 import { companions, scratch } from './companions.ts'
-import { cacheVolumes, containerId } from './containers.ts'
+import { cacheVolumes, containerId, pause } from './containers.ts'
 import { devcontainer, up } from './devcontainer.ts'
 import { begin, note, progress, recipeNow, saveRecipe, sleep, stopped, workDir } from './job.ts'
 
@@ -61,6 +61,10 @@ const WORK_OUT_MINUTES = 15
 const root = (id: string, script: string) => run('docker', ['exec', '-u', '0', id, 'bash', '-c', script], { env: containerEnv() })
 
 const alive = async (id: string) => (await root(id, `kill -0 "$(cat ${PID})"`)).code === 0
+
+/** Whether something in the container listens on a port. */
+const answers = async (id: string, port: number) =>
+  (await run('docker', ['exec', id, 'bash', '-c', `exec 3<>/dev/tcp/localhost/${port}`], { env: containerEnv() })).code === 0
 
 /** The end of what the application printed, without a terminal's colours. */
 const tail = async (id: string) => (await root(id, `tail -n 30 ${LOG}`)).stdout.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trim()
@@ -108,13 +112,13 @@ async function workOut(task: Task, factory: Factory, recipe: Recipe): Promise<Re
 async function listening(task: Task, id: string, shown: Preview): Promise<void> {
   const timeout = shown.timeout ?? 300
   const deadline = Date.now() + timeout * 1000
-  const answers = async () => (await run('docker', ['exec', id, 'bash', '-c', `exec 3<>/dev/tcp/localhost/${shown.port}`], { env: containerEnv() })).code === 0
-  for (let tries = 0; !(await answers()); tries++) {
+  const ended = async () => {
+    const log = await tail(id)
+    return new Problem({ ja: `アプリは起動の途中で終了しました。\n${log}`, en: `The application ended while it was starting.\n${log}` })
+  }
+  for (let tries = 0; !(await answers(id, shown.port)); tries++) {
     if (stopped.has(task.id)) throw new Error('Stopped.')
-    if (!(await alive(id))) {
-      const log = await tail(id)
-      throw new Problem({ ja: `アプリは起動の途中で終了しました。\n${log}`, en: `The application ended while it was starting.\n${log}` })
-    }
+    if (!(await alive(id))) throw await ended()
     if (Date.now() > deadline) {
       const log = await tail(id)
       throw new Problem({
@@ -126,6 +130,8 @@ async function listening(task: Task, id: string, shown: Preview): Promise<void> 
     // Asked often at first: an application that is quick to start is not kept waiting.
     await sleep(tries < 10 ? 500 : 2000)
   }
+  // The port answers: the application's, and not somebody else's while the application has ended.
+  if (!(await alive(id))) throw await ended()
   progress('')
 }
 
@@ -269,14 +275,16 @@ export async function preview(job: Extract<Job, { op: 'preview' }>, send: (messa
   if (!repo) throw new Error(`factory.yaml has no repository named ${task.repo}`)
   if (!existsSync(workDir(task))) throw new Problem({ ja: 'このタスクのチェックアウトが、ノードにありません。', en: "The task's checkout is not on its node." })
   let started: string | undefined
-  try {
-    await up(
+  const start = async () =>
+    up(
       task,
       repo.github,
       true,
       await cacheVolumes(repo.github, [...(recipeNow?.caches ?? []), ...(job.equipment?.tools.length ? [TOOLS_DIR] : [])]),
       recipeNow?.install,
     )
+  try {
+    await start()
     if (stopped.has(task.id)) throw new Error('Stopped.')
     let recipe = await companions(task, factory, repo)
     if (recipe.preview === undefined) {
@@ -294,9 +302,29 @@ export async function preview(job: Extract<Job, { op: 'preview' }>, send: (messa
         ja: 'このリポジトリには、ブラウザで開けるものがありません（手順書の preview が null）。',
         en: "This repository has nothing a browser could open (the recipe's preview is null).",
       })
-    const id = await containerId(task)
+    let id = await containerId(task)
     // One left by a preview whose worker did not get to end it.
     await root(id, END)
+    // Something else listens on the application's port already: a server a stage started and left running, most
+    // likely. The application could not open the port, and the browser would be shown whatever is there. The
+    // task's containers are stopped and started again, as they are after a wait in review, which ends all that
+    // a stage left in them.
+    if (await answers(id, shown.port)) {
+      note(task.id, 'prepare', {
+        ja: `ポート ${shown.port} を、環境に残っていたプロセスが使っています。環境を止めて、起動し直します`,
+        en: `Something left in the environment listens on port ${shown.port}. The environment is stopped and started again`,
+      })
+      await pause(task)
+      await start()
+      if (stopped.has(task.id)) throw new Error('Stopped.')
+      await companions(task, factory, repo)
+      id = await containerId(task)
+      if (await answers(id, shown.port))
+        throw new Problem({
+          ja: `ポート ${shown.port} は、環境を起動し直しても、ほかのプロセスが使っています。アプリを起動できません。手順書の preview のポートと、環境が自分で起動するものを確かめてください。`,
+          en: `Something else listens on port ${shown.port} even after the environment was started again, so the application cannot be started. Check the port of the recipe's preview against what the environment starts by itself.`,
+        })
+    }
     const command = shown.command.length > 160 ? `${shown.command.slice(0, 160)}…` : shown.command
     note(task.id, 'prepare', { ja: `アプリを起動しています: ${command}`, en: `Starting the application: ${command}` })
     started = id

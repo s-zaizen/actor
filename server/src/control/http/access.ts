@@ -59,8 +59,18 @@ export const sameOrigin: MiddlewareHandler = async (c, next) => {
  */
 export function admitted(headers: { host?: string; cookie?: string }): boolean {
   if (!accessCookie) return OWN_HOST.test((headers.host ?? '').replace(/:\d+$/, ''))
-  const sent = headers.cookie?.match(/(?:^|;\s*)actor_access=([0-9a-f]+)/)?.[1]
-  return sent !== undefined && sameSecret(sent, accessCookie)
+  return shown(headers.cookie)
+}
+
+/**
+ * Whether a request's cookies have the page's among them. Any cookie of its name may be the one: a browser keeps
+ * cookies by address and not by port, so the application of a previewed task can set another of that name for a
+ * narrower path, which the browser then sends first; reading the first alone would lock the operator out.
+ */
+function shown(cookies: string | undefined): boolean {
+  if (!accessCookie || !cookies) return false
+  for (const [, sent] of cookies.matchAll(/(?:^|;\s*)actor_access=([0-9a-f]+)/g)) if (sameSecret(sent, accessCookie)) return true
+  return false
 }
 
 /** Take the access token and answer with the cookie that stands for it. */
@@ -79,7 +89,6 @@ export const login = async (c: Context) => {
 /** Whoever reaches the page can run code with the operator's Claude account and Docker daemon: nothing is answered without the cookie. */
 export const gate: MiddlewareHandler = async (c, next) => {
   if (!accessCookie || c.req.path === '/api/login') return next()
-  const sent = c.req.header('cookie')?.match(/(?:^|;\s*)actor_access=([0-9a-f]+)/)?.[1]
-  if (!sent || !sameSecret(sent, accessCookie)) return c.json({ error: { ja: 'アクセストークンを入れてください。', en: 'Enter the access token.' } }, 401)
+  if (!shown(c.req.header('cookie'))) return c.json({ error: { ja: 'アクセストークンを入れてください。', en: 'Enter the access token.' } }, 401)
   await next()
 }

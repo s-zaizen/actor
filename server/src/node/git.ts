@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { gitIdentity, githubToken } from '../core/credentials.ts'
 import { must, run } from '../core/exec.ts'
@@ -34,6 +34,9 @@ function gitAuthor(): string[] {
   return identity ? ['-c', `user.name=${identity.name}`, '-c', `user.email=${identity.email}`] : []
 }
 
+/** How long a lock without an owner's ID in it is taken for one that is just being written. */
+const UNWRITTEN = 5000
+
 /**
  * One worker at a time in `path`'s place: each task has a worker process of its own, and two tasks of a
  * repository that start together would otherwise clone or fetch into the same copy. The lock is a file
@@ -42,29 +45,41 @@ function gitAuthor(): string[] {
  */
 export async function alone<T>(path: string, work: () => Promise<T>, waiting?: () => void, given?: () => boolean): Promise<T> {
   const lock = `${path}.lock`
+  const mine = String(process.pid)
   mkdirSync(dirname(lock), { recursive: true })
   let said = false
   for (;;) {
     try {
-      writeFileSync(lock, String(process.pid), { flag: 'wx' })
+      writeFileSync(lock, mine, { flag: 'wx' })
       break
     } catch {
-      let owner = 0
+      let held = ''
+      let young = false
       try {
-        owner = Number(readFileSync(lock, 'utf8'))
+        held = readFileSync(lock, 'utf8')
+        // A lock is made and then written: read in between, it names nobody yet. It is its owner's all the same
+        // while it is that new; only one that stays empty was left by a worker that died before it wrote.
+        young = Date.now() - statSync(lock).mtimeMs < UNWRITTEN
       } catch {
         // Released between the two looks: try again at once.
         continue
       }
-      let there = owner > 0
+      const owner = Number(held)
+      let there = owner > 0 || young
       try {
-        if (there) process.kill(owner, 0)
+        if (owner > 0) process.kill(owner, 0)
       } catch (error) {
         // EPERM: it runs, as another user.
         there = (error as NodeJS.ErrnoException).code === 'EPERM'
       }
-      if (!there) rmSync(lock, { force: true })
-      else {
+      if (!there) {
+        // Taken away only as it was read: another worker that found the same owner gone may have it by now.
+        try {
+          if (readFileSync(lock, 'utf8') === held) rmSync(lock, { force: true })
+        } catch {
+          // Gone already.
+        }
+      } else {
         if (given?.()) throw new Error('Stopped.')
         if (!said) waiting?.()
         said = true
@@ -75,7 +90,12 @@ export async function alone<T>(path: string, work: () => Promise<T>, waiting?: (
   try {
     return await work()
   } finally {
-    rmSync(lock, { force: true })
+    // Its own lock only: one that another worker holds by now is not this one's to take away.
+    try {
+      if (readFileSync(lock, 'utf8') === mine) rmSync(lock, { force: true })
+    } catch {
+      // Gone already.
+    }
   }
 }
 

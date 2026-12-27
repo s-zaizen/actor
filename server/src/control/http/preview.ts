@@ -1,5 +1,5 @@
 import { Agent, createServer, request as ask } from 'node:http'
-import type { IncomingHttpHeaders, IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http'
+import type { ClientRequest, IncomingHttpHeaders, IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { admitted } from './access.ts'
 import { PREVIEW_HOST, PREVIEW_PORT, connect, previewListening, shown } from '../preview.ts'
@@ -30,7 +30,8 @@ const HOP = new Set([
 /** What a proxy in front of actor added about the browser: the application is to believe it is asked directly. */
 const FORWARDED = /^(?:forwarded|x-forwarded-.*|x-real-ip)$/
 
-const OWN_COOKIE = /^\s*actor_access=/
+/** A cookie of the name of actor's own, as a browser reads the name: without the spaces around it. */
+const OWN_COOKIE = /^\s*actor_access\s*=/
 
 /**
  * A request's headers as the application gets them. An address that names this listener (`Origin`, `Referer`)
@@ -122,19 +123,17 @@ function page(request: IncomingMessage, response: ServerResponse, status: number
   request.resume()
 }
 
+/**
+ * Send one request on to the application and its answer back. What the application answers is the task's own
+ * making: an answer no browser can be given (a status under 100, a header that cannot be written) is said as a
+ * failure of the application's, and ends nothing of this server's.
+ */
 function forward(request: IncomingMessage, response: ServerResponse, port: number, again = false): void {
   const carries = request.method !== 'GET' && request.method !== 'HEAD'
-  const out = ask(
-    { agent: carries ? once : kept, method: request.method, path: request.url, headers: toApplication(request.headers, port), setHost: false },
-    answer => {
-      response.writeHead(answer.statusCode ?? 502, answer.statusMessage, toBrowser(answer.headers, port))
-      answer.pipe(response)
-      answer.on('error', () => response.destroy())
-    },
-  )
-  out.on('error', error => {
-    // The application closed a kept connection just as this request went down it: nothing of the request was heard.
-    if (!carries && !again && out.reusedSocket && !response.headersSent && !response.destroyed) return forward(request, response, port, true)
+  const headers = toApplication(request.headers, port)
+  // What a request without a body says of one is not passed on: the application would wait for it, and take the start of the next request for it.
+  if (!carries) delete headers['content-length']
+  const unreached = (error: unknown) => {
     log.debug('preview.request.failed', { path: request.url, error })
     page(
       request,
@@ -142,6 +141,30 @@ function forward(request: IncomingMessage, response: ServerResponse, port: numbe
       502,
       says(request, 'プレビューのアプリにつながりませんでした。もう一度開いてみてください。', 'The previewed application could not be reached. Try again.'),
     )
+  }
+  let out: ClientRequest
+  try {
+    out = ask({ agent: carries ? once : kept, method: request.method, path: request.url, headers, setHost: false }, answer => {
+      answer.on('error', () => response.destroy())
+      try {
+        // Without the answer's own reason phrase, which may hold what no header can: the status's usual one is written.
+        response.writeHead(answer.statusCode ?? 502, toBrowser(answer.headers, port))
+      } catch (error) {
+        answer.destroy()
+        return unreached(error)
+      }
+      answer.pipe(response)
+    })
+  } catch (error) {
+    // A path or a header that no request can be made with.
+    return unreached(error)
+  }
+  out.on('error', error => {
+    // Said already, above.
+    if (response.writableEnded) return
+    // The application closed a kept connection just as this request went down it: nothing of the request was heard.
+    if (!carries && !again && out.reusedSocket && !response.headersSent && !response.destroyed) return forward(request, response, port, true)
+    unreached(error)
   })
   response.on('close', () => out.destroy())
   if (carries) request.pipe(out)

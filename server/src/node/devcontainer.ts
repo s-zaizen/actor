@@ -188,12 +188,20 @@ async function saveSnapshot(task: Task, image: string, github: string): Promise<
  */
 export async function isSaved(task: Task, github: string, install: string[] = []): Promise<boolean> {
   const all = environments(workDir(task))
+  if (!all.length) return false
   const kind = existsSync(chosenEnvironment(task)) ? readFileSync(chosenEnvironment(task), 'utf8').trim() : undefined
-  const environment = all.find(candidate => candidate.kind === kind) ?? all[0]
-  if (!environment) return false
-  const created = await snapshotName(task, environment, github)
-  const name = install.length ? installedName(created, install) : created
-  return (await run('docker', ['image', 'inspect', name], { env: containerEnv() })).code === 0
+  const kept = all.filter(candidate => candidate.kind === kind)
+  // A task that has not started yet has chosen none: any of the candidates `up` would try may be the one the
+  // task before it ended in and saved (a Compose file the agent cannot run in gives way to the next). Looking
+  // for the first alone would find nothing for such a repository, task after task, and each would wait for
+  // the one before it through all of its start.
+  const candidates = kept.length ? kept : all[0].kind === 'devcontainer' ? [all[0]] : all
+  for (const environment of candidates) {
+    const created = await snapshotName(task, environment, github)
+    const name = install.length ? installedName(created, install) : created
+    if ((await run('docker', ['image', 'inspect', name], { env: containerEnv() })).code === 0) return true
+  }
+  return false
 }
 
 /**

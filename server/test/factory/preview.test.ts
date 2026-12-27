@@ -182,7 +182,29 @@ describe('a preview', () => {
     })
 
     it("passes the application's cookies without the name of its own machine, and never one of actor's name", async () => {
+      // Neither as it is written nor with a space after the name, which a browser reads as the same name.
       assert.deepEqual((await ask(factory, '/cookies')).headers['set-cookie'], ['session=abc; Path=/; HttpOnly'])
+    })
+
+    it('says so when the application answers what no browser can be given, and goes on answering', async () => {
+      // A status under 100: writing it would throw, and what nobody catches ends the server.
+      const odd = await ask(factory, '/status-99')
+      assert.equal(odd.status, 502)
+      assert.match(odd.text, /could not be reached/)
+      // A reason phrase with what no header can hold: the answer goes on with the status's usual one.
+      const reason = await ask(factory, '/reason')
+      assert.ok(reason.status === 200 || reason.status === 502, `answered ${reason.status}`)
+      assert.equal((await ask(factory, '/echo')).status, 200)
+      assert.equal((await factory.api('/api/tasks')).status, 200)
+    })
+
+    it('passes on no length of a body it does not carry', async () => {
+      const asked = await ask(factory, '/echo', { headers: { 'content-length': '5' }, body: 'hello' })
+      const seen = JSON.parse(asked.text) as { headers: Record<string, string>; bytes: number }
+      assert.equal(seen.headers['content-length'], undefined)
+      assert.equal(seen.bytes, 0)
+      // The next request down a kept connection is read from its own start.
+      assert.equal((JSON.parse((await ask(factory, '/echo?next')).text) as { url: string }).url, '/echo?next')
     })
 
     it('joins a connection that asks to become something else, as a page that reloads itself does', async () => {
@@ -301,6 +323,29 @@ describe('a preview', () => {
     })
   })
 
+  describe('of a task whose environment still has something listening on the port', () => {
+    it('starts the environment again, which ends what a stage left there, and then the application', async () => {
+      const held = await reviewed(factory, 'other', 'Add a footer.')
+      // Once: what holds the port is gone when the containers have been stopped and started again.
+      factory.standins.break('port held', { times: 1 })
+      await factory.act(held, 'preview')
+      const preview = await until(factory, held, 'live')
+      assert.ok(steps(preview).includes('Something left in the environment listens on port 4000. The environment is stopped and started again'))
+      assert.equal((JSON.parse((await ask(factory, '/echo')).text) as { headers: Record<string, string> }).headers.host, 'localhost:4000')
+      await factory.act(held, 'preview/stop')
+      await until(factory, held, 'off')
+    })
+
+    it('says so where the port is still held after that', async () => {
+      const held = await reviewed(factory, 'other', 'Add a header.')
+      factory.standins.break('port held', { times: 2 })
+      await factory.act(held, 'preview')
+      const preview = await until(factory, held, 'failed')
+      assert.match(english(preview.error), /^Something else listens on port 4000 even after the environment was started again/)
+      assert.equal(application(factory, held), 0)
+    })
+  })
+
   describe('whose application does not come up', () => {
     it('fails with what the application printed, and can be tried again', async () => {
       const broken = await reviewed(factory, 'broken', 'Add a page.')
@@ -394,6 +439,10 @@ describe('a preview on a server that asks for an access token', () => {
     assert.equal(refused.status, 401)
     assert.match(refused.text, /Enter the access token/)
     assert.equal((await ask(factory, '/echo', { headers: { cookie: 'actor_access=0000' } })).status, 401)
+    // A cookie of the same name that something else on this address set, for a narrower path, comes first: the page's own still counts.
+    const narrower = `actor_access=0; ${factory.signedIn!.cookie}`
+    assert.equal((await ask(factory, '/echo', { headers: { cookie: narrower } })).status, 200)
+    assert.equal((await factory.api('/api/tasks', { headers: { cookie: narrower } })).status, 200)
     const answer = await ask(factory, '/echo', { headers: { cookie: `session=1; ${factory.signedIn!.cookie}` } })
     assert.equal(answer.status, 200)
     assert.equal((JSON.parse(answer.text) as { headers: Record<string, string> }).headers.cookie, 'session=1')

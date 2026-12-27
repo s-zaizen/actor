@@ -38,9 +38,14 @@ const server = createServer((request, response) => {
       return response.end()
     }
     if (url.pathname === '/cookies') {
-      response.writeHead(200, { 'set-cookie': ['session=abc; Path=/; Domain=localhost; HttpOnly', 'actor_access=stolen; Path=/'] })
+      response.writeHead(200, {
+        'set-cookie': ['session=abc; Path=/; Domain=localhost; HttpOnly', 'actor_access=stolen; Path=/', 'actor_access =spaced; Path=/api'],
+      })
       return response.end('cookies')
     }
+    // Answers no well-behaved server gives, written on the connection as they are: a status under 100, and a reason no header can hold.
+    if (url.pathname === '/status-99') return void request.socket.end('HTTP/1.1 099 Odd\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+    if (url.pathname === '/reason') return void request.socket.end('HTTP/1.1 200 O\x01K\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok')
     if (url.pathname === '/big') {
       // A megabyte and a half that is not all the same, sent in pieces.
       const body = Buffer.alloc(1_500_000, 0).map((_byte, index) => (index * 31) % 251)

@@ -5,9 +5,10 @@
 //
 // It is installed in a task's environment by actor (the tool `higgsfield`), beside the client it asks with. The
 // key is the environment's `HF_CREDENTIALS`. What each picture cost is written to `.actor/spend.jsonl` at the
-// repository's root, where actor's node reads it and counts it into the task's cost.
+// repository's root, where actor's node reads it and counts it into the task's cost; each picture's place among
+// the few a task may make is a file under `.actor/pictures`.
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
 /**
@@ -115,7 +116,6 @@ const made = existsSync(ledger)
         }
       })
   : []
-if (made.length >= MOST) fail(`this task has made its ${MOST} pictures; no more are made`)
 
 const credentials =
   process.env.HF_CREDENTIALS || (process.env.HF_API_KEY && process.env.HF_API_SECRET ? `${process.env.HF_API_KEY}:${process.env.HF_API_SECRET}` : '')
@@ -129,6 +129,31 @@ const like = options.like.map(file => {
 })
 const endpoint = like.length ? model.like : model.make
 const input = { prompt, resolution: options.size, aspect_ratio: options.ratio, ...model.input(options), ...(like.length ? { image_urls: like } : {}) }
+
+// ---- A place among the task's pictures ----
+// Taken before the service is asked, as a file only one command can make: the most a task may make then holds for
+// pictures asked for side by side as well, each of which would otherwise count those made before it started. The
+// place is given back where nothing was paid.
+const places = join(root, '.actor', 'pictures')
+mkdirSync(places, { recursive: true })
+const take = number => {
+  try {
+    writeFileSync(join(places, String(number)), '', { flag: 'wx' })
+    return true
+  } catch (error) {
+    if (error?.code !== 'EEXIST') throw error
+    return false
+  }
+}
+// A payment that was written down before pictures had places has one all the same.
+for (let number = 1; number <= Math.min(made.length, MOST); number++) take(number)
+let place
+for (let number = 1; number <= MOST && !place; number++) if (take(number)) place = join(places, String(number))
+if (!place) fail(`this task has made its ${MOST} pictures; no more are made`)
+const unpaid = message => {
+  rmSync(place, { force: true })
+  fail(message)
+}
 
 // ---- What it will cost, as the service says; where it does not say, why not ----
 let usd = null
@@ -169,23 +194,32 @@ try {
   // The service answers 403 both where the balance has run out and where the key is disabled or expired, and
   // its client calls either one a lack of credits. There is no asking the service what the balance is.
   if (error?.statusCode === 403)
-    fail('Higgsfield refused the request (403): the balance of its API has run out, or the key is disabled or expired. Nothing was paid.')
+    unpaid('Higgsfield refused the request (403): the balance of its API has run out, or the key is disabled or expired. Nothing was paid.')
   // The service's own words, and never the key.
-  fail(`Higgsfield did not make it: ${String(error?.message ?? error).replaceAll(credentials, '***')}`)
+  unpaid(`Higgsfield did not make it: ${String(error?.message ?? error).replaceAll(credentials, '***')}`)
 }
 const url = result?.jobs?.[0]?.results?.raw?.url ?? result?.images?.[0]?.url
 if (!url) {
   const status =
     result?.isNsfw || result?.status === 'nsfw' ? 'refused by its moderation' : `ended as ${result?.status ?? result?.jobs?.[0]?.status ?? 'not completed'}`
-  fail(`Higgsfield made no picture: ${status}. Nothing was paid.`)
+  unpaid(`Higgsfield made no picture: ${status}. Nothing was paid.`)
 }
-const file = await fetch(url, { signal: AbortSignal.timeout(120000) }).catch(() => undefined)
-if (!file?.ok) fail(`the picture was made but could not be fetched (${file?.status ?? 'no answer'}): ${url}`)
-mkdirSync(dirname(out), { recursive: true })
-writeFileSync(out, Buffer.from(await file.arrayBuffer()))
+// The picture is made, and paid for: written down before anything else can go wrong, so that it is counted into
+// the task's cost and among its pictures even where its file never arrives.
 mkdirSync(dirname(ledger), { recursive: true })
 appendFileSync(
   ledger,
   `${JSON.stringify({ at: new Date().toISOString(), what: 'higgsfield', model: endpoint, usd, ...(unpriced ? { unpriced } : {}), file: relative(root, out), url })}\n`,
 )
-console.log(`${relative(process.cwd(), out)} (${endpoint}${usd === null ? `, price not known: ${unpriced}` : `, $${usd}`}; ${made.length + 1} of ${MOST})`)
+const paid = `It is paid for and counts among the task's pictures; it is still at ${url}`
+const file = await fetch(url, { signal: AbortSignal.timeout(120000) }).catch(() => undefined)
+if (!file?.ok) fail(`the picture was made but could not be fetched (${file?.status ?? 'no answer'}). ${paid}`)
+try {
+  mkdirSync(dirname(out), { recursive: true })
+  writeFileSync(out, Buffer.from(await file.arrayBuffer()))
+} catch (error) {
+  fail(`the picture was made but could not be kept as ${options.out} (${String(error?.message ?? error)}). ${paid}`)
+}
+console.log(
+  `${relative(process.cwd(), out)} (${endpoint}${usd === null ? `, price not known: ${unpriced}` : `, $${usd}`}; ${readdirSync(places).length} of ${MOST})`,
+)
