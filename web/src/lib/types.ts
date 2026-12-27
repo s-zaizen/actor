@@ -433,7 +433,8 @@ export interface FoundSkill {
 /** The skills and tools a task's environment is given, and the skills the page offers to add. */
 export interface Equipment {
   skills: Skill[]
-  tools: { id: string; title: string; description: Localized; homepage: string; licence: string; version: string; enabled: boolean }[]
+  /** `missing`: the server's variable of a key the tool needs and the server has not got; turned on, the tool is given to no task until that is set. */
+  tools: { id: string; title: string; description: Localized; homepage: string; licence: string; version: string; enabled: boolean; missing?: string }[]
   suggested: { github: string; path: string; why: Localized }[]
 }
 

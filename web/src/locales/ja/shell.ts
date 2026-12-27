@@ -206,6 +206,7 @@ export const shell = {
     find: "探す",
     files: "{{count}} ファイル",
     scripts: "スクリプトを含む",
+    missingKey: "鍵（{{name}}）が未設定。設定するまでタスクには渡りません",
     noDescription: "説明がありません。",
   },
   nodes: {

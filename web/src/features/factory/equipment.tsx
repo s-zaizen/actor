@@ -205,6 +205,9 @@ export function EquipmentSection() {
                 </a>
                 {" · "}
                 {tool.version} · {tool.licence}
+                {tool.missing && (
+                  <span className="ml-2 bg-highlight px-1 text-highlight-foreground">{t("shell.equipment.missingKey", { name: tool.missing })}</span>
+                )}
               </p>
             </Line>
           ))}

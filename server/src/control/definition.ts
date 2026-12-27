@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { listTasks } from './db.ts'
+import { toolOn } from './equipment.ts'
 import { factoryProblem, forRepository, parseFactory, readStage, repositoryOf, stagesOf } from '../core/factory.ts'
 import type { Factory, Stage } from '../core/factory.ts'
 import type { Task } from '../core/task.ts'
@@ -64,9 +65,9 @@ const fenced = (template: string) => `\`\`\`\`markdown\n${template}\n\`\`\`\``
  * the template itself. Said here and not in the workflow's instructions, so that a workflow the operator has
  * rewritten is told as well.
  */
-const forRun = (template: string) => `# The factory's design template
+const forRun = (template: string, pictures: boolean) => `# The factory's design template
 
-For a goal with screens a person uses, and only for such a goal. The task that lays the ground of the project writes \`DESIGN.md\` at the repository's root from this template where the repository has none, and starts the project as the template says: say so in that task's request (the task is given the template itself). Where the goal names examples to look like, sites or pictures, name them in that request too, each with what the goal says of it: that task looks at them and writes into \`DESIGN.md\` what is taken from each. Every task that makes or changes a screen keeps to \`DESIGN.md\`. Each check the template names is one of the goal's conditions, worded so that it is checked by opening the screens. A repository that has a \`DESIGN.md\` keeps it: the template is not used there, and that document's checks are the ones that count. Where the goal names a stack or a look of its own, the goal stands.
+For a goal with screens a person uses, and only for such a goal. The task that lays the ground of the project writes \`DESIGN.md\` at the repository's root from this template where the repository has none, and starts the project as the template says: say so in that task's request (the task is given the template itself). Where the goal names examples to look like, sites or pictures, name them in that request too, each with what the goal says of it: that task looks at them and writes into \`DESIGN.md\` what is taken from each. Every task that makes or changes a screen keeps to \`DESIGN.md\`. Each check the template names is one of the goal's conditions, worded so that it is checked by opening the screens. A repository that has a \`DESIGN.md\` keeps it: the template is not used there, and that document's checks are the ones that count. Where the goal names a stack or a look of its own, the goal stands.${pictures ? PICTURES_FOR_RUN : ''}
 
 ${fenced(template)}`
 
@@ -82,11 +83,30 @@ function before(prompt: string, part: string): string {
   return `${prompt.slice(0, cut).trimEnd()}\n\n${part}\n\n${prompt.slice(cut)}`
 }
 
+/**
+ * What is added where the tool that has pictures made is on. The pictures are the design the pages are built
+ * after, and not something to borrow a colour from: every page is drawn, by an image model that is told what the
+ * page is for and left to decide how it looks; a page's task builds what its picture shows, and where the picture
+ * and the template say different things of how something looks, the picture stands; and that a page shows what
+ * its picture shows is one of the goal's conditions, checked by setting a photograph of the page beside it. A
+ * picture that is only looked at once, by a task that is also told to keep to the template's parts, changes a
+ * theme's colours and little else.
+ *
+ * The design template itself says nothing of pictures: what holds only while the tool is on is said only here, so
+ * that turning the tool off leaves no word of it behind, and the template does not name a tool.
+ */
+const PICTURES_FOR_RUN = `
+
+The tool \`picture\` is on: an image model draws each page whole, and the pictures are the design the pages are built after. In the request of the task that lays the ground, name every page the goal has (a task makes eight pictures at most: where there are more pages, the ones most alike share a picture) and ask for one picture of each in \`docs/design/\`: the main page first, each other one made \`--like\` it so that they share a look. Say of each page what it is for and what it holds, and nothing of how it is to look: that is the image model's to decide. That task reads the look off the pictures and writes it down once: the theme's colours and typeface, and a line a picture in \`DESIGN.md\`'s opening on what it shows that the shared parts have to be able to draw. In the request of every task that builds a page, name that page's picture by its file and say that the page is built after it: what stands where, which parts and how each looks. For each page that has a picture, one of the goal's conditions is that the page, opened 1440 wide, shows what its picture shows, checked by photographing the page and setting the photograph beside the picture: what a person sees at a glance to be different fails it; other data, other names and a few pixels do not.`
+
+const PICTURES_FOR_TASK =
+  " Where this task lays the ground and `picture` is installed: before anything is built, make the pictures the request asks for, the main page first and the others `--like` it, and look at each. The pictures are the design: a page looks as its picture shows it. Read the look off them once and write it down: the colours and the typeface as the theme's tokens, in place of the ones DESIGN.md starts the project with, and in DESIGN.md's opening a line for each picture on what it shows that the shared parts have to be able to draw (an icon in a figure, a rating in colour, a bar under a number). Build the shared parts so that they can draw it. Every later task keeps that theme, and none sets another. A task whose request names a picture of its page opens that file first and builds the page after it: what stands where, which parts and how each looks, how much is on the screen. Where the picture and DESIGN.md say different things of how something looks, the picture stands; what DESIGN.md says a project is started with and what a page has to do (its Start, what its parts do, its Check) stands as it is. What a picture shows that is not the goal's to have is left out: somebody's name or mark, a control that would do nothing, words that say nothing. Before the task hands over, it photographs the page 1440 wide, opens the photograph and the picture one after the other, mends what differs at a glance, and says in its report what it left different and why."
+
 /** What a task of a goal is told of the design template, after its request. */
 export const designPart = (factory: Factory): string => {
   const template = designTemplate(factory)
   return template
-    ? `\n\n---\n\nThe factory's design template is below. It concerns a task that makes or changes a screen a person uses; any other task leaves it aside. A repository that has a DESIGN.md keeps to that one, and this template is not used there. Where the repository has none and this task lays the ground of the project, write DESIGN.md at the repository's root from this template, its opening lines filled in from the goal and from the examples the request names, each of them looked at first, and start the project as it says. Every other task keeps to the DESIGN.md that is there. Where the request names a stack or a look of its own, the request stands.\n\n${fenced(template)}`
+    ? `\n\n---\n\nThe factory's design template is below. It concerns a task that makes or changes a screen a person uses; any other task leaves it aside. A repository that has a DESIGN.md keeps to that one, and this template is not used there. Where the repository has none and this task lays the ground of the project, write DESIGN.md at the repository's root from this template, its opening lines filled in from the goal and from the examples the request names, each of them looked at first, and start the project as it says. Every other task keeps to the DESIGN.md that is there. Where the request names a stack or a look of its own, the request stands.${toolOn('higgsfield') ? PICTURES_FOR_TASK : ''}\n\n${fenced(template)}`
     : ''
 }
 
@@ -98,7 +118,7 @@ export const forTask = (factory: Factory, task: Pick<Task, 'repo' | 'role'>): Fa
   if (task.role !== 'factory') return forRepository(factory, task.repo)
   const stage = factoryStage(factory)
   const template = designTemplate(factory)
-  return { ...factory, stages: [template ? { ...stage, prompt: before(stage.prompt, forRun(template)) } : stage] }
+  return { ...factory, stages: [template ? { ...stage, prompt: before(stage.prompt, forRun(template, toolOn('higgsfield'))) } : stage] }
 }
 
 /** The stages of one repository's line as YAML, each with its instructions in full: what a look at that repository's instructions reads. */

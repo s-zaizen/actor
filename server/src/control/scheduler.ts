@@ -1,7 +1,7 @@
 import { removeAttachments } from './attachments.ts'
 import { eventsAfter, getTask, listTasks } from './db.ts'
 import { forTask, loadFactory } from './definition.ts'
-import { equipment } from './equipment.ts'
+import { equipment, toolEnv } from './equipment.ts'
 import { bus, emit, note, set } from './events.ts'
 import { attendance } from './fleet.ts'
 import { record } from './journal.ts'
@@ -205,6 +205,7 @@ function begin(task: Task, entry: Reentry, { node, resources, pool, ceiling }: P
   const failedAt = entry.from ? factory.stages.findIndex(stage => stage.id === entry.from!.stage) : -1
   const heldAt = entry.at ? factory.stages.findIndex(stage => stage.id === entry.at) : -1
   const passed = entry.after ? factory.stages.findIndex(stage => stage.id === entry.after) : -1
+  const gear = equipment()
   const handle = launch(
     node,
     {
@@ -213,8 +214,8 @@ function begin(task: Task, entry: Reentry, { node, resources, pool, ceiling }: P
       factory,
       credentials: credentials(),
       recipe: readRecipe(repo.github),
-      env: repositoryEnv(repo.github),
-      equipment: equipment(),
+      env: { ...toolEnv(gear.tools), ...repositoryEnv(repo.github) },
+      equipment: gear,
       resources,
       pool,
       ceiling,

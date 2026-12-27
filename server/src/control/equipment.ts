@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { parse } from 'yaml'
-import { ghEnv } from '../core/credentials.ts'
+import { ghEnv, higgsfieldKey } from '../core/credentials.ts'
 import { SUGGESTED_SKILLS, TOOLS } from '../core/equipment.ts'
-import type { Equipment, Skill } from '../core/equipment.ts'
+import type { Equipment, Skill, Tool } from '../core/equipment.ts'
 import { run } from '../core/exec.ts'
 import { parseGithub } from '../core/factory.ts'
 import { Problem } from '../core/i18n.ts'
@@ -215,19 +215,37 @@ export function setTool(id: string, enabled: boolean): void {
   write({ ...kept, tools: enabled ? [...new Set([...kept.tools, id])] : kept.tools.filter(other => other !== id) })
 }
 
+/** The server's own key a tool needs, where the server has it. The keys there are, by the variable each is set under. */
+const keyOf = (tool: Tool): string | undefined => (tool.key?.server === 'ACTOR_HIGGSFIELD_KEY' ? higgsfieldKey() : undefined)
+
+/** A tool that is on and can work: one that needs a key the server has not got is given to no task. */
+const ready = (tool: Tool, on: string[]) => on.includes(tool.id) && (!tool.key || keyOf(tool) !== undefined)
+
+/** Whether a tool is on and can work, for what the instructions say of it. */
+export const toolOn = (id: string): boolean => TOOLS.some(tool => tool.id === id && ready(tool, read().tools))
+
+/**
+ * What the tools that are on add to a task's environment: each one's key, under the name the tool reads it by.
+ * It travels as a repository's own values do, and a repository's value of the same name stands over it.
+ */
+export const toolEnv = (tools: Tool[]): Record<string, string> =>
+  Object.fromEntries(tools.flatMap(tool => (tool.key && keyOf(tool) ? [[tool.key.env, keyOf(tool)!]] : [])))
+
 /** What the settings page shows: the skills kept, the tools there are and which are on, and the skills it offers to add. */
 export function equipmentView() {
   const kept = read()
   return {
     skills: kept.skills,
-    tools: TOOLS.map(({ id, title, description, homepage, licence, version }) => ({
-      id,
-      title,
-      description,
-      homepage,
-      licence,
-      version,
-      enabled: kept.tools.includes(id),
+    tools: TOOLS.map(tool => ({
+      id: tool.id,
+      title: tool.title,
+      description: tool.description,
+      homepage: tool.homepage,
+      licence: tool.licence,
+      version: tool.version,
+      enabled: kept.tools.includes(tool.id),
+      // The variable of a key the tool needs and the server has not got: turned on, it does nothing until that is set.
+      ...(tool.key && keyOf(tool) === undefined ? { missing: tool.key.server } : {}),
     })),
     suggested: SUGGESTED_SKILLS.filter(suggested => !kept.skills.some(skill => skill.github === suggested.github && skill.path === suggested.path)),
   }
@@ -249,6 +267,6 @@ export function equipment(): Equipment {
         sha: skill.sha,
         files: filesUnder(join(SKILLS_DIR, skill.name)).map(path => ({ path, data: readFileSync(join(SKILLS_DIR, skill.name, path)).toString('base64') })),
       })),
-    tools: TOOLS.filter(tool => kept.tools.includes(tool.id)),
+    tools: TOOLS.filter(tool => ready(tool, kept.tools)),
   }
 }

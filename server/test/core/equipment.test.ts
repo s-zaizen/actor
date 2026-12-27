@@ -15,11 +15,24 @@ describe('TOOLS', () => {
 
   it('downloads only the release its version names, so what runs changes only with this list', () => {
     for (const tool of TOOLS) {
-      const addresses = tool.install.match(/https:\/\/[^\s"]+/g) ?? []
-      assert.ok(addresses.length > 0, tool.id)
+      // A command the script writes out is not fetched from anywhere: what it asks when it runs is its own business.
+      const script = tool.install.replace(/<<'(\w+)'\n[\s\S]*?\n\1/g, '')
+      const addresses = script.match(/https:\/\/[^\s"]+/g) ?? []
+      const packages = [...script.matchAll(/npm install [^\n]*?\s(@?[\w./-]+@[\w.-]+)/g)].map(found => found[1])
+      assert.ok(addresses.length + packages.length > 0, tool.id)
       for (const address of addresses) assert.ok(address.includes(`/v${tool.version}`), `${tool.id}: ${address}`)
-      assert.doesNotMatch(tool.install, /latest/, tool.id)
+      for (const named of packages) assert.ok(named.endsWith(`@${tool.version}`), `${tool.id}: ${named}`)
+      assert.doesNotMatch(script, /latest/, tool.id)
     }
+  })
+
+  it('writes out the command of the tool that has pictures made as the repository has it, and never a key', () => {
+    const tool = TOOLS.find(candidate => candidate.id === 'higgsfield')!
+    assert.ok(tool.install.includes("<<'ACTOR_PICTURE_END'\n#!/usr/bin/env node\n"))
+    assert.match(tool.install, /\nACTOR_PICTURE_END\n/)
+    assert.match(tool.install, /--ignore-scripts/)
+    assert.deepEqual(tool.key, { server: 'ACTOR_HIGGSFIELD_KEY', env: 'HF_CREDENTIALS' })
+    assert.doesNotMatch(tool.install, /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:/)
   })
 
   it("fetches no browser with the tool that drives one: the environment's own Chromium is driven, and the stages are told so", () => {

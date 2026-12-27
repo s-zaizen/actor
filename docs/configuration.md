@@ -24,6 +24,7 @@ What you save on the settings page is kept in `data/`; secrets go to `data/secre
 | `ACTOR_PREVIEW_IDLE_MINUTES` | `30` | Minutes without a request after which a preview is stopped; `0` keeps it up until it is stopped or its task goes on. |
 | `ACTOR_REVIEW_IDLE_MINUTES` | `30` | Minutes a task waits for review, or stays failed, before its containers are stopped; `0` keeps them running. |
 | `ACTOR_MERGE_SETTLE_SECONDS` | `60` | Seconds a goal's pull request has stood before the factory believes that it has no checks, and merges it. |
+| `ACTOR_HIGGSFIELD_KEY` | none | A key of Higgsfield's API as its console gives it (`KEY_ID:KEY_SECRET`), for the tool `higgsfield` ([what a task's environment is given](environments.md)). Without it the tool is given to no task. A task's environment has it as `HF_CREDENTIALS` while the tool is on. |
 | `ACTOR_RETRY_SECONDS` | `30` | Seconds after a goal's task failed, or could not be published, before the factory tries again (twice at one place, then it is the operator's). |
 | `ACTOR_HOLD_TRIAL_SECONDS` | `60` | Seconds after a place refused calls for its account (a wrong key, no credit) until one task is let through to try it again ([a place that cannot answer](nodes.md#a-place-that-cannot-answer)). |
 | `ACTOR_OTLP_ENDPOINT` | none | An OTLP/HTTP address (ending in `/v1/traces`) to send each stage's run to as a trace. |

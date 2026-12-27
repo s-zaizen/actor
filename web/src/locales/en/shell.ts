@@ -208,6 +208,7 @@ export const shell: typeof ja.shell = {
     find: "Find",
     files: "{{count}} files",
     scripts: "Has scripts",
+    missingKey: "Its key ({{name}}) is not set: no task gets it until it is",
     noDescription: "It has no description.",
   },
   nodes: {

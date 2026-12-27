@@ -14,6 +14,7 @@ import { PULL_REQUEST, fillTemplate } from '../core/template.ts'
 import { agentName, call } from './call.ts'
 import { conclude, emit, getTask, note, set, workDir } from './job.ts'
 import { sendShots } from './shots.ts'
+import { takeSpend } from './spend.ts'
 
 /**
  * One stage of a task: the prompt it is given, and what is made of its
@@ -167,7 +168,8 @@ export async function runStage(task: Task, factory: Factory, stage: Stage, feedb
       "\n\nThe operator reads this stage's report and answers before the next stage starts. Where the request left you a choice, say in the report what you chose and what else was possible, so that they can turn you now instead of after the work is done."
   }
   emit(task.id, stage.id, { type: 'actor', level: 'stage', text: stage.title })
-  const result = await call(task, factory, stage.id, prompt, { session: true, recipe, schema })
+  // What a tool paid while the stage ran is counted whether the stage came to its end or not.
+  const result = await call(task, factory, stage.id, prompt, { session: true, recipe, schema }).finally(() => takeSpend(task, stage.id))
   if (!conversed(task).includes(agent)) writeFileSync(agentsFile(task), JSON.stringify([...conversed(task), agent]))
   const next = chosen(task, factory, stage, skipping ? result.structured_output?.[SKIP] : undefined)
   const opened = stage.gate ? (result.structured_output?.[GATE] as { open?: unknown; reason?: unknown } | undefined) : undefined

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { Localized } from './i18n.ts'
 
 /**
@@ -46,6 +47,11 @@ export interface Tool {
   install: string
   /** What Claude Code is told about it, in every stage. */
   briefing: string
+  /**
+   * A key of the server's own that the tool cannot work without: the variable the server has it under, and the
+   * name a task's environment is given it by. While the key is not set, no task gets the tool.
+   */
+  key?: { server: string; env: string }
 }
 
 /** Where tools are kept in an environment: a cache of the repository, so a later task finds them installed. */
@@ -99,6 +105,28 @@ export const TOOLS: Tool[] = [
     ].join('\n'),
     briefing:
       "A hook named rtk shortens the output of common commands before you read it. When you need a command's output whole, run it as `rtk bypass <command>`.",
+  },
+  {
+    id: 'higgsfield',
+    title: 'Higgsfield',
+    description: {
+      ja: '画面を作る前に、そのページ全体の絵を画像モデルに描かせて見本にします。Higgsfield の API の鍵（サーバーの ACTOR_HIGGSFIELD_KEY）と前払いの残高が要り、1 枚ごとに費用がかかります。費用はタスクの費用に入ります。環境に Node.js が要ります。',
+      en: "Has an image model draw a whole page before a screen is built, to design from. It needs a key of Higgsfield's API (the server's ACTOR_HIGGSFIELD_KEY) and a prepaid balance there; each picture is paid for, and counted into the task's cost. The environment needs Node.js.",
+    },
+    homepage: 'https://github.com/higgsfield-ai/higgsfield-js',
+    licence: 'MIT',
+    version: '0.2.6',
+    key: { server: 'ACTOR_HIGGSFIELD_KEY', env: 'HF_CREDENTIALS' },
+    install: [
+      'd="$T/higgsfield/0.2.6"; mkdir -p "$d" "$T/bin"',
+      'command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 || { echo "the environment has no Node.js and npm, which Higgsfield\'s client needs" >&2; exit 1; }',
+      // The client at one version, without the scripts a package may bring; the command beside it, so that it finds it.
+      '[ -f "$d/node_modules/@higgsfield/client/package.json" ] || (cd "$d" && npm install --no-audit --no-fund --no-save --ignore-scripts --prefix "$d" @higgsfield/client@0.2.6 >/dev/null)',
+      `cat > "$d/picture.mjs" <<'ACTOR_PICTURE_END'\n${readFileSync(new URL('./picture.mjs', import.meta.url), 'utf8')}ACTOR_PICTURE_END`,
+      'printf \'#!/bin/sh\\nexec node "%s/picture.mjs" "$@"\\n\' "$d" > "$T/bin/picture"; chmod +x "$T/bin/picture"',
+    ].join('\n'),
+    briefing:
+      '`picture` is installed: it has an image model draw one picture and keeps it as a file in the repository, so that a page can be seen whole before it is built. `picture --out docs/design/<page>.png --ratio 16:9 "<what the page shows>"`; `picture --help` has the rest. Say in the prompt what kind of page it is, who uses it and what it holds: the figures, the lists, what can be done there, and the words that stand on it, in the language of the screens. Say nothing of how it is to look (where things stand, the colours, the type, how flat or how deep): the picture is asked for so that the image model decides that, and a prompt that describes a look gets that look drawn back. After it ran, open the file and look at it. A second page is made with `--like <the first picture\'s file>`, so that the two share a look: say in its prompt that the picture given is there for its look alone (its colours, its type, the frame around the page), and that the page to draw is another one, the one the prompt goes on to describe. Every picture is paid for and a task makes few: make the ones the request asks for and no others, and never one to decorate a screen.',
   },
 ]
 

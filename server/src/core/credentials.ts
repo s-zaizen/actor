@@ -164,6 +164,24 @@ export function openrouterModels(): string[] {
  */
 export const OPENROUTER_KEY = 'ACTOR_OPENROUTER_KEY'
 
+/**
+ * The key of Higgsfield's API as its console gives it (`KEY_ID:KEY_SECRET`), for the tool that has pictures made:
+ * from the server's environment. A task is given it only while that tool is on. What `.env.example` has in its
+ * place is no key.
+ */
+export function higgsfieldKey(): string | undefined {
+  const key = fromEnv('ACTOR_HIGGSFIELD_KEY')?.replace(BESIDE, '').trim()
+  return key && key.includes(':') && !key.startsWith('dummy') ? key : undefined
+}
+
+/**
+ * What a terminal leaves beside a value typed or pasted at a prompt that does not show it: the sequence of a key
+ * that was pressed there (Home, an arrow), and other control characters. They are part of no key, and a key
+ * saved with them is refused by the service as a wrong one.
+ */
+// eslint-disable-next-line no-control-regex
+const BESIDE = /\u001b\[[0-?]*[ -/]*[@-~]|[\u0000-\u001f\u007f]/g
+
 /** A GitHub token for push and `gh`; without one, both use the host's own git and gh login. */
 export function githubToken(): string | undefined {
   return readSecrets().githubToken ?? fromEnv('GH_TOKEN')

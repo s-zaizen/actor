@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeEach, describe, it } from 'node:test'
-import { equipment, equipmentView, removeSkill, setSkill, setTool } from '../../src/control/equipment.ts'
+import { designPart, forTask, loadFactory, resetFactory, saveFactory } from '../../src/control/definition.ts'
+import { equipment, equipmentView, removeSkill, setSkill, setTool, toolEnv, toolOn } from '../../src/control/equipment.ts'
 import { SUGGESTED_SKILLS, TOOLS } from '../../src/core/equipment.ts'
 import type { Skill } from '../../src/core/equipment.ts'
 import { DATA } from '../../src/core/paths.ts'
@@ -62,6 +63,82 @@ describe('setTool', () => {
     setTool(tool.id, true)
     setTool('no-such-tool', true)
     assert.deepEqual((JSON.parse(readFileSync(KEPT, 'utf8')) as { tools: string[] }).tools, [tool.id])
+  })
+})
+
+describe('a tool that needs a key', () => {
+  const tool = TOOLS.find(candidate => candidate.key)!
+  const shown = () => equipmentView().tools.find(candidate => candidate.id === tool.id)!
+
+  it('is given to no task until the server has the key, and then brings the key to the task under its own name', () => {
+    setTool(tool.id, true)
+    try {
+      delete process.env.ACTOR_HIGGSFIELD_KEY
+      assert.deepEqual(equipment().tools, [])
+      assert.equal(shown().enabled, true)
+      assert.equal(shown().missing, 'ACTOR_HIGGSFIELD_KEY')
+      assert.equal(toolOn(tool.id), false)
+      // What `.env.example` has in the key's place is no key.
+      process.env.ACTOR_HIGGSFIELD_KEY = 'dummy-key-id:dummy-key-secret'
+      assert.deepEqual(equipment().tools, [])
+      process.env.ACTOR_HIGGSFIELD_KEY = 'an-id:a-secret'
+      assert.deepEqual(equipment().tools, [tool])
+      assert.deepEqual(toolEnv(equipment().tools), { HF_CREDENTIALS: 'an-id:a-secret' })
+      assert.equal('missing' in shown(), false)
+      assert.equal(toolOn(tool.id), true)
+      // A key saved from a prompt with a key of the keyboard's beside it (Home, here) is the key without that.
+      process.env.ACTOR_HIGGSFIELD_KEY = 'an-id:a-secret\u001b[H'
+      assert.deepEqual(toolEnv(equipment().tools), { HF_CREDENTIALS: 'an-id:a-secret' })
+      process.env.ACTOR_HIGGSFIELD_KEY = '\u001b[200~an-id:a-secret\u001b[201~\r'
+      assert.deepEqual(toolEnv(equipment().tools), { HF_CREDENTIALS: 'an-id:a-secret' })
+      process.env.ACTOR_HIGGSFIELD_KEY = 'an-id:a-secret'
+      // The page is told that there is a key, never the key.
+      assert.doesNotMatch(JSON.stringify(equipmentView()), /a-secret/)
+      // Turned off, the task gets neither the tool nor the key.
+      setTool(tool.id, false)
+      assert.deepEqual(toolEnv(equipment().tools), {})
+      assert.equal(toolOn(tool.id), false)
+    } finally {
+      delete process.env.ACTOR_HIGGSFIELD_KEY
+    }
+  })
+
+  it("has a goal's run and its tasks told how the pictures are used, only while it can work and the design is on", () => {
+    const factory = loadFactory()
+    saveFactory({ ...factory, automatic: { ...factory.automatic, design: true } })
+    try {
+      const own = () => forTask(loadFactory(), { repo: Object.keys(loadFactory().repositories)[0], role: 'factory' }).stages[0].prompt
+      assert.doesNotMatch(own(), /The tool `picture` is on/)
+      assert.doesNotMatch(designPart(loadFactory()), /`picture` is installed/)
+      // With the tool off no word of it is left, neither its command nor where its pictures go: the shipped template
+      // names neither. (Examples a goal gives to look like, pictures among them, are another matter.)
+      assert.doesNotMatch(own() + designPart(loadFactory()), /`picture`|docs\/design/)
+      setTool(tool.id, true)
+      process.env.ACTOR_HIGGSFIELD_KEY = 'an-id:a-secret'
+      // The pictures are what is built: every page is drawn, its look left to the image model, and a page that does
+      // not show what its picture shows fails one of the goal's conditions.
+      assert.match(own(), /The tool `picture` is on: an image model draws each page whole, and the pictures are the design the pages are built after\./)
+      assert.match(own(), /name every page the goal has/)
+      assert.match(own(), /nothing of how it is to look: that is the image model's to decide/)
+      assert.match(own(), /name that page's picture by its file and say that the page is built after it/)
+      assert.match(own(), /one of the goal's conditions is that the page, opened 1440 wide, shows what its picture shows/)
+      // A page's task is told the same, and which of the two stands where they differ.
+      const told = designPart(loadFactory())
+      assert.match(told, /Where this task lays the ground and `picture` is installed/)
+      assert.match(told, /builds the page after it: what stands where, which parts and how each looks/)
+      assert.match(told, /Where the picture and DESIGN\.md say different things of how something looks, the picture stands/)
+      // The theme comes from the pictures, in place of the one the template starts a project with: said here, and not in the template.
+      assert.match(told, /the colours and the typeface as the theme's tokens, in place of the ones DESIGN\.md starts the project with/)
+      assert.match(told, /Every later task keeps that theme, and none sets another\./)
+      assert.match(told, /photographs the page 1440 wide, opens the photograph and the picture one after the other/)
+      // The instructions never carry the key.
+      assert.doesNotMatch(own() + designPart(loadFactory()), /a-secret/)
+      delete process.env.ACTOR_HIGGSFIELD_KEY
+      assert.doesNotMatch(own(), /The tool `picture` is on/)
+    } finally {
+      delete process.env.ACTOR_HIGGSFIELD_KEY
+      resetFactory()
+    }
   })
 })
 

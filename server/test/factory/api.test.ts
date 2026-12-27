@@ -711,12 +711,14 @@ describe("the page's API", () => {
       assert.deepEqual(await tools(), [
         ['agent-browser', false],
         ['rtk', false],
+        ['higgsfield', false],
       ])
       await post('/api/tools/rtk/enabled', { enabled: true })
       await post('/api/tools/no-such-tool/enabled', { enabled: true })
       assert.deepEqual(await tools(), [
         ['agent-browser', false],
         ['rtk', true],
+        ['higgsfield', false],
       ])
     })
   })
