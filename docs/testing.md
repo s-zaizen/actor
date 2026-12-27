@@ -75,6 +75,8 @@ What `test/factory/` follows:
 | `run.test.ts` | One task from the request to the pull request, and what the repository's next task finds ready |
 | `review.test.ts` | Sent back, held after a stage, a gate, a stage that is skipped, words said while a stage runs |
 | `failure.test.ts` | Claude Code fails or dies, the operator stops it, the environment does not start, the pull request cannot be opened, a task is discarded |
+| `account.test.ts` | A place that refuses calls for its account: the tasks that ask there wait and are not failed, one is let through to try, and all go on when calls are answered again |
+| `long-request.test.ts` | A request longer than a command line can hold, which reaches the agent on its input |
 | `environment.test.ts`, `recipe.test.ts`, `equipment.test.ts` | Which environment a repository gets and what is saved of it; services, setup, variables and secrets of a recipe, and a recipe that does not start; skills, tools and pictures |
 | `repeat.test.ts` | A request run again from its starting commit, the comparison, and attachments |
 | `message-files.test.ts` | Files sent with a send-back or with words said while a stage runs |

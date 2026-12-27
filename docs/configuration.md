@@ -21,6 +21,7 @@ What you save on the settings page is kept in `data/`; secrets go to `data/secre
 | `ACTOR_AGENT_IMAGE` | `actor` | The image a joining machine runs the agent from. |
 | `ACTOR_LOCAL_AGENT` | on | `0` keeps the server from running an agent for its own machine. |
 | `ACTOR_REVIEW_IDLE_MINUTES` | `30` | Minutes a task waits for review, or stays failed, before its containers are stopped; `0` keeps them running. |
+| `ACTOR_HOLD_TRIAL_SECONDS` | `60` | Seconds after a place refused calls for its account (a wrong key, no credit) until one task is let through to try it again ([a place that cannot answer](nodes.md#a-place-that-cannot-answer)). |
 | `ACTOR_OTLP_ENDPOINT` | none | An OTLP/HTTP address (ending in `/v1/traces`) to send each stage's run to as a trace. |
 | `ACTOR_LOG_LEVEL` | `info` | From which level on actor writes its own log ([below](#actors-own-log)): `debug`, `info`, `warn`, `error`, or `off`. |
 | `ACTOR_ROOT` | the folder above `server/` | Where the installation is: `factory.yaml`, `stages/`, `scorers/` and the built page. |

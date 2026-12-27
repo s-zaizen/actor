@@ -83,13 +83,15 @@ export function configOf(model: string, effort: string | undefined, instructions
  * skills Claude Code has are where Codex looks for skills too. No OpenAI key reaches it, nor the Claude account's token.
  */
 const BOOT = `set -e
+# The prompt waits on a descriptor of its own, so that nothing on the way to Codex reads it.
+exec 3<&0 </dev/null
 export PATH="$HOME/.local/bin:${TOOLS_PATH}:$PATH"
 export CODEX_HOME="$HOME/.actor-codex"
 mkdir -p "$CODEX_HOME"
 printf '%s' "$ACTOR_CODEX_CONFIG" > "$CODEX_HOME/config.toml"
 if [ -d "$HOME/.claude/skills" ] && [ ! -e "$HOME/.agents/skills" ]; then mkdir -p "$HOME/.agents" && ln -s "$HOME/.claude/skills" "$HOME/.agents/skills"; fi
 unset OPENAI_API_KEY CODEX_API_KEY CLAUDE_CODE_OAUTH_TOKEN
-if command -v codex >/dev/null 2>&1; then exec codex "$@"; fi
+if command -v codex >/dev/null 2>&1; then exec codex "$@" <&3 3<&-; fi
 if [ -w /opt/actor-tools ]; then T=/opt/actor-tools; else T="$HOME/.actor-tools"; fi
 d="$T/codex/${CODEX.version}"
 if [ ! -x "$d/codex" ]; then
@@ -107,7 +109,7 @@ if [ ! -x "$d/codex" ]; then
   mv -f "$w/codex-$r-unknown-linux-musl" "$d/codex"
   rm -rf "$w"
 fi
-exec "$d/codex" "$@"`
+exec "$d/codex" "$@" <&3 3<&-`
 
 /** The tokens of a conversation as Codex counts them: the input it read, what of that was cached, and what it wrote. */
 interface Usage {
@@ -251,8 +253,8 @@ async function run(task: Task, stage: string, prompt: string, call: Call, told: 
         ...(thread ? ['resume', thread] : []),
         '--json',
         '--skip-git-repo-check',
-        '--',
-        ask,
+        // The prompt is read from the input: it may be longer than an argument can be.
+        '-',
       ],
       line => {
         let event: Event
@@ -346,6 +348,8 @@ async function run(task: Task, stage: string, prompt: string, call: Call, told: 
         if (event.type === 'turn.failed') ended = { done: true, error: event.error?.message ?? 'Codex reported a failed turn.' }
         if (event.type === 'error') ended = { done: true, error: event.message ?? 'Codex reported an error.' }
       },
+      undefined,
+      ask,
     )
     release()
     if (!ended.done) return { exit }

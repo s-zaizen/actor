@@ -10,6 +10,7 @@ import type { Handle } from './nodes.ts'
 import { GIB, forgetStatuses, nodeOf, place, running } from './placement.ts'
 import type { Placement, Run } from './placement.ts'
 import { readRecipe, saveRecipe } from './recipes.ts'
+import { PLACES } from '../core/account.ts'
 import { credentials, repositoryEnv } from '../core/credentials.ts'
 import { forRepository, gatesOn, withoutGates } from '../core/factory.ts'
 import { fromColumn, inLanguage, said, stacked, toColumn } from '../core/i18n.ts'
@@ -18,6 +19,8 @@ import { withAttachments } from '../core/attachments.ts'
 import type { Attachment } from '../core/attachments.ts'
 import type { Report, Resources, Upstream } from '../core/protocol.ts'
 import { faded, requested } from '../core/recipe.ts'
+import { sourceOf } from '../core/source.ts'
+import type { ModelSource } from '../core/source.ts'
 import type { Task, TaskPatch } from '../core/task.ts'
 
 /**
@@ -34,8 +37,112 @@ interface Reentry {
   after?: string
 }
 
-/** The tasks that wait for a node with room, oldest first. */
-const waiting: ({ taskId: string; told?: boolean } & Reentry)[] = []
+/** The tasks that wait for a node with room, oldest first. `held` is the hold a task was last told it waits for. */
+const waiting: ({ taskId: string; told?: boolean; held?: number } & Reentry)[] = []
+
+type Place = ModelSource['kind']
+
+/**
+ * A place that refuses calls for the account they are made with (`core/account.ts`): a key that is wrong or past
+ * its date, no credit, a limit reached. No task that would ask there is started while that lasts, since each
+ * would only fail the same way; the ones that met the refusal wait in the line with them. Whether it still
+ * lasts is found out by letting one task through from time to time (`trial`): its first answer from the place
+ * ends the hold, and so does the operator saving that connection again.
+ */
+interface Hold {
+  since: number
+  /** What the place said. */
+  why: Localized
+  /** When the next task is let through to try, and how long after that one the one after it. */
+  next: number
+  wait: number
+  /** The task that is trying now. */
+  trial?: string
+}
+
+const holds = new Map<Place, Hold>()
+
+/** The first try comes a minute after the refusal, each later one after twice as long, and none later than a quarter of an hour after the last. */
+const FIRST_TRIAL = Number(process.env.ACTOR_HOLD_TRIAL_SECONDS ?? 60) * 1000
+const LAST_TRIAL = Math.max(FIRST_TRIAL, 15 * 60_000)
+
+/** The tasks whose run was refused, with where and in what words, until that run has ended. */
+const refusals = new Map<string, { place: Place; why: Localized }>()
+
+/** The places a task's stages ask their models at: its own choice of model where it made one, else each stage's. */
+function placesOf(task: Task): Place[] {
+  const definition = loadFactory()
+  if (!definition.repositories[task.repo]) return []
+  const factory = forRepository(definition, task.repo)
+  return [...new Set(factory.stages.map(stage => sourceOf(task.model ?? stage.model ?? factory.agent.model).kind))]
+}
+
+/** The place a stage of a task asks its model at. A step that is no stage of the line asks the definition's. */
+function placeAt(task: Task, stage: string | null): Place {
+  const definition = loadFactory()
+  const own = definition.repositories[task.repo] ? forRepository(definition, task.repo).stages.find(entry => entry.id === stage) : undefined
+  return sourceOf(task.model ?? own?.model ?? definition.agent.model).kind
+}
+
+/** What a place said when it refused, cut to its first line for a line of the journal or a note. */
+const words = (why: Localized, language: 'ja' | 'en') => inLanguage(why, language).split('\n')[0].slice(0, 300)
+
+/** Hold the line for a place, or take note that it still refuses. */
+function hold(place: Place, why: Localized, taskId: string): void {
+  const held = holds.get(place)
+  if (held) {
+    held.why = why
+    if (held.trial === taskId) held.trial = undefined
+    return
+  }
+  holds.set(place, { since: Date.now(), why, next: Date.now() + FIRST_TRIAL, wait: FIRST_TRIAL })
+  record(
+    'error',
+    'server',
+    'hold',
+    {
+      ja: `${inLanguage(PLACES[place], 'ja')}が呼び出しを断りました。ここを使うタスクは待たせます（${words(why, 'ja')}）`,
+      en: `Calls to ${inLanguage(PLACES[place], 'en')} are refused, so the tasks that ask there wait (${words(why, 'en')})`,
+    },
+    { task: taskId, data: { place } },
+  )
+}
+
+/** End the hold on a place: a call there was answered, or the operator saved the connection again. */
+export function release(place: Place): void {
+  if (!holds.delete(place)) return
+  record(
+    'info',
+    'server',
+    'hold',
+    {
+      ja: `${inLanguage(PLACES[place], 'ja')}の呼び出しが通るようになりました。待っていたタスクを進めます`,
+      en: `Calls to ${inLanguage(PLACES[place], 'en')} are answered again. The tasks that waited go on`,
+    },
+    { data: { place, released: true } },
+  )
+  void pump()
+}
+
+/** The hold a task has to wait for, if any: one on a place it would ask, where no try is due or another task is trying. */
+function heldBy(task: Task): { place: Place; hold: Hold } | undefined {
+  for (const place of placesOf(task)) {
+    const held = holds.get(place)
+    if (held && (held.trial || Date.now() < held.next)) return { place, hold: held }
+  }
+  return undefined
+}
+
+/** A task is started while a place it asks is held: it is the one that tries, and the next try is put off. */
+function tries(task: Task): void {
+  for (const place of placesOf(task)) {
+    const held = holds.get(place)
+    if (!held) continue
+    held.trial = task.id
+    held.wait = Math.min(held.wait * 2, LAST_TRIAL)
+    held.next = Date.now() + held.wait
+  }
+}
 
 const progressNow = new Map<string, string>()
 
@@ -45,8 +152,17 @@ export const progressOf = (taskId: string) => progressNow.get(taskId) ?? ''
 /** Keep what a task's worker reports. */
 function relay(taskId: string, github: string, message: Upstream): void {
   switch (message.type) {
-    case 'event':
+    case 'event': {
+      const data = message.data as { type?: string; refused?: Place; text?: Localized } | null
+      if (data?.type === 'actor' && data.refused) refusals.set(taskId, { place: data.refused, why: data.text ?? '' })
+      // The task that tries a held place got an answer there: the place takes calls again.
+      if (holds.size && data?.type === 'assistant') {
+        const task = getTask(taskId)
+        const place = task && placeAt(task, message.stage)
+        if (place && holds.get(place)?.trial === taskId) release(place)
+      }
       return emit(taskId, message.stage, message.data)
+    }
     case 'task': {
       // Where a task is, and that it exists, is the server's to say.
       const { id: _id, node: _node, created_at: _created, updated_at: _updated, ...patch } = message.patch as TaskPatch & Partial<Task>
@@ -149,9 +265,20 @@ function follow(taskId: string, github: string, node: string, resources: Resourc
     })
     .finally(() => {
       if (entry.peak !== undefined) settle(github, entry.peak)
-      if (running.get(taskId) === entry) running.delete(taskId)
+      const mine = running.get(taskId) === entry
+      if (mine) running.delete(taskId)
       progressNow.delete(taskId)
       bus.emit('progress', { taskId, text: '' })
+      const refused = refusals.get(taskId)
+      refusals.delete(taskId)
+      // A try that ended without an answer from the place, whatever ended it, is over: the next one comes at its time.
+      for (const held of holds.values()) if (held.trial === taskId) held.trial = undefined
+      const task = getTask(taskId)
+      if (mine && refused && task?.status === 'queued') {
+        hold(refused.place, refused.why, taskId)
+        // Back in the line, to go on from where it was once the place answers.
+        waiting.push({ taskId, ...reentry({ ...task, error: toColumn(refused.why) }) })
+      }
       void pump()
     })
 }
@@ -177,6 +304,17 @@ async function pump(): Promise<void> {
         continue
       }
       try {
+        const held = heldBy(task)
+        if (held) {
+          if (entry.held !== held.hold.since) {
+            note(task.id, task.stage, {
+              ja: `${inLanguage(PLACES[held.place], 'ja')}が呼び出しを断っているので、待っています（${words(held.hold.why, 'ja')}）。設定の「接続」で直すと進みます。直ったかどうかは、ときどきタスクを 1 件だけ流して確かめます。`,
+              en: `Waiting: calls to ${inLanguage(PLACES[held.place], 'en')} are refused (${words(held.hold.why, 'en')}). Put it right under Connections in the settings and the task goes on. Whether it is right again is found out by letting one task through from time to time.`,
+            })
+          }
+          entry.held = held.hold.since
+          continue
+        }
         const repo = loadFactory().repositories[task.repo]
         const placed = await place(task, requested(repo && readRecipe(repo.github)))
         // Stopped or discarded while the nodes were asked.
@@ -191,6 +329,7 @@ async function pump(): Promise<void> {
         await resting.get(task.id)
         // Stopped or discarded in that while: it is no longer in the queue, and must not be started.
         if (getTask(task.id)?.status !== 'queued') continue
+        tries(task)
         begin(task, entry, placed)
       } catch (error) {
         drop()
@@ -220,10 +359,30 @@ function interrupted(task: Pick<Task, 'id' | 'error'>): Reentry {
   return {}
 }
 
-/** Run a new task, or run a failed one again; the checkout and the Claude session are kept. */
+/**
+ * Whether an agent has begun a conversation with the task. Claude Code's is the task's session; pi's and Codex's
+ * are kept in the task's environment under names of their own, and the record has where each began.
+ */
+const conversing = (task: Pick<Task, 'id' | 'session_id'>): boolean =>
+  Boolean(task.session_id) ||
+  eventsAfter(task.id, 0).some(event => {
+    const data = event.data as { type?: string; subtype?: string } | null
+    return data?.type === 'system' && data.subtype === 'init'
+  })
+
+/**
+ * Where a task that ended early comes back to the line: at the stage it was in, where a conversation has that
+ * stage's work in it, whichever agent's it is. Without one, a stage could not go on from what it did.
+ */
+function reentry(task: Pick<Task, 'id' | 'error' | 'session_id'>): Reentry {
+  const where = interrupted(task)
+  return 'from' in where && !conversing(task) ? {} : where
+}
+
+/** Run a new task, or run a failed one again; the checkout and the agent's conversation are kept. */
 export function start(taskId: string): void {
   const before = getTask(taskId)
-  const where = before?.status === 'failed' && before.session_id ? interrupted(before) : {}
+  const where = before?.status === 'failed' && conversing(before) ? interrupted(before) : {}
   set(taskId, { status: 'queued', error: null })
   waiting.push({ taskId, ...where })
   void pump()
@@ -314,13 +473,15 @@ const rested = new Set<string>()
 const resting = new Map<string, Promise<void>>()
 
 /**
- * Stop the containers of the tasks that have waited for the operator long enough, or that have stayed failed as
- * long. Reading the report and the changes, approving and publishing need none of them; sent back, let go on or
+ * Stop the containers of the tasks that have waited for the operator long enough, or that have stayed failed or
+ * waited for a place to take calls again as long. Reading the report and the changes, approving and publishing need none of them; sent back, let go on or
  * run again, the task starts them again as its run prepares.
  */
 function rest(): void {
   for (const listed of listTasks()) {
-    if (listed.status !== 'review' && listed.status !== 'failed') {
+    // A task that waits for a place to take calls again has its environment standing too, where a run of it was refused.
+    const held = listed.status === 'queued' && waiting.some(entry => entry.taskId === listed.id && entry.held !== undefined)
+    if (listed.status !== 'review' && listed.status !== 'failed' && !held) {
       rested.delete(listed.id)
       continue
     }
@@ -334,15 +495,20 @@ function rest(): void {
         note(
           task.id,
           task.stage,
-          task.status === 'failed'
+          task.status === 'queued'
             ? {
-                ja: `失敗したまま ${REVIEW_IDLE} 分たったので、環境のコンテナを止めました（${count} 個）。「もう一度実行」すると、もう一度起動します。`,
-                en: `The task stayed failed for ${REVIEW_IDLE} minutes, so the containers of its environment were stopped (${count}). Run again, the task starts them again.`,
+                ja: `待ったまま ${REVIEW_IDLE} 分たったので、環境のコンテナを止めました（${count} 個）。進められるようになると、もう一度起動します。`,
+                en: `The task waited ${REVIEW_IDLE} minutes, so the containers of its environment were stopped (${count}). Once it can go on, it starts them again.`,
               }
-            : {
-                ja: `確認待ちが ${REVIEW_IDLE} 分続いたので、環境のコンテナを止めました（${count} 個）。変更の確認と承認はこのままできます。差し戻すか先へ進めると、もう一度起動します。`,
-                en: `The task waited ${REVIEW_IDLE} minutes for review, so the containers of its environment were stopped (${count}). The changes can be reviewed and approved as they are. Sent back or let go on, the task starts them again.`,
-              },
+            : task.status === 'failed'
+              ? {
+                  ja: `失敗したまま ${REVIEW_IDLE} 分たったので、環境のコンテナを止めました（${count} 個）。「もう一度実行」すると、もう一度起動します。`,
+                  en: `The task stayed failed for ${REVIEW_IDLE} minutes, so the containers of its environment were stopped (${count}). Run again, the task starts them again.`,
+                }
+              : {
+                  ja: `確認待ちが ${REVIEW_IDLE} 分続いたので、環境のコンテナを止めました（${count} 個）。変更の確認と承認はこのままできます。差し戻すか先へ進めると、もう一度起動します。`,
+                  en: `The task waited ${REVIEW_IDLE} minutes for review, so the containers of its environment were stopped (${count}). The changes can be reviewed and approved as they are. Sent back or let go on, the task starts them again.`,
+                },
         )
       })
       // Tried again on the next round.
@@ -425,9 +591,8 @@ function adopt(node: string, job: Report, handle: Handle): void {
 export function resume(): void {
   for (const task of listTasks()) {
     if (task.status === 'queued') {
-      const where = interrupted(task)
-      // Going on from a stage needs the session that stage was in, as `start` asks of a failed task.
-      waiting.push({ taskId: task.id, ...('from' in where && !task.session_id ? {} : where) })
+      // Going on from a stage needs the conversation that stage was in, as `start` asks of a failed task.
+      waiting.push({ taskId: task.id, ...reentry(task) })
     }
     // The commit and the pull request may have been made; the operator looks and approves again if not.
     if (task.status === 'publishing')

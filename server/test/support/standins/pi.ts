@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { ownState } from './state.ts'
 
@@ -29,8 +29,15 @@ export interface PiStep {
   cost?: number
   /** End the model's answer with an error of these words. */
   error?: string
+  /** Say first that the provider could not answer, in these words, and that it is asked again. */
+  busy?: string
   /** End without a word, with this exit code. */
   exit?: number
+  /**
+   * Leave before its last events are out, as the real one does when the event with the whole conversation is
+   * megabytes long: that event comes cut off, and the one after it, which says the run has settled, not at all.
+   */
+  cut?: boolean
 }
 
 interface Form {
@@ -43,7 +50,8 @@ interface Form {
 const state = ownState()
 const args = process.argv.slice(2)
 const flag = (name: string): string | undefined => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
-const prompt = args.includes('--') ? (args[args.indexOf('--') + 1] ?? '') : (args.at(-1) ?? '')
+// The prompt comes on the input, as the real one takes it when no argument is one; asked for its catalog, it reads nothing.
+const prompt = args.includes('--list-models') ? '' : readFileSync(0, 'utf8').trim()
 const session = flag('--session-id')
 const model = (flag('--model') ?? 'standin/standin').split('/').pop()!
 
@@ -116,6 +124,10 @@ const assistant = (content: Record<string, unknown>[], stopReason: string, more:
 print({ type: 'session', version: 3, id: session ?? 'ephemeral', timestamp: new Date().toISOString(), cwd: process.cwd() })
 print({ type: 'agent_start' })
 if (step.exit !== undefined) process.exit(step.exit)
+if (step.busy) {
+  print({ type: 'auto_retry_start', attempt: 1, maxAttempts: 9, delayMs: 2000, errorMessage: step.busy })
+  print({ type: 'auto_retry_end', success: true, attempt: 2 })
+}
 for (const text of step.say ?? []) assistant([{ type: 'text', text }], 'toolUse')
 for (const [index, tool] of (step.tools ?? []).entries()) {
   const id = `call_${process.pid}_${index}`
@@ -158,5 +170,10 @@ else if (schema && asked.proses < (step.prose ?? 0)) {
     'stop',
   )
 } else assistant([{ type: 'text', text: 'Done.' }], 'stop')
-print({ type: 'agent_end', messages: [], willRetry: false })
-print({ type: 'agent_settled', aborted: false })
+if (step.cut) {
+  const whole = JSON.stringify({ type: 'agent_end', messages: [{ role: 'user', content: [{ type: 'image', data: 'A'.repeat(40_000) }] }], willRetry: false })
+  process.stdout.write(whole.slice(0, 30_000))
+} else {
+  print({ type: 'agent_end', messages: [], willRetry: false })
+  print({ type: 'agent_settled', aborted: false })
+}

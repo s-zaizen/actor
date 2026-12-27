@@ -149,6 +149,19 @@ describe("the operator's own model", () => {
     })
   })
 
+  it("has its result also where pi's last events did not arrive whole, and shows nothing of the megabytes that did", async () => {
+    // pi writes the whole conversation in one line at the end, pictures included, and leaves before it is through.
+    factory.pi([{ stage: 'verify', cut: true, answer: { checks: [{ command: 'npm test', result: 'passed', detail: 'All pass.' }] } }])
+    const task = await factory.until((await factory.request('app', 'Say still more in the README.', { model: 'own-35b' })).id, 'review')
+    const notes = factory.notes(task.id)
+    assert.ok(!notes.some(note => note.includes('ended without a result')))
+    const cut = notes.filter(note => note.includes('"type":"agent_end"'))
+    assert.equal(cut.length, 1)
+    assert.match(cut[0], / … \(30000 characters, cut off\)$/)
+    assert.ok(cut[0].length < 500)
+    factory.pi([])
+  })
+
   it('leaves a task on another model to Claude Code and the Claude account', async () => {
     const task = await factory.until((await factory.request('app', 'Say still more in the README.')).id, 'review')
     assert.deepEqual(asked('pi', task.id), [])

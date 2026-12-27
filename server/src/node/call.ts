@@ -1,3 +1,4 @@
+import { accountProblem } from '../core/account.ts'
 import type { Factory } from '../core/factory.ts'
 import { Problem } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
@@ -109,7 +110,8 @@ export const agentName = (task: Task, factory: Factory, stage: string): string =
 /**
  * One call in the task's environment; its stream becomes the task's events under `stage`. `session` continues the
  * task's own conversation with the agent and remembers a new one; without it the call stands alone. `minutes` is
- * how long the call may take: past it the call is ended, and the error it throws carries `limit`.
+ * how long the call may take: past it the call is ended, and the error it throws carries `limit`. A call the
+ * place refused for its account (`core/account.ts`) throws an error that carries `refused`, the kind of place.
  */
 export async function call(
   task: Task,
@@ -173,7 +175,11 @@ export async function call(
   if (!result) throw new Problem(await postMortem(task, exit, began, lastCall, agent.name))
   // What an agent told of each answer is counted already; the other kind says with its result what the call cost.
   if (agent.spent) set(task.id, { cost_usd: getTask(task.id)!.cost_usd + agent.spent(task, result) })
-  if (result.is_error) throw new Error(result.result || `${agent.name} reported an error.`)
+  if (result.is_error) {
+    const said = result.result || `${agent.name} reported an error.`
+    // Refused for the account the call was made with: the run ends, and says where, so that the task waits.
+    throw accountProblem(said) ? Object.assign(new Error(said), { refused: source.kind }) : new Error(said)
+  }
   return result
 }
 

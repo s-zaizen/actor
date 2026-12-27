@@ -50,6 +50,13 @@ A command that waits for something that never comes holds its stage for as long 
 
 How long a command may run is the agent's to say, call by call. Claude Code's own tool ends a command it was given no limit for after a few minutes. pi's has no such limit, so actor gives pi one in every environment: an extension in pi's own folder there (`~/.actor-pi/agent/extensions`) that ends a command after 10 minutes unless the model gave it a limit of its own. The stage is told so.
 
+## A place that cannot answer
+
+A place a model is asked at (the Claude account, OpenRouter, your own model) can be busy, or can refuse the account the calls are made with. The two are handled apart.
+
+- **Busy** (too many requests, overloaded, a server's error): the agent asks again by itself. Claude Code and Codex do so as they come. pi gives up after 14 seconds when left to itself, so actor sets it, in every environment (`~/.actor-pi/agent/settings.json`), to ask again after 2 seconds, then after twice as long each time and never more than a minute, nine times: about five minutes. Each wait is said in the task's record. A stage fails only when the place is still busy after that.
+- **Refused for the account** (a key that is wrong or past its date, no credit left, a plan's limit reached): every call there ends the same way until that is put right, so no task is failed for it. The task that met the refusal goes back to the line, and no task that would ask that place is started; each says in its record why it waits, and the journal says once that the place is held. A minute later one task is let through to try (`ACTOR_HOLD_TRIAL_SECONDS`), then after twice as long each time, a quarter of an hour at the most. The first answer it gets ends the hold, and so does saving that connection again in the settings; the tasks that waited then go on, each from the stage it was in. Tasks whose stages ask another place run all the while.
+
 ## Restarts
 
-A restart of a node's agent fails the tasks that were running there. A restart of the server does not: the agents keep the jobs going and report them when the server is back. "Run again" on a failed task continues it in the same checkout and Claude Code session, from the stage it was in; the stages that had ended are not repeated.
+A restart of a node's agent fails the tasks that were running there. A restart of the server does not: the agents keep the jobs going and report them when the server is back. "Run again" on a failed task continues it in the same checkout and in its agent's conversation, from the stage it was in; the stages that had ended are not repeated. Claude Code's conversation is kept on the node, pi's and Codex's in the task's environment.

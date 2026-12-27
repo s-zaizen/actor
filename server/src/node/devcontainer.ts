@@ -191,7 +191,19 @@ export async function saveInstalled(task: Task, github: string, install: string[
   if (environment) await saveSnapshot(task, installedName(await snapshotName(task, environment, github), install), github)
 }
 
-export function devcontainer(task: Task, command: 'up' | 'exec', args: string[], onLine?: (line: string) => void, onErrorLine?: (line: string) => void) {
+/**
+ * Run the devcontainer CLI for the task's environment. `input` is what an `exec`'s command reads on its standard
+ * input: the CLI passes it on. Whatever may be long goes that way, since an argument of a command has a limit
+ * (128 KiB each on Linux) past which the command is not started at all.
+ */
+export function devcontainer(
+  task: Task,
+  command: 'up' | 'exec',
+  args: string[],
+  onLine?: (line: string) => void,
+  onErrorLine?: (line: string) => void,
+  input?: string,
+) {
   return run('devcontainer', [command, '--workspace-folder', workDir(task), '--override-config', overrideConfig(task), ...args], {
     env: {
       ...containerEnv(),
@@ -199,6 +211,7 @@ export function devcontainer(task: Task, command: 'up' | 'exec', args: string[],
     },
     onLine,
     onErrorLine,
+    input,
     onSpawn: track(task.id),
   })
 }

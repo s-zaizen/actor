@@ -113,6 +113,27 @@ describe('fill', () => {
     assert.doesNotThrow(() => markdownOf(filled))
   })
 
+  it('reads what was written as an object of parts as text, the first part as what the others are about', () => {
+    // As an agent that is not held to the form answered where a list of texts was asked for.
+    const [open] = fill([sections[3]], {
+      open: [
+        { choice: 'The colour of step 6', reading: 'Teal, whatever the step.' },
+        { ja: '色', en: 'Colour' },
+        { title: 'Alone' },
+        { a: 'One', b: 2, c: ['x'], d: null },
+        {},
+        null,
+      ],
+    })
+    assert.deepEqual(open.value, ['The colour of step 6: Teal, whatever the step.', { ja: '色', en: 'Colour' }, 'Alone', 'One: 2 — ["x"]'])
+    const [summary] = fill([sections[0]], { summary: { what: 'Large', why: 'Eighteen screens.' } })
+    const [lines] = fill([sections[0]], { summary: ['One line.', 'Another.'] })
+    assert.deepEqual([summary.value, lines.value], ['Large: Eighteen screens.', 'One line.\nAnother.'])
+    // A check's command and a file's path are texts too.
+    const [checks] = fill([sections[2]], { checks: [{ command: { run: 'npm test' }, result: 'passed' }] })
+    assert.deepEqual(checks.value, [{ command: '{"run":"npm test"}', result: 'passed', detail: '' }])
+  })
+
   it('makes what it can of a picture: its path as text, and no caption where none was given', () => {
     const [screens] = fill([sections[4]], { screens: [{ path: 7 }, { caption: 'The list.' }] })
     assert.deepEqual(screens, {

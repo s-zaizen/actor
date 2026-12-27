@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { parse, stringify } from 'yaml'
@@ -42,6 +42,9 @@ describe('OpenRouter', () => {
       'acme/plain-1:free': { name: 'Acme: Plain 1 (free)', reasoning: false, context: null, output: null, pricing: { prompt: '0.0000003', completion: '0' } },
     },
   }
+  const BUSY = '429: {"message":"Provider returned error","code":429}'
+  // What this pi has in its own catalog: one of OpenRouter's models, and none of the others.
+  const CATALOG = ['openrouter/acme/classic-1', 'openrouter/acme/classic-1:free', 'another/acme/coder-1']
   const get = (path: string) => factory.api(path)
   const post = (path: string, body: unknown = {}) => factory.api(path, { method: 'POST', body })
   /** The calls of a stand-in that belong to a task, oldest first; pi's without the ones that only ask what its catalog has. */
@@ -64,12 +67,12 @@ describe('OpenRouter', () => {
     factory.pi(
       [
         { stage: 'recipe', cost: 0.01, recipe: { notes: 'A plain repository.' } },
-        { stage: 'implement', cost: 0.25, write: { 'README.md': '# app\n\nMore.\n' } },
+        // The provider is busy when the change is asked for, and answers when asked again.
+        { stage: 'implement', cost: 0.25, write: { 'README.md': '# app\n\nMore.\n' }, busy: BUSY },
         { stage: 'verify', cost: 0.04, prose: 1 },
         { cost: 0.1 },
       ],
-      // What this pi has in its own catalog: one of OpenRouter's models, and none of the others.
-      ['openrouter/acme/classic-1', 'openrouter/acme/classic-1:free', 'another/acme/coder-1'],
+      CATALOG,
     )
   })
 
@@ -202,6 +205,31 @@ describe('OpenRouter', () => {
         // A project's own key for OpenRouter would be under this name; actor puts nothing there.
         assert.equal(envOf(call).OPENROUTER_API_KEY, undefined)
       }
+    })
+
+    it('gives pi its prompt on its input, where no length is too much, and not among the arguments', () => {
+      for (const call of asked('pi', id)) {
+        assert.ok(String(call.prompt).length > 0)
+        assert.ok(!call.args.includes(String(call.prompt)) && !call.args.includes('--'))
+      }
+    })
+
+    it('sets pi to ask a provider that is busy again for about five minutes, and says in the record when it does', () => {
+      // Each environment's pi reads its settings from the folder actor keeps for it there.
+      const homes = join(factory.standins.dir, 'homes')
+      const settings = readdirSync(homes)
+        .map(home => join(homes, home, '.actor-pi', 'agent', 'settings.json'))
+        .filter(file => existsSync(file))
+        .map(file => JSON.parse(readFileSync(file, 'utf8')))
+      assert.ok(settings.length > 0)
+      for (const one of settings) assert.deepEqual(one, { retry: { enabled: true, maxRetries: 9, baseDelayMs: 2000, maxAgentDelayMs: 60_000 } })
+      // 2 s, then twice as long each time and never more than a minute, nine times: about five minutes in all.
+      const waits = Array.from({ length: 9 }, (_, attempt) => Math.min(2000 * 2 ** attempt, 60_000))
+      assert.equal(
+        waits.reduce((sum, wait) => sum + wait, 0),
+        302_000,
+      )
+      assert.ok(factory.notes(id).includes(`info implement: The model could not answer (${BUSY}). Asking again in 2 s (try 1 of 9).`))
     })
 
     it('counts what OpenRouter charged for each call, and the record says the same', async () => {
@@ -524,6 +552,106 @@ describe('OpenRouter', () => {
       const refused = await post('/api/factory/yaml', { text: definedWith('claude-code', { implement: 'codex' }, MODEL) })
       assert.equal(refused.status, 400)
       assert.match(refused.body.error.en, /^Implement: Codex cannot run the-usual-model\./)
+    })
+  })
+
+  describe('a task that failed in a stage and is run again', () => {
+    const FAILURE = '500: {"message":"Internal Server Error","code":500}'
+    const NOTE = /## Note from actor\n\nThis stage was started before and ended early: 500: /
+    let kept: unknown
+
+    before(() => {
+      kept = factory.standins.read('pi', [])
+    })
+
+    after(async () => {
+      factory.pi(kept as never[], CATALOG)
+      factory.codex([])
+      await post('/api/connections/openrouter', { harness: 'pi' })
+    })
+
+    it("goes on from that stage in pi's conversation, and does not repeat the stages that had ended", async () => {
+      assert.equal((await post('/api/connections/openrouter', { harness: 'pi' })).body.openrouter.harness, 'pi')
+      factory.pi([{ stage: 'implement', error: FAILURE }, ...(kept as never[])], CATALOG)
+      const failed = await factory.until((await factory.request('app', 'Say it twice.', { model: 'openrouter/acme/coder-1' })).id, 'failed')
+      assert.equal(failed.stage, 'implement')
+      // pi's conversation is not the task's session, which is Claude Code's alone; the record has where it began.
+      assert.equal(failed.session_id, null)
+      factory.pi(kept as never[], CATALOG)
+      await factory.act(failed, 'retry')
+      const task = await factory.until(failed.id, 'review')
+      const calls = asked('pi', task.id).filter(call => call.kind !== 'verify')
+      assert.deepEqual(
+        calls.map(call => call.kind),
+        ['plan', 'implement', 'implement'],
+      )
+      assert.match(calls[2].prompt as string, NOTE)
+      assert.deepEqual(
+        calls.map(call => call.session),
+        calls.map(() => `actor-${task.id}`),
+      )
+    })
+
+    it("goes on from that stage in Codex's conversation too", async () => {
+      assert.equal((await post('/api/connections/openrouter', { harness: 'codex' })).body.openrouter.harness, 'codex')
+      factory.codex([{ stage: 'implement', error: FAILURE }])
+      const failed = await factory.until((await factory.request('app', 'Say it thrice.', { model: 'openrouter/acme/coder-1' })).id, 'failed')
+      assert.equal(failed.stage, 'implement')
+      factory.codex([])
+      await factory.act(failed, 'retry')
+      const task = await factory.until(failed.id, 'review')
+      const calls = all('codex', task.id).filter(call => call.kind !== 'verify')
+      assert.deepEqual(
+        calls.map(call => call.kind),
+        ['plan', 'implement', 'implement'],
+      )
+      assert.match(calls[2].prompt as string, NOTE)
+      // The same conversation as the stages before it.
+      assert.ok(calls[1].resumed)
+      assert.equal(calls[2].resumed, calls[1].resumed)
+    })
+  })
+
+  describe('a request longer than a command line can hold', () => {
+    // Longer than one argument may be on Linux (128 KiB), and than all of them together on macOS (1 MiB).
+    const LONG = `Say all of this in the README.\n\n${'A line of what is wanted. '.repeat(50_000)}`.trim()
+
+    for (const harness of ['pi', 'codex'] as const)
+      it(`reaches ${harness} whole`, async () => {
+        assert.equal((await post('/api/connections/openrouter', { harness })).body.openrouter.harness, harness)
+        const task = await factory.until((await factory.request('app', LONG, { model: 'openrouter/acme/coder-1' })).id, 'review')
+        const [first] = harness === 'pi' ? asked('pi', task.id) : all('codex', task.id)
+        assert.ok(String(first.prompt).includes(LONG))
+        assert.equal(task.error, null)
+      })
+  })
+
+  describe('when OpenRouter refuses the calls for the account', () => {
+    const REFUSAL = '402: {"message":"This request requires more credits, or fewer max_tokens.","code":402}'
+    let kept: unknown
+
+    before(async () => {
+      kept = factory.standins.read('pi', [])
+      assert.equal((await post('/api/connections/openrouter', { harness: 'pi' })).body.openrouter.harness, 'pi')
+    })
+
+    after(() => factory.pi(kept as never[], CATALOG))
+
+    it('holds the tasks on its models, and no task on another place', async () => {
+      factory.pi([{ error: REFUSAL }])
+      const held = await factory.until(
+        (await factory.request('app', 'Say it in bold.', { model: 'openrouter/acme/coder-1' })).id,
+        task => task.status === 'queued' && factory.notes(task.id).some(note => note.startsWith('info plan: Waiting: calls to OpenRouter are refused (402: ')),
+      )
+      assert.equal(held.error, null)
+      // Claude's models are asked with the Claude account, which is not held.
+      const other = await factory.until((await factory.request('app', 'Say it in italics.', { model: MODEL })).id, task => task.status !== 'queued')
+      assert.notEqual(other.status, 'queued')
+      await factory.act(other, 'discard')
+      // The key saved again, the task goes on.
+      factory.pi(kept as never[], CATALOG)
+      assert.equal((await post('/api/connections/openrouter', { key: KEY })).status, 200)
+      assert.equal((await factory.until(held.id, 'review')).error, null)
     })
   })
 

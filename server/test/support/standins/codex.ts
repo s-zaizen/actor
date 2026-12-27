@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { ownState } from './state.ts'
 
@@ -43,7 +43,8 @@ interface Form {
 const state = ownState()
 const args = process.argv.slice(2)
 const resumed = args[1] === 'resume' ? args[2] : undefined
-const prompt = args.includes('--') ? (args[args.indexOf('--') + 1] ?? '') : (args.at(-1) ?? '')
+// The prompt comes on the input where the last argument is `-`, as the real one reads it.
+const prompt = args.at(-1) === '-' ? readFileSync(0, 'utf8') : ''
 const config = process.env.ACTOR_CODEX_CONFIG ?? ''
 const thread = resumed ?? `thread-${process.pid}`
 

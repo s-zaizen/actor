@@ -8,7 +8,7 @@ import type { Task } from '../core/task.ts'
 import type { Agent, Call, Ran, Told } from './call.ts'
 import { devcontainer } from './devcontainer.ts'
 import { TOOLS_PATH } from './equip.ts'
-import { emit } from './job.ts'
+import { emit, note } from './job.ts'
 
 /**
  * pi (https://pi.dev, MIT) as the agent of a call (`call.ts`): the coding agent that runs a stage on a model that
@@ -48,6 +48,15 @@ export const LIMITS = `export default function (pi) {
   })
 }
 `
+
+/**
+ * How pi waits out a provider that cannot answer right now (too many requests, overloaded, a server's error): it
+ * asks again after 2 s, then after twice as long each time and never more than a minute, nine times in all:
+ * about five minutes. Left to itself it gives up after three tries, 14 s, and the stage fails with it: too soon
+ * where nobody is there to start it again. A key that is refused or an account without credit is not asked again.
+ */
+const RETRIES = 9
+export const SETTINGS = { retry: { enabled: true, maxRetries: RETRIES, baseDelayMs: 2000, maxAgentDelayMs: 60_000 } }
 
 /** Told to every call of pi beside what is told about the environment: Claude Code's own tool says as much of its commands. */
 const COMMANDS = `A command you give no time limit is ended after ${COMMAND_SECONDS / 60} minutes. Give one that needs longer a time limit of its own.`
@@ -151,19 +160,23 @@ async function described(source: ModelSource): Promise<Model> {
 }
 
 /**
- * Find pi, or put it in a folder of its own in the environment's home, and run it with the arguments given. The
- * Node.js it may need is not put on the `PATH`: the project's own stays the one its commands find.
+ * Find pi, or put it in a folder of its own in the environment's home, and run it with the arguments given and
+ * the input it was given. The Node.js it may need is not put on the `PATH`: the project's own stays the one its
+ * commands find.
  */
 const BOOT = `set -e
+# The prompt waits on a descriptor of its own, so that nothing on the way to pi reads it.
+exec 3<&0 </dev/null
 export PATH="$HOME/.local/bin:${TOOLS_PATH}:$PATH"
 P="$HOME/.actor-pi"
 mkdir -p "$P/agent/extensions"
 printf '%s' "$ACTOR_PI_MODELS" > "$P/agent/models.json"
+printf '%s' '${JSON.stringify(SETTINGS)}' > "$P/agent/settings.json"
 cat > "$P/agent/extensions/actor-limits.js" <<'ACTOR'
 ${LIMITS}ACTOR
 [ -d "$HOME/.claude/skills" ] && set -- --skill "$HOME/.claude/skills" "$@"
 export PI_OFFLINE=1
-if command -v pi >/dev/null 2>&1; then exec pi --agent-dir "$P/agent" "$@"; fi
+if command -v pi >/dev/null 2>&1; then exec pi --agent-dir "$P/agent" "$@" <&3 3<&-; fi
 CLI="$P/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
 enough() { "$1" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 19) ? 0 : 1)' 2>/dev/null; }
 NODE="$(command -v node || true)"
@@ -183,7 +196,7 @@ fi
 if [ ! -f "$CLI" ]; then
   PATH="$(dirname "$NODE"):$PATH" npm install -g --ignore-scripts --no-audit --no-fund --prefix "$P" @earendil-works/pi-coding-agent@${PI} >&2
 fi
-exec "$NODE" "$CLI" --agent-dir "$P/agent" "$@"`
+exec "$NODE" "$CLI" --agent-dir "$P/agent" "$@" <&3 3<&-`
 
 /** Whether the pi of a task's environment has a model in its own catalog, for the models that were asked about. */
 const catalogued = new Map<string, boolean>()
@@ -233,6 +246,10 @@ interface Event {
   isError?: boolean
   errorMessage?: string
   finalError?: string
+  /** Of `auto_retry_start`: which try comes next, of how many, and after how long. */
+  attempt?: number
+  maxAttempts?: number
+  delayMs?: number
 }
 
 /** pi's tools under the names, and with the fields, that Claude Code's have: the page shows a call by them. */
@@ -300,7 +317,7 @@ async function run(task: Task, stage: string, prompt: string, call: Call, told: 
   for (let attempt = 0; ; attempt++) {
     /** The texts of the model's messages in this run, the last one last, and how the last one ended. */
     const said: string[] = []
-    let ended: { settled: boolean; error?: string } = { settled: false }
+    let ended: { settled: boolean; stopped: boolean; error?: string } = { settled: false, stopped: false }
     let form: Record<string, unknown> | undefined
     let shown = false
     exit = await devcontainer(
@@ -326,15 +343,17 @@ async function run(task: Task, stage: string, prompt: string, call: Call, told: 
         ...(call.session ? ['--session-id', session] : ['--no-session']),
         '--append-system-prompt',
         [call.briefing, COMMANDS].filter(Boolean).join('\n\n'),
-        '--',
-        ask,
+        // No prompt among the arguments: pi takes the one on its input, which may be longer than an argument can be.
       ],
       line => {
         let event: Event
         try {
           event = JSON.parse(line)
         } catch {
-          if (line.trim()) emit(task.id, stage, { type: 'actor', level: 'info', text: line })
+          // What is no event is shown as pi wrote it. A line of megabytes is an event that was cut off on the way
+          // (see where the run is judged, below): its beginning says what it was, and the rest is nothing to read.
+          const shown = line.length > 2000 ? `${line.slice(0, 300)} … (${line.length} characters, cut off)` : line
+          if (line.trim()) emit(task.id, stage, { type: 'actor', level: 'info', text: shown })
           return
         }
         if (event.type === 'session' && attempt === 0) {
@@ -357,6 +376,14 @@ async function run(task: Task, stage: string, prompt: string, call: Call, told: 
             message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: event.toolCallId, content: text, is_error: Boolean(event.isError) }] },
           } satisfies Returned)
         }
+        if (event.type === 'auto_retry_start') {
+          const seconds = Math.round((event.delayMs ?? 0) / 1000)
+          const why = (event.errorMessage ?? '').replace(/\s+/g, ' ').slice(0, 300)
+          note(task.id, stage, {
+            ja: `モデルが応答できませんでした（${why}）。${seconds} 秒待って、もう一度聞きます（${event.attempt}/${event.maxAttempts} 回目）。`,
+            en: `The model could not answer (${why}). Asking again in ${seconds} s (try ${event.attempt} of ${event.maxAttempts}).`,
+          })
+        }
         if (event.type === 'auto_retry_end' && event.finalError) ended.error = event.finalError
         if (event.type === 'agent_settled') ended.settled = true
         if (event.type !== 'message_end' || event.message?.role !== 'assistant') return
@@ -367,6 +394,7 @@ async function run(task: Task, stage: string, prompt: string, call: Call, told: 
         said.push(text)
         ended = {
           settled: ended.settled,
+          stopped: last,
           error: message.stopReason === 'error' || message.stopReason === 'aborted' ? (message.errorMessage ?? 'pi reported an error.') : undefined,
         }
         form = last && call.schema ? formIn(text) : undefined
@@ -400,8 +428,15 @@ async function run(task: Task, stage: string, prompt: string, call: Call, told: 
           },
         } satisfies Answer)
       },
+      undefined,
+      ask,
     )
-    if (!ended.settled) return { exit }
+    // pi's last event but one carries the whole conversation, every picture the model read included, in one line,
+    // and pi leaves before a line of megabytes is through the pipe: the end of that line, and the event after it
+    // that says the run has settled, are then lost. The model's last message came before both. Where that message
+    // ended the turn and pi left without an error, the run has come to its end and has its result.
+    const lost = !ended.settled && exit.code === 0 && ended.stopped && !ended.error
+    if (!ended.settled && !lost) return { exit }
     const done = (more: Partial<Result>): Result => ({
       type: 'result',
       is_error: false,

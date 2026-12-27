@@ -186,24 +186,47 @@ export function fill(sections: Section[], output: Record<string, unknown>): Fill
   return sections.map(({ key, title, type, attention }) => {
     const value = output[key]
     const head = { title, ...(attention ? { attention } : {}) }
-    if (type === 'text') return { ...head, type, value: typeof value === 'string' ? value : '' }
+    // A text that came as parts is read as them; a number or a yes where a text belongs says nothing.
+    if (type === 'text') return { ...head, type, value: typeof value === 'string' ? value : typeof value === 'object' && value !== null ? said(value) : '' }
     const entries = Array.isArray(value) ? value : []
-    if (type === 'list') return { ...head, type, value: entries.map(String) }
+    if (type === 'list') return { ...head, type, value: entries.map(said).filter(entry => entry !== '') }
     // An agent that is not held to the form (pi, Codex) may leave a part of an entry out, or write an entry as a word.
     const parts = entries.filter((entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null)
-    if (type === 'files') return { ...head, type, value: parts.map(entry => ({ path: String(entry.path ?? ''), change: words(entry.change) })) }
-    if (type === 'images') return { ...head, type, value: parts.map(entry => ({ path: String(entry.path ?? ''), caption: words(entry.caption) })) }
+    if (type === 'files') return { ...head, type, value: parts.map(entry => ({ path: plain(entry.path), change: words(entry.change) })) }
+    if (type === 'images') return { ...head, type, value: parts.map(entry => ({ path: plain(entry.path), caption: words(entry.caption) })) }
     return {
       ...head,
       type,
       value: parts.map(entry => ({
-        command: String(entry.command ?? ''),
+        command: plain(entry.command),
         // A result that is none of the three was not read as passed.
         result: entry.result === 'passed' || entry.result === 'failed' ? entry.result : ('skipped' as const),
         detail: words(entry.detail),
       })),
     }
   })
+}
+
+/** One part of something an agent wrote where a text belongs, as text: a number as it reads, what has parts of its own as JSON. */
+const plain = (value: unknown): string =>
+  typeof value === 'string' ? value : value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)
+
+/**
+ * What an agent wrote where a text belongs, as that text. An agent that is not held to the form may write an
+ * entry of a list as an object of parts of its own naming (`{ choice, reading }`): it then reads as its parts in
+ * the order they were written, the first as what the others are about, and not as `[object Object]`.
+ */
+function said(value: unknown): Localized {
+  if (typeof value !== 'object' || value === null) return plain(value)
+  const both = words(value)
+  if (both !== '') return both
+  const parts = Object.values(value)
+    .map(part => plain(part).trim())
+    .filter(Boolean)
+  // Lines, where it came as a list of them.
+  if (Array.isArray(value)) return parts.join('\n')
+  const [first = '', ...rest] = parts
+  return rest.length ? `${first}: ${rest.join(' — ')}` : first
 }
 
 /** A text of an entry as it was given, in one language or in both; nothing where it is something else. */

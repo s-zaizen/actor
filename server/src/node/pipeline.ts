@@ -8,13 +8,14 @@ import { TOOLS_DIR } from '../core/equipment.ts'
 import { Problem, inLanguage, said, stacked, toColumn } from '../core/i18n.ts'
 import type { Localized } from '../core/i18n.ts'
 import type { Job } from '../core/protocol.ts'
+import type { ModelSource } from '../core/source.ts'
 import type { Task } from '../core/task.ts'
 import { companions, scratch } from './companions.ts'
 import { cacheVolumes, teardown } from './containers.ts'
 import { up } from './devcontainer.ts'
 import { equip } from './equip.ts'
 import { clone, currentDiff, git } from './git.ts'
-import { arrived, conclude, getTask, note, operatorEnv, pending, progress, recipeNow, set, stopped, workDir } from './job.ts'
+import { arrived, conclude, emit, getTask, note, operatorEnv, pending, progress, recipeNow, set, stopped, workDir } from './job.ts'
 import { measure, memoryFailure, memoryKills } from './memory.ts'
 import { END } from '../core/flow.ts'
 import { fetchAttachments, nextAfter, rememberNext, runStage } from './stage.ts'
@@ -127,6 +128,14 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
     )
   } catch (error) {
     const failure = said(error)
+    const refused = (error as { refused?: ModelSource['kind'] }).refused
+    if (refused && !stopped.has(taskId)) {
+      // The account is what failed, not the task: it goes back to the line, and the server holds the line for
+      // that place until a call there is answered again.
+      emit(taskId, getTask(taskId)?.stage ?? null, { type: 'actor', level: 'info', text: failure, refused })
+      set(taskId, { status: 'queued', error: null })
+      return
+    }
     // Claude Code ended by the kernel leaves only an exit code; say what ended it. Preparation has said so itself.
     const memory = stopped.has(taskId) || (error as { memory?: boolean }).memory ? undefined : await memoryFailure(task, killsBefore)
     const message: Localized = stopped.delete(taskId) ? { ja: '止めました。', en: 'Stopped.' } : memory ? stacked(memory, failure) : failure

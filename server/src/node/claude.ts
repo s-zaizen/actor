@@ -119,8 +119,8 @@ export const claudeCode: Agent = {
         '-lc',
         `${elsewhere?.shell ?? ''}export PATH="$HOME/.local/bin:${TOOLS_PATH}:$PATH"; exec claude "$@"`,
         'claude',
+        // The prompt comes on the input: it may be longer than an argument can be.
         '-p',
-        prompt.trim(),
         '--output-format',
         'stream-json',
         '--verbose',
@@ -170,6 +170,8 @@ export const claudeCode: Agent = {
         }
         emit(task.id, stage, message)
       },
+      undefined,
+      prompt.trim(),
     )
     return { exit, result }
   },

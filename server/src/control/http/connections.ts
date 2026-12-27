@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { connections } from '../connections.ts'
+import { release } from '../scheduler.ts'
 import { HARNESSES, openrouterKey, saveSecrets } from '../../core/credentials.ts'
 import type { Harness } from '../../core/credentials.ts'
 import { said } from '../../core/i18n.ts'
@@ -25,6 +26,8 @@ routes.post('/api/connections/claude', async c => {
     )
   }
   saveSecrets({ claudeToken: token })
+  // Tasks that waited because the account refused calls try again with what was saved.
+  release('claude')
   return c.json(await connections(true))
 })
 
@@ -72,6 +75,7 @@ routes.post('/api/connections/local', async c => {
       return c.json({ error: { ja: 'アドレスは http:// か https:// で始めてください。', en: 'The address starts with http:// or https://.' } }, 400)
     if (/\s/.test(name)) return c.json({ error: { ja: 'モデル名に空白は使えません。', en: 'A model name cannot have spaces.' } }, 400)
     saveSecrets({ localUrl: address, localModel: name, ...(address ? {} : { localHarness: '' }) })
+    release('own')
   }
   if (harness !== undefined) saveSecrets({ localHarness: harnessField(harness) })
   return c.json(await connections(true))
@@ -89,6 +93,7 @@ routes.post('/api/connections/openrouter', async c => {
   if (key !== undefined) {
     if (/\s/.test(key.trim())) return c.json({ error: { ja: 'API キーに空白が入っています。', en: 'The key has a space in it.' } }, 400)
     saveSecrets(key.trim() ? { openrouterKey: key } : { openrouterKey: '', openrouterModels: '', openrouterHarness: '' })
+    release('openrouter')
   }
   if (harness !== undefined) {
     if (!openrouterKey()) return c.json({ error: { ja: '先に OpenRouter の API キーを保存してください。', en: 'Save a key for OpenRouter first.' } }, 400)
