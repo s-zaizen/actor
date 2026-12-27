@@ -65,6 +65,8 @@ export const goal = {
     queuedLabel: "順番待ち",
     queued: "順番を待っています",
     queuedAfter: "{{after}} がマージされたら始めます",
+    barredLabel: "開始されません",
+    barred: "開始されません。先に入るはずのタスクが取りやめになったか、この周回が先に終わりました",
     stage: "段階: {{stage}}（{{count}} 段階の {{index}} 番目）",
     refused: "{{place}}が呼び出しを断っています",
     costOpen: "{{title}} の費用の内訳（{{cost}}）",

@@ -5,7 +5,8 @@ import { HeldMark } from "@/features/goal/work"
 import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
 import { clock, duration } from "@/lib/format"
-import { figuresOf } from "@/lib/goals"
+import { useFactory } from "@/hooks/use-factory"
+import { figuresOf, waitsOnOperator } from "@/lib/goals"
 import type { Goal, GoalDetail, GoalPart, Task } from "@/lib/types"
 
 type Held = GoalPart & { task: string; held: NonNullable<GoalPart["held"]> }
@@ -18,11 +19,16 @@ type Held = GoalPart & { task: string; held: NonNullable<GoalPart["held"]> }
  */
 export function Standing({ goal, detail, parts, own, now }: { goal: Goal; detail: GoalDetail; parts: Task[]; own: boolean; now: number }) {
   const heading = useId()
+  const { goals } = useFactory()
   const figures = figuresOf(detail, parts)
   const byId = new Map(parts.map(task => [task.id, task]))
   const held = detail.parts.filter((part): part is Held => Boolean(part.task && part.held))
   const failed = parts.filter(task => !task.role && task.status === "failed").length
-  const review = parts.filter(task => !task.role && task.status === "review").length
+  // Waiting for the operator's review; one the factory will approve and merge when its turn comes waits for that turn.
+  const waits = waitsOnOperator(goals)
+  const inReview = parts.filter(task => !task.role && task.status === "review")
+  const review = inReview.filter(waits).length
+  const turn = figures.queued + inReview.length - review
   const working = Math.max(0, figures.active - held.filter(part => !part.own).length)
   const nameOf = (part: GoalPart) => (part.own ? t("goal.parts.ownRun", { round: part.round }) : (byId.get(part.task ?? "")?.title ?? part.title))
   const counts = [
@@ -30,7 +36,7 @@ export function Standing({ goal, detail, parts, own, now }: { goal: Goal; detail
     held.length > 0 && t("goal.standing.held", { count: held.length }),
     review > 0 && t("goal.standing.review", { count: review }),
     failed > 0 && t("goal.standing.failed", { count: failed }),
-    figures.queued > 0 && t("goal.standing.queued", { count: figures.queued }),
+    turn > 0 && t("goal.standing.queued", { count: turn }),
   ].filter(Boolean)
   const lead = !own
     ? t("goal.standing.group")
@@ -54,10 +60,23 @@ export function Standing({ goal, detail, parts, own, now }: { goal: Goal; detail
           .join("")
   // Why the goal waits or was stopped, in the factory's own words.
   const reason = goal.status !== "active" && goal.status !== "done" && goal.reason ? localize(goal.reason) : undefined
-  // Said to a screen reader once when it changes after the page was opened, and not when the page opens.
+  // Said to a screen reader once whenever it changes after the page was opened, a wait that ends among the
+  // changes, and not when the page opens: what was last said stays in the region until the next change.
   const state = `${goal.status} ${held.map(part => part.task).join(",")}`
-  const [opened] = useState(state)
-  const changed = state !== opened
+  const words = [
+    lead,
+    rest,
+    reason,
+    ...held.map(part => `${nameOf(part)}: ${t("goal.standing.heldWhy", { place: localize(part.held.place), why: localize(part.held.why) })}`),
+  ]
+    .filter(Boolean)
+    .join(" ")
+  const [last, setLast] = useState(state)
+  const [said, setSaid] = useState("")
+  if (state !== last) {
+    setLast(state)
+    setSaid(words)
+  }
   return (
     <section
       aria-labelledby={heading}
@@ -95,15 +114,7 @@ export function Standing({ goal, detail, parts, own, now }: { goal: Goal; detail
         </ul>
       )}
       <p role="status" className="sr-only">
-        {changed &&
-          [
-            lead,
-            rest,
-            reason,
-            ...held.map(part => `${nameOf(part)}: ${t("goal.standing.heldWhy", { place: localize(part.held.place), why: localize(part.held.why) })}`),
-          ]
-            .filter(Boolean)
-            .join(" ")}
+        {said}
       </p>
     </section>
   )

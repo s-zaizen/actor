@@ -15,6 +15,7 @@ import { useFactory } from "@/hooks/use-factory"
 import { useModels } from "@/hooks/use-models"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
+import { followed, withChangedLines } from "@/lib/line"
 import { effortsOf, harnessFits, listedAs, takes } from "@/lib/models"
 import { lined, moved } from "@/lib/order"
 import type { FactoryConfig, Harness } from "@/lib/types"
@@ -56,6 +57,8 @@ interface Editing {
   troubled: boolean
   change: (patch: Partial<Definition>) => void
   discard: () => void
+  /** Save the draft. */
+  save: () => Promise<boolean>
   apply: (action: () => Promise<unknown>) => Promise<boolean>
   refreshConfig: () => void
 }
@@ -80,12 +83,25 @@ export function DefinitionProvider({ onSaved, children }: { onSaved: () => void;
     setArrived(saved)
     setDraft(saved)
   }
+  // So does the one that arrives after a save, even where it reads as the one before: the server may have written
+  // what was typed in its own way (a name without the spaces around it, the default branch for an empty one),
+  // and a draft that kept what was typed would stay unsaved however often it was saved.
+  const [settling, setSettling] = useState(false)
+  const [read, setRead] = useState(config)
+  if (config !== read) {
+    setRead(config)
+    if (settling) {
+      setSettling(false)
+      setDraft(saved)
+    }
+  }
   if (!config || !saved || !draft || !savedText) return <DefinitionContext.Provider value={undefined}>{children}</DefinitionContext.Provider>
 
   async function apply(action: () => Promise<unknown>) {
     setSaving(true)
     try {
       await action()
+      setSettling(true)
       refreshConfig()
       onSaved()
       setError(undefined)
@@ -108,8 +124,21 @@ export function DefinitionProvider({ onSaved, children }: { onSaved: () => void;
       const recipe = repository.recipe
       return recipe?.lastStart?.ok === false || recipe?.secrets.some(secret => secret.required && !repository.env.includes(secret.name))
     }),
-    change: patch => (setDraft({ ...draft, ...patch }), setError(undefined)),
+    change: patch => {
+      const next = { ...draft, ...patch }
+      // A repository's line goes with the factory's workflows: where one was added, taken out or moved, a line
+      // that named them one for one names them so again, and none keeps the name of one that is gone.
+      const ids = (stages: Definition["stages"]) => stages.map(stage => stage.id).join(" ")
+      if (patch.stages && ids(patch.stages) !== ids(draft.stages))
+        next.repositories = next.repositories.map(repository => ({ ...repository, line: followed(repository.line, draft.stages, patch.stages!) }))
+      setDraft(next)
+      // What is typed after a save is not given up for the definition that is still on its way.
+      setSettling(false)
+      setError(undefined)
+    },
     discard: () => (setDraft(saved), setError(undefined)),
+    // A repository's line that was not changed here is not sent: the server keeps the one it has by now.
+    save: () => apply(() => api.saveFactory({ ...draft, repositories: withChangedLines(draft.repositories, saved.repositories) })),
     apply,
     refreshConfig,
   }
@@ -393,7 +422,7 @@ export function YamlPanel() {
 export function SaveBar() {
   const editing = useDefinition()
   if (!editing || (!editing.dirty && !editing.error)) return null
-  const { draft, dirty, saving, error, apply, discard } = editing
+  const { dirty, saving, error, save, discard } = editing
   return (
     <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t bg-background px-4 py-3 @xl/page:-mx-6 @xl/page:px-6">
       {error && (
@@ -408,7 +437,7 @@ export function SaveBar() {
         <Button size="sm" variant="ghost" disabled={saving || !dirty} onClick={discard}>
           {t("definition.section.discard")}
         </Button>
-        <Button size="sm" disabled={saving || !dirty} onClick={() => void apply(() => api.saveFactory(draft))}>
+        <Button size="sm" disabled={saving || !dirty} onClick={() => void save()}>
           {saving ? t("definition.section.saving") : t("definition.section.save")}
         </Button>
       </div>

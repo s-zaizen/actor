@@ -19,9 +19,9 @@ import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
 import { api } from "@/lib/api"
 import { cost, timeAgo } from "@/lib/format"
-import { leadOf, runsItself, workedOn } from "@/lib/goals"
+import { leadOf, runsItself, waitsOnOperator, workedOn } from "@/lib/goals"
 import type { Goal, Task } from "@/lib/types"
-import { awaitsMerge, isActive, needsAttention } from "@/lib/status"
+import { awaitsMerge, isActive } from "@/lib/status"
 
 const KIND_KEY = "actor.start"
 
@@ -47,24 +47,25 @@ function Section({ index, title, hint, tasks }: { index: string; title: string; 
  * together. It leads to the task of it to look at first, and can be stopped, or let go on or ended once stopped.
  */
 function GoalRow({ goal, parts }: { goal: Goal; parts: Task[] }) {
-  const { refresh } = useFactory()
-  const lead = leadOf(parts)
+  const { refresh, goals } = useFactory()
   // The factory carries it through, or it is a group of tasks started by hand.
-  const own = runsItself(parts)
+  const own = runsItself(parts, goal)
+  // A group has a task to look at first; a goal whose only run was discarded has no task in the list at all.
+  const lead = parts.length ? leadOf(parts) : undefined
   const tasks = parts.filter(task => !task.role)
-  const waiting = tasks.filter(needsAttention).length
+  const waiting = tasks.filter(waitsOnOperator(goals)).length
   const active = tasks.filter(task => isActive(task.status)).length
   const done = tasks.filter(task => task.status === "done").length
   const spent = parts.reduce((sum, task) => sum + task.cost_usd, 0)
-  const latest = parts.reduce((newest, task) => (task.updated_at > newest ? task.updated_at : newest), parts[0].updated_at)
+  const latest = parts.reduce((newest, task) => (task.updated_at > newest ? task.updated_at : newest), goal.updated_at)
   const act = (what: "stopGoal" | "resumeGoal" | "closeGoal") => void api[what](goal.id).then(refresh, cause => toast.error((cause as Error).message))
   return (
     <div className="group relative flex items-center gap-3.5 bg-background px-4 py-3 transition-colors hover:bg-muted/60">
-      <StatusIcon status={!own ? lead.status : goal.status === "active" ? "running" : "review"} />
+      <StatusIcon status={!own && lead ? lead.status : goal.status === "active" ? "running" : "review"} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         {/* The whole line leads to the goal's own page, or for a group of tasks started by hand to the task to look at first; the buttons stand above that. */}
         <a
-          href={href(own ? { page: "goal", id: goal.id } : { page: "task", id: lead.id })}
+          href={href(own || !lead ? { page: "goal", id: goal.id } : { page: "task", id: lead.id })}
           className="w-fit max-w-full truncate text-sm font-medium after:absolute after:inset-0"
         >
           {goal.title}
@@ -138,7 +139,8 @@ export function HomePage() {
   const working = workedOn(tasks, goals)
   // The parts of the page keep their numbers; with goals, which come first, each is one further on.
   const index = (place: number) => String(place + (working.length ? 1 : 0)).padStart(2, "0")
-  const waiting = tasks.filter(needsAttention)
+  // What waits on the operator: a goal's task that the factory will take up itself is not among it.
+  const waiting = tasks.filter(waitsOnOperator(goals))
   const active = tasks.filter(task => isActive(task.status))
   const merging = tasks.filter(awaitsMerge)
   // A goal's own runs end without a pull request, round after round: they are found under their goal, not among what was finished.

@@ -11,8 +11,7 @@ import { href } from "@/hooks/use-route"
 import type { Route } from "@/hooks/use-route"
 import { LANGUAGES, language, setLanguage, t } from "@/i18n"
 import type { Language } from "@/i18n"
-import { recentOf, runsItself } from "@/lib/goals"
-import { needsAttention } from "@/lib/status"
+import { recentOf, runsItself, waitsOnOperator } from "@/lib/goals"
 import type { Goal, Task } from "@/lib/types"
 
 const OPEN_KEY = "actor.goals.open"
@@ -98,7 +97,8 @@ function RecentGoal({ goal, parts, currentId, current }: { goal: Goal; parts: Ta
     setHeld(holds)
     if (holds) setOpen(true)
   }
-  const waiting = parts.filter(needsAttention).length
+  const { goals } = useFactory()
+  const waiting = parts.filter(waitsOnOperator(goals)).length
   return (
     <details
       open={open}
@@ -121,7 +121,7 @@ function RecentGoal({ goal, parts, currentId, current }: { goal: Goal; parts: Ta
         )}
       >
         <ChevronRightIcon aria-hidden className="size-3 shrink-0 transition-transform group-open/goal:rotate-90" />
-        {runsItself(parts) ? (
+        {runsItself(parts, goal) ? (
           // A link inside the line: pressing it goes to the page and leaves the fold as it is.
           <a
             href={href({ page: "goal", id: goal.id })}
@@ -141,9 +141,10 @@ function RecentGoal({ goal, parts, currentId, current }: { goal: Goal; parts: Ta
       </summary>
       <div className="ml-3.5 flex flex-col gap-0.5 border-l pl-1">
         {/* What the factory has asked for and not started yet: no task to open, only what is to come and what it waits for. */}
-        {goal.queued?.map(({ title, after }) => (
+        {goal.queued?.map(({ title, after }, index) => (
           <p
-            key={title}
+            // By its place too: nothing keeps a run from asking for two tasks of one title.
+            key={`${index} ${title}`}
             title={
               after.length ? t("shell.frame.queuedAfter", { title, after: after.join(t("definition.listSeparator")) }) : t("shell.frame.queued", { title })
             }
@@ -170,7 +171,7 @@ export function AppShell({ route, children }: { route: Route; children: React.Re
   const { config, tasks, goals, error, proposals } = useFactory()
   const { theme, setTheme } = useTheme()
   const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
-  const waiting = tasks.filter(needsAttention).length
+  const waiting = tasks.filter(waitsOnOperator(goals)).length
   // On a narrow screen the sidebar is a drawer: a popover, so Escape and a tap outside close it.
   const drawer = useRef<HTMLElement>(null)
   const target = route.page === "task" || route.page === "goal" ? route.id : route.page

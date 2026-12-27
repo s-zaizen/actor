@@ -11,6 +11,8 @@ interface Factory {
   goals: Goal[]
   /** False until the first list arrives, so a page can tell "empty" from "loading". */
   loaded: boolean
+  /** The same of the goals, which are asked for apart from the tasks: until they are here, a goal that is not among them may still be there. */
+  goalsLoaded: boolean
   error?: string
   refresh: () => void
   /** How many of self improvement's proposals wait for an answer. */
@@ -28,6 +30,7 @@ export function FactoryProvider({ children }: { children: React.ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([])
   const [goals, setGoals] = useState<Goal[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [goalsLoaded, setGoalsLoaded] = useState(false)
   const [error, setError] = useState<string>()
   const [proposals, setProposals] = useState(0)
 
@@ -41,7 +44,13 @@ export function FactoryProvider({ children }: { children: React.ReactNode }) {
       cause => setError((cause as Error).message),
     )
     // Without them the tasks are still all there, each standing alone: a failure to read them says nothing.
-    api.goals().then(setGoals, () => {})
+    api.goals().then(
+      list => {
+        setGoals(list)
+        setGoalsLoaded(true)
+      },
+      () => {},
+    )
   }, [])
 
   const refreshConfig = useCallback(() => {
@@ -63,8 +72,8 @@ export function FactoryProvider({ children }: { children: React.ReactNode }) {
   usePolling(refreshProposals, 30000)
 
   const value = useMemo(
-    () => ({ config, tasks, goals, loaded, error, refresh, proposals, refreshProposals, refreshConfig }),
-    [config, tasks, goals, loaded, error, refresh, proposals, refreshProposals, refreshConfig],
+    () => ({ config, tasks, goals, loaded, goalsLoaded, error, refresh, proposals, refreshProposals, refreshConfig }),
+    [config, tasks, goals, loaded, goalsLoaded, error, refresh, proposals, refreshProposals, refreshConfig],
   )
   return <FactoryContext.Provider value={value}>{children}</FactoryContext.Provider>
 }

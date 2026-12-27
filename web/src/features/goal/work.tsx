@@ -10,7 +10,7 @@ import { href } from "@/hooks/use-route"
 import { localize, t } from "@/i18n"
 import { stagesFor } from "@/lib/api"
 import { cost, duration } from "@/lib/format"
-import { STATUS_LABEL as TASK_STATUS } from "@/lib/status"
+import { isActive, STATUS_LABEL as TASK_STATUS } from "@/lib/status"
 import type { Goal, GoalDetail, GoalPart, Stage, Status, Task } from "@/lib/types"
 
 /** The number of a pull request, from its address. */
@@ -192,11 +192,19 @@ function GoneRow({ part }: { part: GoalPart & { task: string; status: Status } }
 function QueuedRow({ part }: { part: GoalPart }) {
   return (
     <li className="flex items-center gap-3.5 bg-background px-4 py-3 text-muted-foreground">
-      <span role="img" aria-label={t("goal.parts.queuedLabel")} className="size-2.5 shrink-0 border border-dashed border-current" />
+      <span
+        role="img"
+        aria-label={part.barred ? t("goal.parts.barredLabel") : t("goal.parts.queuedLabel")}
+        className={cn("size-2.5 shrink-0 border border-current", part.barred ? "hatch" : "border-dashed")}
+      />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="w-fit max-w-full truncate text-sm">{part.title}</span>
         <span className="truncate text-xs">
-          {part.after.length ? t("goal.parts.queuedAfter", { after: part.after.join(t("common.list.separator")) }) : t("goal.parts.queued")}
+          {part.barred
+            ? t("goal.parts.barred")
+            : part.after.length
+              ? t("goal.parts.queuedAfter", { after: part.after.join(t("common.list.separator")) })
+              : t("goal.parts.queued")}
         </span>
       </span>
     </li>
@@ -217,14 +225,17 @@ export function Work({ goal, detail, byId }: { goal: Goal; detail: GoalDetail; b
       {numbers.map(number => {
         const parts = detail.parts.filter(part => part.round === number)
         const asked = parts.filter(part => !part.own)
-        const merged = asked.filter(part => part.task && (byId.get(part.task)?.status ?? part.status) === "done").length
+        // Merged, or done with no pull request to merge: a task that is done while its pull request is open, or was closed, is not.
+        const merged = asked.filter(part => {
+          const task = part.task ? byId.get(part.task) : undefined
+          return task?.status === "done" && (task.pr_state === "merged" || !task.pr_url)
+        }).length
         const looked = detail.rounds[number - 1]
         const open = chosen[number] ?? (goal.status === "done" || number === current)
+        // Its own run is looking while it is at work; one that failed or was stopped is not.
+        const looking = parts.some(part => part.own && part.task && isActive(byId.get(part.task)?.status ?? "done"))
         const note = [
-          number > 0 &&
-            (looked
-              ? t("goal.work.looked", { passed: looked.passed, total: detail.conditions.length })
-              : parts.some(part => part.own) && t("goal.work.looking")),
+          number > 0 && (looked ? t("goal.work.looked", { passed: looked.passed, total: detail.conditions.length }) : looking && t("goal.work.looking")),
           asked.length === 0
             ? looked && t("goal.work.noneAsked")
             : merged === asked.length
@@ -240,7 +251,12 @@ export function Work({ goal, detail, byId }: { goal: Goal; detail: GoalDetail; b
             key={number}
             className="disclosure group"
             open={open}
-            onToggle={event => setChosen(held => ({ ...held, [number]: event.currentTarget.open }))}
+            onToggle={event => {
+              // Read here: what is given to `setChosen` runs later, when the event has let go of its element.
+              const now = event.currentTarget.open
+              // The browser says so too of a round that is drawn open, or that the page folds: the operator's choice is only what differs from what was drawn.
+              if (now !== open) setChosen(held => ({ ...held, [number]: now }))
+            }}
           >
             <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-2.5 gap-y-0.5 py-1 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
               <ChevronRightIcon

@@ -503,8 +503,12 @@ export interface Goal {
   rounds: number[]
   /** The tasks asked for in the round it is in. */
   planned: number
-  /** Those of them that have not been started: each with the tasks it comes after that have not been merged yet. */
+  /** Those of them that have not been started and still can be: each with the tasks it comes after that have not been merged yet. */
   queued: { title: string; after: string[] }[]
+  /** The factory carries it through: it has a run of its own, whatever became of that. Without one it is a group of tasks, each the operator's. */
+  carried?: boolean
+  /** The tasks of its round the factory has left to the operator: any other of its tasks that waits for its review or has failed is the factory's to take up. */
+  handed?: string[]
   created_at: string
   updated_at: string
 }
@@ -560,6 +564,8 @@ export interface GoalPart {
   cost: number
   /** For one that has not been started: the tasks it comes after that have not been merged yet. */
   after: string[]
+  /** Asked for and never to be started: a task it was to come after was given up, or its round ended without it. */
+  barred?: boolean
   /** Milliseconds at work, as the task's own page counts them. */
   worked: number
   /** How often the factory ran it again after a failure, and how often it was sent back. */

@@ -65,6 +65,8 @@ export const goal = {
     queuedLabel: "Waiting for its turn",
     queued: "Waiting for its turn",
     queuedAfter: "Starts once {{after}} is merged",
+    barredLabel: "Will not start",
+    barred: "Will not start: a task it was to come after was given up, or its round ended without it",
     stage: "Stage: {{stage}} ({{index}} of {{count}})",
     refused: "Calls to {{place}} are refused",
     costOpen: "What {{title}} cost, taken apart ({{cost}})",

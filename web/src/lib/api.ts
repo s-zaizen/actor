@@ -93,8 +93,8 @@ export const api = {
       pr_title: string
       pr_branch: string
       pr_label: string
-      /** The repository's own line of workflows; null for the factory's. */
-      line: (string | Stage)[] | null
+      /** The repository's own line of workflows; null for the factory's. Left out, it stays as the definition has it. */
+      line?: (string | Stage)[] | null
     }[]
     stages: FactoryConfig["stages"]
     model: string | null

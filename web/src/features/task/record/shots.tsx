@@ -112,6 +112,8 @@ function Large({
   const frame = useRef(0)
   const previous = useRef<HTMLButtonElement>(null)
   const next = useRef<HTMLButtonElement>(null)
+  const smaller = useRef<HTMLButtonElement>(null)
+  const larger = useRef<HTMLButtonElement>(null)
   const drag = useDrag()
   // Another picture starts whole, whatever the one before was looked at as.
   const [seen, setSeen] = useState(shot.source)
@@ -185,6 +187,14 @@ function Large({
     onStep(by)
   }
 
+  const resize = (by: 1 | -1) => {
+    const to = stepped(scale, by)
+    // The same of the two that change the size: the one that reaches its end hands the focus to the other.
+    if (to <= STEPS[0] && document.activeElement === smaller.current) larger.current?.focus()
+    if (to >= STEPS.at(-1)! && document.activeElement === larger.current) smaller.current?.focus()
+    change(to)
+  }
+
   return (
     <div
       className="flex min-h-0 flex-1 flex-col"
@@ -200,20 +210,22 @@ function Large({
         {count > 1 && <span className="label normal-case">{t("task.report.shots.position", { position, count })}</span>}
         <p className="min-w-40 flex-1 truncate text-sm">{shot.caption}</p>
         <button
+          ref={smaller}
           type="button"
           aria-label={t("task.report.shots.zoomOut")}
           disabled={!size || scale <= STEPS[0]}
-          onClick={() => change(stepped(scale, -1))}
+          onClick={() => resize(-1)}
           className={cn(step, "size-8")}
         >
           <MinusIcon className="size-4" />
         </button>
         <span className="code-text w-12 text-center text-xs tabular-nums">{t("task.report.shots.scale", { percent: Math.round(scale * 100) })}</span>
         <button
+          ref={larger}
           type="button"
           aria-label={t("task.report.shots.zoomIn")}
           disabled={!size || scale >= STEPS.at(-1)!}
-          onClick={() => change(stepped(scale, 1))}
+          onClick={() => resize(1)}
           className={cn(step, "size-8")}
         >
           <PlusIcon className="size-4" />
@@ -606,8 +618,9 @@ export function Shots({ entries }: { entries: Extract<ReportSection, { type: "im
         </nav>
       )}
 
+      {/* While the picture is shown large, everything outside it is inert: what is said is then said inside it. */}
       <p role="status" aria-live="polite" className="sr-only">
-        {said}
+        {large ? "" : said}
       </p>
 
       {/* A click beside the picture closes it too: `closedby` where the browser has it, the click on the backdrop where not. */}
@@ -620,6 +633,9 @@ export function Shots({ entries }: { entries: Extract<ReportSection, { type: "im
         className="m-auto h-[94dvh] max-h-none w-[min(96vw,110rem)] max-w-none flex-col border bg-card p-0 text-foreground backdrop:bg-black/70 open:flex"
       >
         {large && <Large shot={shown} position={at + 1} count={count} name={name} onStep={by => go(at + by)} onClose={shut} />}
+        <p role="status" aria-live="polite" className="sr-only">
+          {large ? said : ""}
+        </p>
       </dialog>
     </section>
   )

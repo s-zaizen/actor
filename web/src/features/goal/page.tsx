@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { ArrowRightIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
@@ -175,7 +175,7 @@ function GoalBody({ goal, detail, parts }: { goal: Goal; detail: GoalDetail; par
   const work = useId()
   const byId = new Map(parts.map(task => [task.id, task]))
   // The factory carries it through, or it is a group of tasks started by hand: only the first has rounds and conditions.
-  const own = runsItself(parts)
+  const own = runsItself(parts, goal)
   const going = goal.status === "active" || goal.status === "waiting"
   // What is held up says for how long, to the minute.
   const now = useNow(30_000, going)
@@ -290,24 +290,37 @@ function GoalBody({ goal, detail, parts }: { goal: Goal; detail: GoalDetail; par
  * standing, and says nothing.
  */
 function useGoal(id: string, stamp: string, live: boolean): GoalDetail | undefined {
-  const [detail, setDetail] = useState<GoalDetail>()
+  const [read, setRead] = useState<{ id: string; detail: GoalDetail }>()
+  // The goal the page is on, with how many times it was asked for and which answer was taken last.
+  const on = useRef({ id, asked: 0, taken: 0 })
   useEffect(() => {
-    let left = false
-    const load = () =>
+    on.current = { id, asked: 0, taken: 0 }
+    return () => {
+      on.current = { id: "", asked: 0, taken: 0 }
+    }
+  }, [id])
+  useEffect(() => {
+    const load = () => {
+      const goal = on.current
+      const turn = ++goal.asked
       void api.goal(id).then(
-        next => {
-          if (!left) setDetail(next)
+        detail => {
+          // Left out only where the page has gone to another goal or was left, or a later answer is in already.
+          // Asking again does not throw away the answer that is on its way: while tasks are at work the stamp
+          // changes with nearly every look, and an answer slower than that would never be taken.
+          if (on.current !== goal || turn < goal.taken) return
+          goal.taken = turn
+          setRead({ id, detail })
         },
         () => {},
       )
+    }
     load()
     const timer = live ? setInterval(load, 10000) : undefined
-    return () => {
-      left = true
-      clearInterval(timer)
-    }
+    return () => clearInterval(timer)
   }, [id, stamp, live])
-  return detail
+  // What was read of another goal is not this one's.
+  return read?.id === id ? read.detail : undefined
 }
 
 /**
@@ -316,13 +329,14 @@ function useGoal(id: string, stamp: string, live: boolean): GoalDetail | undefin
  * went, and what the factory did. A task's own page has the rest.
  */
 export function GoalPage({ id }: { id: string }) {
-  const { goals, tasks, loaded } = useFactory()
+  const { goals, tasks, goalsLoaded } = useFactory()
   const goal = goals.find(candidate => candidate.id === id)
   const parts = tasks.filter(task => task.goal === id)
   // What only the records say is asked for again whenever the goal or one of its tasks has changed.
   const stamp = `${goal?.updated_at ?? ""} ${parts.map(task => `${task.id}:${task.status}:${task.stage}:${task.updated_at}`).join(" ")}`
   const detail = useGoal(id, stamp, goal?.status === "active")
-  if (loaded && !goal) {
+  // Said only once the goals have been read: they arrive apart from the tasks, and may be a moment behind them.
+  if (goalsLoaded && !goal) {
     return (
       <div className="grid h-full place-items-center text-sm text-muted-foreground">
         <p>

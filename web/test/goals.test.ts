@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import { accountOf, conditionParts, figuresOf, leadOf, recentOf, runsItself, tokensOf, workedOn } from "../src/lib/goals.ts"
+import { accountOf, conditionParts, figuresOf, leadOf, recentOf, runsItself, tokensOf, waitsOnOperator, workedOn } from "../src/lib/goals.ts"
 import type { Goal, GoalDetail, GoalPart, Spent, StageCost, Status, Task, ToolCost } from "../src/lib/types.ts"
 
 const task = (id: string, status: Status, goal: string | null = null, role: Task["role"] = null) => ({ id, status, goal, role }) as Task
@@ -57,6 +57,46 @@ describe("a goal's tasks", () => {
     assert.deepEqual(
       workedOn(tasks, [goal("g1", "done"), goal("g2", "stopped"), goal("g3", "active")]).map(({ goal: found }) => found.id),
       ["g2", "g3"],
+    )
+  })
+})
+
+describe("what waits on the operator", () => {
+  const carried = (id: string, status: Goal["status"], handed: string[] = []) => ({ ...goal(id, status), carried: true, handed }) as Goal
+
+  it("is a task that waits for its review or has failed, where it stands alone or in a group started by hand", () => {
+    const waits = waitsOnOperator([goal("group")])
+    assert.deepEqual(
+      [task("a", "review"), task("b", "failed"), task("c", "running"), task("d", "review", "group"), task("e", "review", "not-arrived")].map(waits),
+      [true, true, false, true, true],
+    )
+  })
+
+  it("is not a task of a goal the factory carries through: it approves, merges in turn and runs again by itself", () => {
+    const waits = waitsOnOperator([carried("g1", "active", ["left"])])
+    // In its review until the pull request before it has merged, or failed half a minute before it is run again.
+    assert.deepEqual([task("a", "review", "g1"), task("b", "failed", "g1")].map(waits), [false, false])
+    // Unless the factory has left it to the operator.
+    assert.equal(waits(task("left", "review", "g1")), true)
+  })
+
+  it("is the goal's own run where the goal waits for the operator, and whatever is left of a goal that has ended", () => {
+    const run = task("run", "failed", "g1", "factory")
+    assert.equal(waitsOnOperator([carried("g1", "active")])(run), false)
+    assert.equal(waitsOnOperator([carried("g1", "waiting")])(run), true)
+    // Stopped, it is the goal that is let go on, and its tasks with it.
+    assert.equal(waitsOnOperator([carried("g1", "stopped")])(task("a", "failed", "g1")), false)
+    assert.equal(waitsOnOperator([carried("g1", "done")])(task("a", "review", "g1")), true)
+  })
+})
+
+describe("a goal whose only run was discarded", () => {
+  it("is still worked on: it is stopped, and can be let go on, though the list of tasks has nothing of it", () => {
+    const stopped = { ...goal("g1", "stopped"), carried: true } as Goal
+    assert.equal(runsItself([], stopped), true)
+    assert.deepEqual(
+      workedOn([], [stopped, goal("group")]).map(({ goal: found, parts }) => [found.id, parts.length]),
+      [["g1", 0]],
     )
   })
 })
@@ -118,6 +158,43 @@ describe("a goal's own page", () => {
       own: 0.8,
       worked: 6 * 60_000,
     })
+  })
+
+  it("counts a task that will never start neither among what is to come nor among its tasks", () => {
+    const planned = (title: string, barred: boolean) => ({ round: 1, title, task: null, own: false, status: null, cost: 0, after: [], worked: 0, barred })
+    const detail = {
+      cost: { all: 0, own: 0 },
+      conditions: [],
+      rounds: [{ passed: 0 }],
+      parts: [planned("later", false), planned("never", true)],
+    } as unknown as GoalDetail
+    const figures = figuresOf(detail, [])
+    assert.deepEqual([figures.queued, figures.total], [1, 1])
+  })
+
+  it("keeps a stage called as one of its own lines apart from that line", () => {
+    const stage = (id: string, cost: number) => ({
+      stage: id,
+      title: id,
+      model: "m",
+      runs: 1,
+      cost,
+      again: 0,
+      input: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      output: 0,
+    })
+    const spent = { stages: [stage("other", 1), stage("tools", 2)], tools: [], other: 0.5 }
+    const account = accountOf({ parts: [{ round: 1, cost: 3.5, spent }] } as unknown as GoalDetail)
+    assert.deepEqual(
+      account.stages.map(line => [line.key, line.cost]),
+      [
+        ["stage:other", 1],
+        ["stage:tools", 2],
+        ["other", 0.5],
+      ],
+    )
   })
 
   it("is in its first round before its first run has looked", () => {
@@ -203,10 +280,10 @@ describe("a goal's cost, taken apart", () => {
     assert.deepEqual(
       accountOf(detail).stages.map(line => [line.key, line.cost, line.again]),
       [
-        ["prepare", 0.25, 0],
-        ["factory", 0.5, 0],
-        ["plan", 0.75, 0],
-        ["implement", 2, 0.5],
+        ["stage:prepare", 0.25, 0],
+        ["stage:factory", 0.5, 0],
+        ["stage:plan", 0.75, 0],
+        ["stage:implement", 2, 0.5],
         ["tools", 0.75, 0],
         ["other", 0.25, 0],
       ],
