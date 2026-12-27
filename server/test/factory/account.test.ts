@@ -26,8 +26,10 @@ describe('a place that refuses calls for its account', () => {
   before(async () => {
     factory = await Factory.start({
       repositories: { 'acme/app': { 'greet.js': 'export const greet = name => `Hello, ${name}`\n' } },
-      // One task is let through to try two seconds after the refusal, where a minute is the usual.
-      env: { ACTOR_HOLD_TRIAL_SECONDS: '2' },
+      // One task is let through to try six seconds after the refusal, where a minute is the usual. The try after
+      // that comes twice as long after the first: late enough, on a slow machine too, for what these tests look at
+      // once the first try has ended to be looked at before the second begins.
+      env: { ACTOR_HOLD_TRIAL_SECONDS: '6' },
     })
     factory.claude([{ stage: 'implement', error: REFUSAL, cost: 0.3, times: 1 }])
     first = await factory.until(
@@ -71,7 +73,7 @@ describe('a place that refuses calls for its account', () => {
   })
 
   it('lets one task through after a while to see whether calls are answered, and goes on waiting when they are not', async () => {
-    await sleep(2100)
+    await sleep(6100)
     // Anything that has the line looked at again will do; the server looks by itself every half minute.
     const third = await factory.request('app', 'Add a full stop.')
     first = await factory.until(first.id, task => task.status === 'queued' && stages(task.id).filter(stage => stage === 'implement').length === 2)
@@ -124,7 +126,7 @@ describe('a place that refuses calls for its account', () => {
     })
 
     it('ends the hold at the first answer the task that tries gets, and that task goes on to its review', async () => {
-      await sleep(2100)
+      await sleep(6100)
       const other = await factory.request('app', 'Add a colon.')
       task = await factory.until(task.id, 'review')
       assert.deepEqual(stages(task.id), ['plan', 'implement', 'implement', 'verify'])
@@ -167,7 +169,8 @@ describe('a place that refuses the task that tries, on pi', () => {
   before(async () => {
     factory = await Factory.start({
       repositories: { 'acme/app': { 'README.md': '# app\n' } },
-      env: { CLAUDE_CODE_OAUTH_TOKEN: '', ACTOR_HOLD_TRIAL_SECONDS: '2' },
+      // As above: the second try comes twelve seconds after the first, after everything this test looks at.
+      env: { CLAUDE_CODE_OAUTH_TOKEN: '', ACTOR_HOLD_TRIAL_SECONDS: '6' },
     })
     factory.openrouter({
       key: KEY,
@@ -186,7 +189,7 @@ describe('a place that refuses the task that tries, on pi', () => {
     const first = await factory.until((await factory.request('app', 'Say it in bold.', { model: MODEL })).id, task => task.status === 'queued' && waits(task))
     const second = await factory.until((await factory.request('app', 'Say it in italics.', { model: MODEL })).id, waits)
     const before = asked(first.id)
-    await sleep(2100)
+    await sleep(6100)
     // Anything that has the line looked at again will do.
     const third = await factory.request('app', 'Say it underlined.', { model: MODEL })
     await factory.eventually(() => asked(first.id) > before, 'the first task to be let through to try')
