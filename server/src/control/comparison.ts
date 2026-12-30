@@ -58,7 +58,7 @@ function compared(task: Task, scores: ScoreRow[], titles: Record<string, Localiz
   const versions = [...first.values()]
   // One value where every stage ran with the same, else each stage's in turn; a stage on the agent's own default has none.
   const byStage = (values: (string | null)[]) => (new Set(values).size <= 1 ? (values[0] ?? null) : values.map(value => value ?? '—').join(' · '))
-  const count = (result: 'passed' | 'failed' | 'skipped') => checks!.filter(check => check.result === result).length
+  const count = (result: 'passed' | 'failed' | 'known' | 'skipped') => checks!.filter(check => check.result === result).length
   const sum = (pick: (run: (typeof runs)[number]) => number) => runs.reduce((total, run) => total + pick(run), 0)
   return {
     id: task.id,
@@ -73,7 +73,8 @@ function compared(task: Task, scores: ScoreRow[], titles: Record<string, Localiz
     seconds: sum(run => run.seconds),
     turns: sum(run => run.turns),
     tokens: sum(run => run.input + run.cacheRead + run.cacheWrite + run.output),
-    checks: checks ? { passed: count('passed'), failed: count('failed'), skipped: count('skipped') } : null,
+    // One that fails without the change too is no failure of the run: it stands with what was not run.
+    checks: checks ? { passed: count('passed'), failed: count('failed'), skipped: count('skipped') + count('known') } : null,
     scores: scores
       .filter(row => row.task_id === task.id)
       .map(row => ({ scorer: row.scorer, title: titles[row.scorer] ?? row.scorer, label: row.label, reason: JSON.parse(row.reason) as Localized })),

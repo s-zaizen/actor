@@ -38,6 +38,14 @@ describe('mayEnd', () => {
     const tail = [line[0], { id: 'polish', title: 'Polish', skip: 'Nothing to polish.' }]
     assert.equal(mayEnd(tail, tail[0]), true)
   })
+
+  it('is true for the last stage an agent runs: a check after it writes no pull request', () => {
+    const checked = [line[0], line[1], { id: 'check', title: 'Check', check: {} }]
+    assert.equal(mayEnd(checked, checked[1]), true)
+    assert.equal(mayEnd(checked, checked[0]), false)
+    const between = [line[1], { id: 'check', title: 'Check', check: {} }, line[3]]
+    assert.equal(mayEnd(between, between[0]), false)
+  })
 })
 
 describe('flowForms', () => {
@@ -73,6 +81,15 @@ describe('flowProblem', () => {
   it('refuses a skip on the first stage: no stage before it can judge it', () => {
     const problem = flowProblem([{ id: 'a', title: { ja: 'あ', en: 'A' }, skip: 'x' }])
     assert.match(inLanguage(problem!, 'en'), /The first workflow, "A", cannot have `skip`/)
+  })
+
+  it('refuses a condition a check would have to judge: its own gate, and the skip of the stage after it', () => {
+    const check = { id: 'check', title: { ja: '検査', en: 'Check' }, check: {} }
+    assert.equal(flowProblem([line[0], check, line[1]]), undefined)
+    assert.match(inLanguage(flowProblem([line[0], { ...check, gate: 'Always.' }])!, 'en'), /"Check" is a check actor runs itself and cannot have `gate`/)
+    assert.match(inLanguage(flowProblem([line[0], check, line[2]])!, 'en'), /Nobody judges the `skip` of "Ready"/)
+    // A check may be passed over itself: the agent before it judges that.
+    assert.equal(flowProblem([line[0], { ...check, skip: 'Only documents changed.' }, line[1]]), undefined)
   })
 
   it('refuses a condition longer than 500 characters', () => {

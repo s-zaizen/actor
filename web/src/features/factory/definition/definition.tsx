@@ -217,7 +217,10 @@ export function LinePanel() {
         title: `${String(at + 1).padStart(2, "0")} ${name}`,
         name,
         movable: true,
-        ...standing(stage.model ?? draft.model, stage.harness ?? draft.harness, stage.effort ?? draft.effort),
+        // A stage actor runs itself has no model to stand ready.
+        ...(stage.check
+          ? { status: t("definition.check.standing"), ok: true }
+          : standing(stage.model ?? draft.model, stage.harness ?? draft.harness, stage.effort ?? draft.effort)),
       }
     }),
   ]

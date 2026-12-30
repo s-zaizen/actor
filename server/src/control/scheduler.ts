@@ -221,6 +221,12 @@ function begin(task: Task, entry: Reentry, { node, resources, pool, ceiling }: P
   const failedAt = entry.from ? factory.stages.findIndex(stage => stage.id === entry.from!.stage) : -1
   const heldAt = entry.at ? factory.stages.findIndex(stage => stage.id === entry.at) : -1
   const passed = entry.after ? factory.stages.findIndex(stage => stage.id === entry.after) : -1
+  // Let go on after a stage, the line starts behind it; sent back from a stage, that stage runs again; sent back from
+  // review, planning is not repeated; run again after a failure, the line starts at the stage that failed.
+  const from = passed >= 0 ? passed + 1 : rework && heldAt >= 0 ? heldAt : rework && factory.stages.length > 1 ? 1 : failedAt > 0 ? failedAt : 0
+  // The operator's words are for an agent: where they would start the line at a check actor runs itself, it starts at
+  // the agent's stage before the check, which the check then follows.
+  const start = rework && factory.stages[from]?.check ? factory.stages.findLastIndex((stage, at) => at < from && !stage.check) : from
   const gear = equipment()
   const handle = launch(
     node,
@@ -235,25 +241,16 @@ function begin(task: Task, entry: Reentry, { node, resources, pool, ceiling }: P
       resources,
       pool,
       ceiling,
-      // Let go on after a stage, the line starts behind it; the node knows whether that stage skipped the next (`after`).
-      // Sent back from a stage, that stage runs again; sent back from review, planning is not repeated. The node starts
-      // at the first of these and goes down the line from there.
+      // The node knows whether the stage a task was let go on after skipped the next (`after`). It starts at the first
+      // of these stages and goes down the line from there.
       ...(passed >= 0 ? { after: entry.after } : {}),
-      stages:
-        passed >= 0
-          ? factory.stages.slice(passed + 1)
-          : rework && heldAt >= 0
-            ? factory.stages.slice(heldAt)
-            : rework && factory.stages.length > 1
-              ? factory.stages.slice(1)
-              : failedAt > 0
-                ? factory.stages.slice(failedAt)
-                : factory.stages,
+      stages: factory.stages.slice(Math.max(start, 0)),
       feedback: rework
-        ? heldAt >= 0
+        ? heldAt >= 0 && start === heldAt
           ? `## Comments from the operator on this stage's report\n\nThe operator read the report you gave for this stage and sent it back. Do the stage again with these comments.\n\n${entry.rework}`
           : `## Comments from the operator's review\n\n${entry.rework}`
-        : failedAt > 0
+        : // A check that ended early is simply run again: it has no session to be reminded of.
+          failedAt > 0 && !factory.stages[failedAt].check
           ? `## Note from actor\n\nThis stage was started before and ended early: ${entry.from!.error.split('\n')[0]}\nWhat you did then is in this session. Look at the state it left and carry on from there; do not repeat what is already done.`
           : '',
     },

@@ -1,11 +1,14 @@
 import { localize, t } from "@/i18n"
 
 import { stagesFor } from "@/lib/api"
+import { CHECK } from "@/lib/types"
 import type { FactoryConfig, Task, TaskEvent } from "@/lib/types"
 
 export interface Step {
   id: string
   title: string
+  /** For a stage actor runs itself, with no agent: how many times a failed check may send the work back. */
+  retries?: number
 }
 
 /**
@@ -14,7 +17,7 @@ export interface Step {
  */
 export const stepsOf = (config: FactoryConfig, task: Pick<Task, "repo" | "role">): Step[] => [
   { id: "prepare", title: t("common.steps.prepare") },
-  ...stagesFor(config, task).map(({ id, title }) => ({ id, title: localize(title) })),
+  ...stagesFor(config, task).map(({ id, title, check }) => ({ id, title: localize(title), ...(check ? { retries: check.retries ?? CHECK.retries } : {}) })),
   { id: "review", title: t("common.steps.review") },
   ...(task.role ? [] : [{ id: "publish", title: t("common.steps.publish") }]),
 ]

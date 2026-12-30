@@ -94,6 +94,20 @@ describe('parseFactory', () => {
     )
   })
 
+  it('reads a stage actor runs itself without instructions, with its settings, and drops what only an agent has', () => {
+    const check = (written: string) => parseFactory(define(stage('a') + `  - id: check\n    title: { ja: 検査, en: Check }\n${written}`)).stages[1]
+    assert.deepEqual(check('    check: true\n'), { id: 'check', title: { ja: '検査', en: 'Check' }, prompt: '', check: {} })
+    assert.deepEqual(check('    check: { retries: 1, minutes: 20 }\n    model: sonnet\n    skip: Only documents changed.\n'), {
+      id: 'check',
+      title: { ja: '検査', en: 'Check' },
+      prompt: '',
+      check: { retries: 1, minutes: 20 },
+      skip: 'Only documents changed.',
+    })
+    // `check: false` is a stage like any other, which needs its instructions.
+    assert.throws(() => check('    check: false\n'), /stage check needs `instructions`/)
+  })
+
   it('reads a report section as written, attention only when it is true', () => {
     const factory = parseFactory(define(stage('a', '    report:\n      - { key: summary, title: { ja: 概要, en: Summary }, type: text, attention: yes }\n')))
     assert.deepEqual(factory.stages[0].report, [{ key: 'summary', title: { ja: '概要', en: 'Summary' }, type: 'text' }])
@@ -136,6 +150,15 @@ describe('parseFactory', () => {
 })
 
 describe('factoryProblem', () => {
+  it('holds a check to an agent before it and to numbers it can use', () => {
+    const check = (settings = 'true') => `  - id: check\n    title: { ja: 検査, en: Check }\n    check: ${settings}\n`
+    assert.equal(problemOf(define(stage('a') + check())), undefined)
+    assert.match(problemOf(define(check() + stage('a'))) ?? '', /cannot come first/)
+    assert.match(problemOf(define(stage('a') + check('{ retries: 1.5 }'))) ?? '', /sends a task back a whole number of times, from 0 to 20/)
+    assert.match(problemOf(define(stage('a') + check('{ minutes: 0 }'))) ?? '', /may take a whole number of minutes, from 1 to 720/)
+    assert.equal(problemOf(define(stage('a') + check('{ retries: 0, minutes: 720 }'))), undefined)
+  })
+
   it('names what is wrong with a definition', () => {
     const cases: [string, RegExp][] = [
       [define(stage('a'), 'my app:\n    github: owner/app'), /characters that cannot be used/],

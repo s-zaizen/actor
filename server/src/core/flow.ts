@@ -17,7 +17,7 @@ export const END = 'end'
 export const SKIP = 'skip'
 export const GATE = 'gate'
 
-type Flowing = Pick<Stage, 'id' | 'skip' | 'gate'>
+type Flowing = Pick<Stage, 'id' | 'skip' | 'gate' | 'check'>
 
 /** The stage that follows in the line, if any. */
 export const following = <S extends Flowing>(stages: S[], stage: Flowing): S | undefined => stages[stages.findIndex(entry => entry.id === stage.id) + 1]
@@ -28,8 +28,14 @@ export function nextOf(stages: Flowing[], stage: Flowing, skipped: boolean): str
   return (next?.skip && skipped ? following(stages, next) : next)?.id ?? END
 }
 
-/** Whether a task can go to review straight from this stage; such a stage writes the pull request. */
-export const mayEnd = (stages: Flowing[], stage: Flowing): boolean => nextOf(stages, stage, true) === END
+/**
+ * Whether a task can go to review from this stage with no agent's stage in between; such a stage writes the pull
+ * request. A check after it is in nobody's way: actor runs it, and it writes nothing.
+ */
+export function mayEnd(stages: Flowing[], stage: Flowing): boolean {
+  const after = stages.slice(stages.findIndex(entry => entry.id === stage.id) + 1).filter(entry => !entry.check)
+  return after.length === 0 || (after.length === 1 && Boolean(after[0].skip))
+}
 
 /** The two parts as JSON schema, where the line has such conditions; none when it has not. */
 export function flowForms(stages: Flowing[]): Record<string, object> {
@@ -66,7 +72,7 @@ export function flowForms(stages: Flowing[]): Record<string, object> {
 }
 
 /** What a stage is told when the stage after it has a condition for being skipped. */
-export function skipInstructions(stages: Pick<Stage, 'id' | 'title' | 'skip' | 'gate'>[], stage: Flowing): string | undefined {
+export function skipInstructions(stages: Pick<Stage, 'id' | 'title' | 'skip' | 'gate' | 'check'>[], stage: Flowing): string | undefined {
   const next = following(stages, stage)
   return (
     next?.skip &&
@@ -80,14 +86,25 @@ export const gateInstructions = (stage: Flowing): string | undefined =>
   `This stage has a gate: the operator reads its report before the task goes on when this holds:\n\n${stage.gate}\n\nJudge it by what this stage found and fill in the part \`${GATE}\`. When it holds, say in the report what the operator has to decide and what the choices are.`
 
 /** What is wrong with a line's conditions, if anything. */
-export function flowProblem(stages: Pick<Stage, 'id' | 'title' | 'skip' | 'gate'>[]): Localized | undefined {
+export function flowProblem(stages: Pick<Stage, 'id' | 'title' | 'skip' | 'gate' | 'check'>[]): Localized | undefined {
   // The stage before judges a `skip`, and the first stage has none before it.
   if (stages[0]?.skip)
     return {
       ja: `最初のワークフロー「${inLanguage(stages[0].title, 'ja')}」に skip は書けません。`,
       en: `The first workflow, "${inLanguage(stages[0].title, 'en')}", cannot have \`skip\`.`,
     }
-  for (const stage of stages) {
+  for (const [index, stage] of stages.entries()) {
+    // Conditions are judged by an agent: a check judges none, neither its own gate nor the next stage's skip.
+    if (stage.check && stage.gate)
+      return {
+        ja: `「${inLanguage(stage.title, 'ja')}」は Actor が走らせる検査なので、gate は書けません。`,
+        en: `"${inLanguage(stage.title, 'en')}" is a check actor runs itself and cannot have \`gate\`.`,
+      }
+    if (stage.skip && stages[index - 1]?.check)
+      return {
+        ja: `「${inLanguage(stage.title, 'ja')}」の skip は、前の「${inLanguage(stages[index - 1].title, 'ja')}」が検査なので判断するエージェントがいません。`,
+        en: `Nobody judges the \`skip\` of "${inLanguage(stage.title, 'en')}": the stage before it, "${inLanguage(stages[index - 1].title, 'en')}", is a check.`,
+      }
     for (const key of ['skip', 'gate'] as const) {
       if ((stage[key]?.length ?? 0) > 500)
         return {

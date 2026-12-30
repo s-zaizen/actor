@@ -1,5 +1,10 @@
 # More stages to start from when a stage is added on the settings page, beside the ones of factory.yaml. Each is
 # written as a stage of factory.yaml is; none of them is in the shipped line.
+# A stage actor runs itself, with no agent: the repository's own checks, on the work as it stands. A failure that
+# is the change's doing sends the task back to the stage before it.
+- id: check
+  title: { ja: 検査, en: Check }
+  check: true
 - id: code-review
   title: { ja: コードレビュー, en: Code review }
   prompt: stages/code-review.md

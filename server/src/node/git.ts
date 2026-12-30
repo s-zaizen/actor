@@ -192,7 +192,7 @@ export async function clone(task: Task, repo: Repository): Promise<Task> {
  * branch merged into it since (other tasks of the goal landed first): then that is the commit, or what came
  * with the merge would be shown as the task's own.
  */
-async function against(task: Task): Promise<string> {
+export async function against(task: Task): Promise<string> {
   if (!task.goal) return task.base_sha!
   const shared = await run('git', ['-c', 'safe.directory=*', 'merge-base', 'HEAD', 'refs/remotes/origin/HEAD'], { cwd: workDir(task) })
   return shared.code === 0 && shared.stdout.trim() ? shared.stdout.trim() : task.base_sha!

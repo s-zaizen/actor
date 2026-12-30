@@ -34,8 +34,11 @@ export interface FileEntry {
 
 export interface CheckEntry {
   command: string
-  result: 'passed' | 'failed' | 'skipped'
+  /** `known` is said by actor alone, of a check it ran itself: it fails, and fails on the commit the task started from too. */
+  result: 'passed' | 'failed' | 'known' | 'skipped'
   detail: Localized
+  /** How long it ran, where actor ran it. */
+  seconds?: number
 }
 
 /** A picture Claude Code saved in the task's clone. `name` is the file as the server keeps it; it is missing when the file was not there to take. */
@@ -249,7 +252,7 @@ const words = (value: unknown): Localized =>
       ? (value as Localized)
       : ''
 
-const RESULT = { passed: '✅ passed', failed: '❌ failed', skipped: '⏭ skipped' }
+const RESULT = { passed: '✅ passed', failed: '❌ failed', known: '➖ failed before the change', skipped: '⏭ skipped' }
 
 const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ')
 

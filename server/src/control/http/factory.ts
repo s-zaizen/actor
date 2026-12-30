@@ -30,6 +30,7 @@ import {
   parseFactory,
   parseGithub,
   PR_LABEL,
+  readCheck,
   readStage,
   repositoryOf,
   stagesOf,
@@ -146,7 +147,13 @@ function ownWorkflow(stage: Stage): Stage | undefined {
 }
 
 /** A stage as the page sent it, as the definition keeps one: the factory's, or one of a repository's own. */
-const stageWritten = (stage: Stage): Stage => ({
+const stageWritten = (stage: Stage): Stage =>
+  // A check keeps its settings and the condition it is passed over on, and nothing an agent's stage has.
+  readCheck(stage.check)
+    ? readStage({ id: stage.id, title: mapped(readLocalized(stage.title), text => text.trim()), check: stage.check, skip: stage.skip })
+    : agentWritten(stage)
+
+const agentWritten = (stage: Stage): Stage => ({
   id: stage.id,
   // A title comes as one text or as a map of the languages, and is kept as it came.
   title: mapped(readLocalized(stage.title), text => text.trim()),

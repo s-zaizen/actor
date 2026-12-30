@@ -466,11 +466,13 @@ describe("the page's API", () => {
       // The shipped line's, then the others that ship.
       assert.deepEqual(
         body.stages.map((stage: { id: string }) => stage.id),
-        ['triage', 'plan', 'implement', 'verify', 'ready', 'code-review'],
+        ['triage', 'plan', 'implement', 'verify', 'ready', 'check', 'code-review'],
       )
       // Each with its instructions read from its file and its report items, ready to be saved inline.
-      assert.match(body.stages[5].prompt, /# This stage: code review/)
-      assert.ok(body.stages.every((stage: { report?: unknown[] }) => stage.report?.length))
+      assert.match(body.stages[6].prompt, /# This stage: code review/)
+      // The stage actor runs itself has neither: only that it is one.
+      assert.deepEqual(body.stages[5], { id: 'check', title: { ja: '検査', en: 'Check' }, prompt: '', check: {} })
+      assert.ok(body.stages.every((stage: { check?: object; report?: unknown[] }) => stage.check || stage.report?.length))
     })
 
     it('is saved as it is written, comments and all, when it reads as a definition', async () => {

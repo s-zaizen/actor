@@ -12,7 +12,7 @@ export type ReportSection = {
   | { type: "text"; value: Localized }
   | { type: "list"; value: Localized[] }
   | { type: "files"; value: { path: string; change: Localized }[] }
-  | { type: "checks"; value: { command: string; result: "passed" | "failed" | "skipped"; detail: Localized }[] }
+  | { type: "checks"; value: { command: string; result: "passed" | "failed" | "known" | "skipped"; detail: Localized; seconds?: number }[] }
   /** Pictures a stage took; `name` is the file as the server keeps it, missing when the file was not there. */
   | { type: "images"; value: { path: string; caption: Localized; name?: string }[] }
   | { type: "table"; columns: Localized[]; value: string[][] }
@@ -314,6 +314,11 @@ export interface StageRun {
   endedAt?: number
   cost: number
   failed: boolean
+  /** How many times the stage has run in this task. */
+  times: number
+  /** How many of its reports held a failed check, and whether the last one did: what a check stage sent the work back for. */
+  broke: number
+  broken: boolean
 }
 
 /** When each stage ran, from the events; a stage that ran twice (a rework) counts as its last run. */
@@ -339,7 +344,8 @@ export function workedTime(events: TaskEvent[], now?: number): number {
       total += last - start
       start = undefined
     }
-    if (data.type === "result") calling = false
+    // A stage an agent runs ends with the call's result; one actor runs itself has no call, and ends with its report.
+    if (data.type === "result" || (data.type === "actor" && data.level === "report")) calling = false
     // A failure ends the work: what follows it, however much later, is another run.
     if (data.type === "actor" && data.level === "error" && start !== undefined) {
       calling = false
@@ -350,6 +356,8 @@ export function workedTime(events: TaskEvent[], now?: number): number {
   if (start !== undefined) total += Math.max(last, now ?? last) - start
   return total
 }
+
+const hasFailedCheck = (section: ReportSection) => section.type === "checks" && section.value.some(entry => entry.result === "failed")
 
 export function stageRuns(events: TaskEvent[]): Map<string, StageRun> {
   const runs = new Map<string, StageRun>()
@@ -363,12 +371,18 @@ export function stageRuns(events: TaskEvent[]): Map<string, StageRun> {
     const at = new Date(event.at).getTime()
     const { data } = event
     if (event.stage === "prepare" && !runs.has("prepare")) {
-      open = { id: "prepare", startedAt: at, cost: 0, failed: false }
+      open = { id: "prepare", startedAt: at, cost: 0, failed: false, times: 1, broke: 0, broken: false }
       runs.set("prepare", open)
     } else if (data.type === "actor" && data.level === "stage" && event.stage) {
       close(at)
-      open = { id: event.stage, startedAt: at, cost: 0, failed: false }
+      const before = runs.get(event.stage)
+      open = { id: event.stage, startedAt: at, cost: 0, failed: false, times: (before?.times ?? 0) + 1, broke: before?.broke ?? 0, broken: false }
       runs.set(event.stage, open)
+    } else if (data.type === "actor" && data.level === "report" && open && event.stage === open.id) {
+      // A stage actor runs itself has no call whose result would end it: its report does.
+      open.broken = ((data.sections ?? []) as ReportSection[]).some(hasFailedCheck)
+      if (open.broken) open.broke++
+      close(at)
     } else if (data.type === "result" && open) {
       const total = Number(data.total_cost_usd ?? 0)
       const session = String(data.session_id ?? "")

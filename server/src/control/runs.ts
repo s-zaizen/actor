@@ -62,7 +62,8 @@ export function workedTime(events: TaskEvent[]): number {
       total += last - start
       start = undefined
     }
-    if (data.type === 'result') calling = false
+    // A stage an agent runs ends with the call's result; one actor runs itself has no call, and ends with its report.
+    if (data.type === 'result' || (data.type === 'actor' && data.level === 'report')) calling = false
     // A failure ends the work: what follows it, however much later, is another run.
     if (data.type === 'actor' && data.level === 'error' && start !== undefined) {
       calling = false

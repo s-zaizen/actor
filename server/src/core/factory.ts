@@ -85,7 +85,37 @@ export interface Stage {
   skip?: string
   /** A condition, in words, under which the task waits for the operator after this stage; the stage judges it. */
   gate?: string
+  /**
+   * Set for a stage actor runs itself, with no agent: the repository's own checks, on the work as it stands
+   * (`node/check.ts`). Such a stage has no instructions, model or form of its own, and judges no gate.
+   */
+  check?: Check
 }
+
+/** How a stage that runs the checks goes about it; `CHECK` says what is meant where a part is left out. */
+export interface Check {
+  /**
+   * How many times a failure that is the change's doing sends the task back to the agent's stage before this one.
+   * Once that many have not mended it, the task goes to its review with the failure.
+   */
+  retries?: number
+  /** The minutes one run of the checks may take; a run that takes longer is stopped and counts as failed. */
+  minutes?: number
+}
+
+export const CHECK = { retries: 3, minutes: 60 }
+
+/** A check stage's settings, with actor's where the definition names none. */
+export const checkOf = (stage: Pick<Stage, 'check'>): Required<Check> => ({ ...CHECK, ...stage.check })
+
+/** The stage a check sends a task back to: the nearest one before it that an agent runs. */
+export const agentBefore = <S extends Pick<Stage, 'id' | 'check'>>(stages: S[], stage: Pick<Stage, 'id'>): S | undefined =>
+  stages
+    .slice(
+      0,
+      stages.findIndex(entry => entry.id === stage.id),
+    )
+    .findLast(entry => !entry.check)
 
 /** How much Claude Code thinks and does per turn; its own default when left out. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -332,10 +362,28 @@ type StageEntry = {
   harness?: string
   skip?: string
   gate?: string
+  check?: unknown
+}
+
+/** A check stage's settings as written: `true` for actor's, or the parts that differ. None for a stage an agent runs. */
+export function readCheck(value: unknown): Check | undefined {
+  if (value === undefined || value === null || value === false) return undefined
+  const { retries, minutes } = (typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const number = (entry: unknown) => (entry === undefined || entry === null || entry === '' ? undefined : Number(entry))
+  return {
+    ...(number(retries) !== undefined ? { retries: number(retries) } : {}),
+    ...(number(minutes) !== undefined ? { minutes: number(minutes) } : {}),
+  }
 }
 
 /** A stage as it is written: its instructions inline, or `prompt` naming a file of this installation that holds them. */
 export function readStage(stage: Partial<StageEntry> | undefined): Stage {
+  // A stage actor runs itself has nothing an agent would be told or would fill in: what is written of that is left out.
+  const check = readCheck(stage?.check)
+  if (check) {
+    const { skip } = flowOf(stage)
+    return { id: String(stage?.id ?? ''), title: readLocalized(stage?.title), prompt: '', check, ...(skip ? { skip } : {}) }
+  }
   const file = resolve(ROOT, String(stage?.prompt ?? ''))
   // `instructions:` with nothing after it is no instructions, not the word "null".
   const inline = stage?.instructions ?? undefined
@@ -489,6 +537,12 @@ const RESERVED = ['prepare', 'review', 'publish', 'queued', 'done', END, SKIP, G
 function stagesProblem(stages: Stage[]): Localized | undefined {
   if (stages.length === 0) return { ja: 'ワークフローが 1 つは要ります。', en: 'At least one workflow is needed.' }
   const ids = new Set<string>()
+  // A check sends a task back to the agent's stage before it, so it cannot be where the line starts.
+  if (stages[0]?.check)
+    return {
+      ja: `「${inLanguage(stages[0].title, 'ja')}」は Actor が走らせる検査なので、最初には置けません。前にエージェントのワークフローが要ります。`,
+      en: `"${inLanguage(stages[0].title, 'en')}" is a check actor runs itself and cannot come first: it needs a workflow of an agent before it.`,
+    }
   for (const stage of stages) {
     if (!/^[a-z][a-z0-9-]*$/.test(stage.id) || RESERVED.includes(stage.id))
       return { ja: `ワークフローの ID「${stage.id}」は使えません。`, en: `The workflow ID "${stage.id}" cannot be used.` }
@@ -500,6 +554,21 @@ function stagesProblem(stages: Stage[]): Localized | undefined {
         ja: `ワークフロー「${stage.id}」の title は ja と en の両方を書いてください。`,
         en: `The title of the workflow "${stage.id}" needs both ja and en.`,
       }
+    if (stage.check) {
+      const whole = (value: number | undefined, least: number, most: number) =>
+        value === undefined || (Number.isInteger(value) && value >= least && value <= most)
+      if (!whole(stage.check.retries, 0, 20))
+        return {
+          ja: `「${inLanguage(stage.title, 'ja')}」の戻す回数は、0 から 20 までの整数です。`,
+          en: `"${inLanguage(stage.title, 'en')}" sends a task back a whole number of times, from 0 to 20.`,
+        }
+      if (!whole(stage.check.minutes, 1, 720))
+        return {
+          ja: `「${inLanguage(stage.title, 'ja')}」の 1 回の上限は、1 分から 720 分までの整数です。`,
+          en: `One run of "${inLanguage(stage.title, 'en')}" may take a whole number of minutes, from 1 to 720.`,
+        }
+      continue
+    }
     if (!stage.prompt.trim())
       return { ja: `「${inLanguage(stage.title, 'ja')}」の指示が空です。`, en: `"${inLanguage(stage.title, 'en')}" has no instructions.` }
     const problem = (stage.report && sectionsProblem(stage.title, stage.report)) || (stage.log && logProblem(stage.title, stage.log))

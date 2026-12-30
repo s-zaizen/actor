@@ -287,7 +287,8 @@ export const definition = {
     addButton: "足す",
     blank: "空のワークフロー",
     template: "ひな形",
-    templateHelp: "名前は自由に付けられます。ひな形を選ぶと、指示と報告の項目ごと写すので、足したあとで直せます。名前を空にすると、ひな形の名前になります。",
+    templateHelp:
+      "名前は自由に付けられます。ひな形を選ぶと、指示と報告の項目ごと写すので、足したあとで直せます。名前を空にすると、ひな形の名前になります。「検査」は Actor が走らせるワークフローで、指示やモデルはありません。",
     nameRequired: "名前を入れるか、ひな形を選んでください。",
     name: "名前",
     namePlaceholder: "例：セキュリティ確認",
@@ -303,6 +304,22 @@ export const definition = {
     gate: "確認条件: 次のときは、このワークフローのあとで確認を待ちます: {{when}} YAML の gate で変えられます。",
     logFormat: "途中の記録: {{lines}}。作業中はこの行を書き、画面は作業を手順ごとに表示します。行の種類は YAML の log で変えられます。",
     logNone: "途中の記録の形式は決めていません。このワークフローは自由に書きます。YAML の log で行の種類を決められます。",
+  },
+  /** A stage actor runs itself, with no agent: the repository's checks. */
+  check: {
+    standing: "Actor が実行 · モデルなし",
+    does: "このワークフローがすること",
+    doesHelp:
+      "リポジトリの手順書の「テストと検査」のコマンドを、Actor がタスクの環境で走らせます。モデルは使わないので、費用はかかりません。何を走らせるかは、リポジトリごとに「環境」の手順書で決めます。",
+    retries: "戻す回数",
+    retriesHelp:
+      "変更のせいで落ちた検査があると、その出力を付けて、直前のエージェントのワークフローに戻します。この回数を超えると、落ちたまま確認待ちにします。",
+    minutes: "1 回の上限（分）",
+    minutesHelp: "これを超えた検査は止めて、失敗として扱います。",
+    failed: "落ちた検査の扱い",
+    failedFresh: "変更したあとだけ落ちる検査: 戻します。",
+    failedKnown: "タスクの出発点のコミットでも落ちる検査: 戻しません。報告に「前から失敗」と出します。",
+    failedHelp: "落ちた検査があったときだけ、出発点のコミットでも同じ検査を走らせて比べます。",
   },
   /** The goals the factory carries through by itself: where one stops, and which changes of its tasks go to a person. */
   automatic: {

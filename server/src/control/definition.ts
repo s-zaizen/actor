@@ -170,7 +170,13 @@ export function withoutInstructions(factory: Factory, repository: string, stage:
   return { ...factory, repositories: { ...factory.repositories, [repository]: same ? rest : { ...repo, stages } } }
 }
 
-const written = (stage: Stage) => ({
+const written = (stage: Stage) =>
+  stage.check
+    ? // A check has no agent: nothing of one is written. `true` stands for a check with actor's own settings.
+      { id: stage.id, title: stage.title, check: Object.keys(stage.check).length ? stage.check : true, ...(stage.skip ? { skip: stage.skip } : {}) }
+    : agentStage(stage)
+
+const agentStage = (stage: Stage) => ({
   id: stage.id,
   title: stage.title,
   ...(stage.model ? { model: stage.model } : {}),

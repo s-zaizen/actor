@@ -88,7 +88,7 @@ export function RepositoryFlow({
       key: stage.id,
       title: `${String(at + 1).padStart(2, "0")} ${localize(stage.title) || t("definition.stages.unnamed")}`,
       status: own ? t("definition.flow.own") : t("definition.flow.usual"),
-      ok: standing(stage.model ?? draft.model, stage.harness ?? draft.harness, stage.effort ?? draft.effort).ok,
+      ok: stage.check ? true : standing(stage.model ?? draft.model, stage.harness ?? draft.harness, stage.effort ?? draft.effort).ok,
     })),
     { key: PULL, title: t("definition.flow.pull"), status: ownPull ? t("definition.flow.pullOwn") : t("definition.flow.pullUsual"), ok: true },
   ]

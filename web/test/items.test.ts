@@ -119,6 +119,22 @@ describe("toItems", () => {
     assert.equal(workedTime(events.slice(0, 4), new Date(at(9)).getTime()) / 60_000, 4)
   })
 
+  it("counts a stage actor runs itself up to its report: it has no call whose result would end it", () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString()
+    const events = [
+      event({ type: "actor", level: "stage", text: "Implement" }, "implement", at(0)),
+      event({ type: "result", total_cost_usd: 0.1 }, "implement", at(3)),
+      event({ type: "actor", level: "stage", text: "Check" }, "check", at(3)),
+      event({ type: "actor", level: "info", text: "Check: npm test" }, "check", at(4)),
+      event({ type: "actor", level: "report", text: "Check", sections: [] }, "check", at(5)),
+      event({ type: "actor", level: "info", text: "Waiting for review" }, null, at(5)),
+      // Approved an hour later: the wait is no work.
+      event({ type: "actor", level: "info", text: "Pushing" }, "publish", at(65)),
+      event({ type: "actor", level: "report", text: "PR", sections: [] }, "publish", at(66)),
+    ]
+    assert.equal(workedTime(events) / 60_000, 3 + 2 + 1)
+  })
+
   it("puts what a subagent did under the call that started it, and ends its open calls with it", () => {
     const items = toItems([
       call("task", "Task", { description: "Search" }),
@@ -257,6 +273,9 @@ describe("stageRuns", () => {
       endedAt: Date.parse("2026-01-01T00:02:00.000Z"),
       cost: 1,
       failed: false,
+      times: 1,
+      broke: 0,
+      broken: false,
     })
     assert.equal(runs.get("implement")?.cost, 2)
     assert.equal(runs.get("implement")?.failed, true)
@@ -275,7 +294,53 @@ describe("stageRuns", () => {
       endedAt: Date.parse("2026-01-01T00:12:00.000Z"),
       cost: 0.5,
       failed: false,
+      times: 2,
+      broke: 0,
+      broken: false,
     })
+  })
+
+  it("ends the run of a stage actor runs itself at its report, and counts the reports that held a failed check", () => {
+    const report = (result: string, at: string) =>
+      event(
+        {
+          type: "actor",
+          level: "report",
+          text: "Check",
+          sections: [{ title: "Checks", type: "checks", value: [{ command: "npm test", result, detail: "" }] }],
+        },
+        "check",
+        at,
+      )
+    const runs = stageRuns([
+      event({ type: "actor", level: "stage", text: "Implement" }, "implement", "2026-01-01T00:00:00.000Z"),
+      event({ type: "result", session_id: "s", total_cost_usd: 1 }, "implement", "2026-01-01T00:05:00.000Z"),
+      event({ type: "actor", level: "stage", text: "Check" }, "check", "2026-01-01T00:05:00.000Z"),
+      report("failed", "2026-01-01T00:07:00.000Z"),
+      event({ type: "actor", level: "stage", text: "Implement" }, "implement", "2026-01-01T00:07:00.000Z"),
+    ])
+    assert.deepEqual(runs.get("check"), {
+      id: "check",
+      startedAt: Date.parse("2026-01-01T00:05:00.000Z"),
+      endedAt: Date.parse("2026-01-01T00:07:00.000Z"),
+      cost: 0,
+      failed: false,
+      times: 1,
+      broke: 1,
+      broken: true,
+    })
+    assert.equal(runs.get("implement")?.times, 2)
+    // It ran again and passed: what it sent the work back for stays counted, and its last report holds no failure.
+    const mended = stageRuns([
+      event({ type: "actor", level: "stage", text: "Check" }, "check", "2026-01-01T00:05:00.000Z"),
+      report("failed", "2026-01-01T00:07:00.000Z"),
+      event({ type: "actor", level: "stage", text: "Check" }, "check", "2026-01-01T00:20:00.000Z"),
+      report("passed", "2026-01-01T00:22:00.000Z"),
+    ])
+    assert.deepEqual([mended.get("check")?.times, mended.get("check")?.broke, mended.get("check")?.broken], [2, 1, false])
+    // One that fails without the change too is no failure of the work.
+    const known = stageRuns([event({ type: "actor", level: "stage", text: "Check" }, "check"), report("known", "2026-01-01T00:07:00.000Z")])
+    assert.equal(known.get("check")?.broken, false)
   })
 
   it("ends a run as failed at actor's error note, and leaves a run still at work without an end", () => {
@@ -289,6 +354,9 @@ describe("stageRuns", () => {
       endedAt: Date.parse("2026-01-01T00:03:00.000Z"),
       cost: 0,
       failed: true,
+      times: 1,
+      broke: 0,
+      broken: false,
     })
     const running = stageRuns([event({ type: "actor", level: "stage", text: "Plan" }, "plan"), said("Reading the code.")])
     assert.equal(running.get("plan")?.endedAt, undefined)

@@ -12,10 +12,13 @@ import type { ReportSection } from "@/features/task/record/items"
 import { Shots } from "@/features/task/record/shots"
 import { localize, t } from "@/i18n"
 import type { Localized } from "@/i18n"
+import { duration } from "@/lib/format"
 
 const RESULT = {
   passed: { label: () => t("task.report.result.passed"), icon: CheckIcon, tone: "text-added" },
   failed: { label: () => t("task.report.result.failed"), icon: XIcon, tone: "text-destructive" },
+  // Failed, and fails without the change too: said by actor of a check it ran itself, and not the change's doing.
+  known: { label: () => t("task.report.result.known"), icon: MinusIcon, tone: "text-muted-foreground" },
   skipped: { label: () => t("task.report.result.skipped"), icon: MinusIcon, tone: "text-muted-foreground" },
 } as const
 
@@ -134,6 +137,10 @@ function Body({ section }: { section: ReportSection }) {
                   </span>
                   {/* The command as it was run: it wraps at its spaces, and inside a word only when a word is longer than the line. */}
                   <code className="code-text min-w-0 flex-1 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">{entry.command}</code>
+                  {/* How long it ran, where actor ran it. */}
+                  {entry.seconds !== undefined && (
+                    <span className="shrink-0 pt-px text-xs text-muted-foreground tabular-nums">{duration(entry.seconds * 1000)}</span>
+                  )}
                 </span>
                 {localize(entry.detail) && <Prose className="text-foreground/75">{localize(entry.detail)}</Prose>}
               </li>

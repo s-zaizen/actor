@@ -4,6 +4,7 @@ import { ghEnv } from '../core/credentials.ts'
 import { must, run } from '../core/exec.ts'
 import { labelOf } from '../core/factory.ts'
 import { branchName } from '../core/template.ts'
+import { agentBefore } from '../core/factory.ts'
 import type { Factory, Repository } from '../core/factory.ts'
 import { TOOLS_DIR } from '../core/equipment.ts'
 import { Problem, inLanguage, said, stacked, toColumn } from '../core/i18n.ts'
@@ -14,6 +15,7 @@ import type { ModelSource } from '../core/source.ts'
 import { BASE_MOVED } from '../core/task.ts'
 import type { Task } from '../core/task.ts'
 import { companions, scratch } from './companions.ts'
+import { checkStage, forgetSentBack } from './check.ts'
 import { cacheVolumes, teardown } from './containers.ts'
 import { isSaved, up } from './devcontainer.ts'
 import { equip } from './equip.ts'
@@ -99,24 +101,38 @@ export async function pipeline(job: Extract<Job, { op: 'run' }>): Promise<void> 
     let stage = job.after ? nextAfter(task, factory, job.after) : job.stages[0]
     let last = stage
     let ran: { next: string; held: boolean } = { next: END, held: false }
+    // What a check sent the work back for counts from the operator's last word: a run that starts on that word, or anew, counts again.
+    if (job.feedback || !job.after) forgetSentBack(task)
+    // What actor's own checks found, for the agent whose stage runs next.
+    let found = ''
     for (;;) {
-      const heard = (pending.get(taskId)?.splice(0) ?? []).map(text => `## Message from the operator during the run\n\n${text}`)
+      // Words that came with the run are for an agent: a check they would start at gives way to the agent's stage before it.
+      if (stage?.check && job.feedback) stage = agentBefore(factory.stages, stage) ?? stage
+      // A stage actor runs itself hears nothing: what the operator says meanwhile waits for the next agent's stage.
+      const heard = stage?.check ? [] : (pending.get(taskId)?.splice(0) ?? []).map(text => `## Message from the operator during the run\n\n${text}`)
       // Files that came with those words are in the clone before the stage that hears them.
-      const files = arrived.get(taskId)
+      const files = stage?.check ? undefined : arrived.get(taskId)
       if (files !== undefined) {
         arrived.delete(taskId)
         task = { ...task, attachments: files }
         await fetchAttachments(task)
       }
-      // Said during the last stage that ran: nothing is left to hear it, so that stage runs once more.
-      if (!stage && heard.length) stage = last
+      // Said during the last stage that ran: nothing is left to hear it, so that stage runs once more, or the agent's stage before it where it was a check.
+      if (!stage && heard.length) stage = last?.check ? agentBefore(factory.stages, last) : last
       if (!stage) break
-      const words = [job.feedback, ...heard].filter(Boolean).join('\n\n')
-      const result = await runStage(task, factory, stage, words, recipe)
-      task = result.task
-      job.feedback = ''
+      if (stage.check) {
+        const checked = await checkStage(task, factory, stage, recipe)
+        found = checked.words
+        ran = checked
+      } else {
+        const words = [job.feedback, found, ...heard].filter(Boolean).join('\n\n')
+        const result = await runStage(task, factory, stage, words, recipe)
+        task = result.task
+        job.feedback = ''
+        found = ''
+        ran = result
+      }
       last = stage
-      ran = result
       stage = ran.held || ran.next === END ? undefined : factory.stages.find(entry => entry.id === ran.next)
     }
     // Stopped after the last stage had ended: the task was told to stop, and does not go to its review.

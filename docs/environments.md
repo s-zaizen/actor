@@ -35,7 +35,7 @@ What a project expects before work can start is the same for every task, and nob
 | `env` | The environment variables that point the repository at the services. |
 | `install` | What the environment itself lacks for the work: system packages, a browser, fonts. Installed once and kept with the saved environment (below). |
 | `setup` | The project's own setup commands: install, build, migrate, seed. Run in every task. |
-| `checks` | The project's tests and checks; the stages are told to run the ones a change touches. |
+| `checks` | The project's tests and checks; the stages are told to run the ones a change touches. A stage actor runs itself (`check` in the definition) runs them all, with no agent, and tells what the change broke from what failed before it. |
 | `secrets` | The names of the values only the operator has, with what each is for. |
 | `caches` | Folders kept between tasks (below). |
 | `resources` | What one task needs: CPUs, and memory in GiB. |

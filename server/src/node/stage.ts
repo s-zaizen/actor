@@ -83,7 +83,7 @@ function conversed(task: Task): string[] {
 /** What each stage reported the last time it ran, kept beside the checkout for a stage that comes to the task with another agent. */
 const reportFile = (task: Task, stage: string) => join(DATA, 'work', task.id, '.reports', `${stage}.md`)
 
-function keepReport(task: Task, stage: Stage, text: string): void {
+export function keepReport(task: Task, stage: Stage, text: string): void {
   mkdirSync(dirname(reportFile(task, stage.id)), { recursive: true })
   writeFileSync(reportFile(task, stage.id), text)
 }

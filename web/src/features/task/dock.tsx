@@ -21,7 +21,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } fro
 import { localize, t } from "@/i18n"
 import type { Action, Task } from "@/lib/types"
 
-type Check = { command: string; result: "passed" | "failed" | "skipped"; detail: string }
+type Check = { command: string; result: "passed" | "failed" | "known" | "skipped"; detail: string }
 
 /** What the last report gives the operator to weigh before approving: every check it ran, and the sections marked for attention. */
 export interface Briefing {
@@ -170,11 +170,13 @@ function Failure({ error, onRetry }: { error: string; onRetry: () => void }) {
 const RESULT: Record<Check["result"], string> = {
   passed: "border border-foreground",
   failed: "bg-destructive",
+  // Failed without the change too: not the change's doing, and drawn as what was not run is.
+  known: "hatch border border-foreground/25",
   skipped: "hatch border border-foreground/25",
 }
 
-/** Failed first, then what was not run, then what passed. */
-const ORDER: Check["result"][] = ["failed", "skipped", "passed"]
+/** Failed first, then what failed without the change too and what was not run, then what passed. */
+const ORDER: Check["result"][] = ["failed", "known", "skipped", "passed"]
 
 /** The briefing in a sentence, for where there is no room to open it. */
 export function BriefingLine({ briefing, className }: { briefing: Briefing; className?: string }) {

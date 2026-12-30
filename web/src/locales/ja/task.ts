@@ -38,6 +38,8 @@ export const task = {
   },
   stepper: {
     label: "ワークフロー",
+    again: "{{times}} 回目",
+    broke: "落ちた検査で戻した回数: {{count}} / {{most}}",
   },
   live: {
     queued: "ノードの空きを待っています…",
@@ -118,6 +120,7 @@ export const task = {
     result: {
       passed: "成功",
       failed: "失敗",
+      known: "前から失敗",
       skipped: "スキップ",
     },
   },
@@ -148,7 +151,7 @@ export const task = {
       failed: "{{count}} 件失敗",
       passed: "{{count}} / {{total}} 件通過",
       separator: " · ",
-      result: { passed: "通過", failed: "失敗", skipped: "未実行" },
+      result: { passed: "通過", failed: "失敗", known: "前から失敗", skipped: "未実行" },
     },
     repeatReview: "やり直しの結果です。",
     repeatReviewHint: "比較のためのタスクで、PR にはなりません。見終えたら破棄するか、直す点を書いて差し戻してください。",

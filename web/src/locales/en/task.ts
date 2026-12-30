@@ -39,6 +39,8 @@ export const task: typeof ja.task = {
   },
   stepper: {
     label: "Workflows",
+    again: "run {{times}}",
+    broke: "Sent back for a failed check: {{count}} of {{most}}",
   },
   live: {
     queued: "Waiting for a free node…",
@@ -119,6 +121,7 @@ export const task: typeof ja.task = {
     result: {
       passed: "Passed",
       failed: "Failed",
+      known: "Failed before",
       skipped: "Skipped",
     },
   },
@@ -149,7 +152,7 @@ export const task: typeof ja.task = {
       failed: "{{count}} failed",
       passed: "{{count}} of {{total}} passed",
       separator: " · ",
-      result: { passed: "Passed", failed: "Failed", skipped: "Not run" },
+      result: { passed: "Passed", failed: "Failed", known: "Failed before", skipped: "Not run" },
     },
     repeatReview: "This is a repeat.",
     repeatReviewHint: "It is there to be compared and does not become a pull request. Discard it when you have seen it, or write what to fix and send it back.",

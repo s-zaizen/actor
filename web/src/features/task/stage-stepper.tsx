@@ -73,8 +73,10 @@ export function StageStepper({
         const number = gate ? undefined : String(++station).padStart(2, "0")
         const run = runs.get(step.id)
         const spent = run ? (run.endedAt ?? (state === "current" ? now : run.startedAt)) - run.startedAt : 0
+        // A check actor ran that found a failure in the work as it stands: its station says so wherever the task went from there.
+        const broke = step.retries !== undefined && run?.broken === true && (state === "done" || state === "pending")
         // The number and the time stand back only on ink strong enough to be thinned and still read.
-        const quiet = state === "done" || state === "waiting"
+        const quiet = !broke && (state === "done" || state === "waiting")
         return (
           <Fragment key={step.id}>
             {index > 0 && <ArrowRightIcon aria-hidden className={cn("size-3 shrink-0", index <= position ? "text-foreground/60" : "text-border")} />}
@@ -89,20 +91,35 @@ export function StageStepper({
                 "transition-[box-shadow,background-color,color] focus-visible:ring-2 focus-visible:ring-ring",
                 // The selected station stands on a rule, as a tab does; where the browser paints its own colours and drops the shadow, it is underlined.
                 "aria-selected:shadow-[0_2px_0_0_var(--foreground)] forced-colors:aria-selected:underline",
-                state === "done" && "bg-background text-foreground hover:bg-muted",
+                broke && "border-destructive bg-background text-destructive hover:bg-muted",
+                !broke && state === "done" && "bg-background text-foreground hover:bg-muted",
                 state === "current" && "border-brand bg-brand text-brand-foreground",
                 state === "waiting" && "border-foreground/60 bg-highlight text-highlight-foreground",
                 state === "failed" && "border-destructive bg-destructive/10 text-destructive",
-                state === "pending" && "border-dashed hover:bg-muted",
+                !broke && state === "pending" && "border-dashed hover:bg-muted",
                 state === "skipped" && "border-dashed text-muted-foreground line-through hover:bg-muted",
               )}
             >
               {number && <span className={cn(quiet && "opacity-60")}>{number}</span>}
               <span>{gate ? `[ ${step.title} ]` : step.title}</span>
-              {state === "done" && <CheckIcon className="size-3" />}
-              {state === "failed" && <XIcon className="size-3" />}
+              {!broke && state === "done" && <CheckIcon className="size-3" />}
+              {(broke || state === "failed") && <XIcon className="size-3" />}
               {state === "current" && <span className="size-1.5 animate-pulse bg-brand-foreground" />}
-              {spent >= 1000 && <span className={cn("font-sans tracking-normal normal-case tabular-nums", quiet && "opacity-70")}>{duration(spent)}</span>}
+              {/* How many of the times it may send the work back the check has used, and which run of a stage this is. */}
+              {broke && (
+                <span className="font-sans tracking-normal normal-case tabular-nums">
+                  <span aria-hidden>
+                    {run.broke} / {step.retries}
+                  </span>
+                  <span className="sr-only">{t("task.stepper.broke", { count: run.broke, most: step.retries })}</span>
+                </span>
+              )}
+              {state === "current" && run && run.times > 1 && (
+                <span className="font-sans tracking-normal normal-case tabular-nums">{t("task.stepper.again", { times: run.times })}</span>
+              )}
+              {!broke && spent >= 1000 && (
+                <span className={cn("font-sans tracking-normal normal-case tabular-nums", quiet && "opacity-70")}>{duration(spent)}</span>
+              )}
             </button>
           </Fragment>
         )

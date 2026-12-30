@@ -78,7 +78,7 @@ The shipped stages go from the request to the pull request, in one session, each
 | `verify` | Checks that the change does what was asked: runs the planned checks, looks at it running with screenshots of changed screens, reads the diff against the request, and fixes what does not match. | The whole CI | Summary, changes, checks, screens, not verified |
 | `ready` | Makes the change ready for a reviewer: runs what the repository's CI runs on a pull request, step by step, fixing what the change broke and showing what failed before it; reads the whole diff once more; updates the documentation; writes the pull request, ticking only what was seen. | Committing, pushing, opening the pull request | Summary, CI, fixed here, not verified, remaining |
 
-Planning and verifying run at effort `high`. After the line come the operator's review, the pull request actor opens, and its state until it is merged or closed. A code review stage (`stages/templates.yaml`) ships as well, outside the line: the settings page offers it, with the shipped stages, as a template for a stage added there.
+Planning and verifying run at effort `high`. After the line come the operator's review, the pull request actor opens, and its state until it is merged or closed. A code review stage and a check actor runs itself (`stages/templates.yaml`) ship as well, outside the line: the settings page offers them, with the shipped stages, as templates for a stage added there.
 
 ### The report form
 
@@ -98,7 +98,7 @@ report:
 | `text` | A short passage. |
 | `list` | Separate points. |
 | `files` | A path and what changes there, for each file. |
-| `checks` | A command, its result (`passed`, `failed` or `skipped`) and what it showed. An agent that is not held to the form may write another word: one that plainly says one of the three is read as that (`pass`, `FAILED`, `n/a`), and any other as failed. |
+| `checks` | A command, its result (`passed`, `failed` or `skipped`) and what it showed. An agent that is not held to the form may write another word: one that plainly says one of the three is read as that (`pass`, `FAILED`, `n/a`), and any other as failed. A fourth result, `known`, is said by actor alone, of a check it ran itself: it fails, and fails without the change too. |
 | `images` | Up to eight screenshots the stage saved under `.actor/shots/` in the clone, each with what it shows. The node hands each picture to the server, which keeps it with the task. The task's page shows them in a viewer: one large with the others in a strip under it, whole or at its own size, and opened over the page to be enlarged and moved about. A pull request gets the captions. |
 
 `key` is lower-case letters, digits and `_`, starting with a letter. `description` is told to Claude Code. A section with `attention: true` is counted beside the approval when it is not empty, with the checks that failed: what could not be verified, in the shipped definition.
@@ -127,6 +127,22 @@ Left unanswered, a stage is not skipped and a gate counts as open. A condition i
     gate: "The plan changes a database schema, a public API, or how people sign in or what they may access."
 ```
 
+### A stage actor runs itself
+
+A stage with `check` is run by actor, with no agent: the repository's own checks, on the task's work as it stands. It has no instructions, model or report form, and costs nothing.
+
+```yaml
+  - id: check
+    title: { ja: 検査, en: Check }
+    check: true # or { retries: 3, minutes: 60 }
+```
+
+It runs the commands under `checks` of the repository's recipe in the task's environment, each to its end, so that one failure does not hide the next. What fails is run once more on the commit the task started from, with the task's changes put aside for that time: a check that fails there too is not the change's doing. The stage's report lists every check with its result and how long it ran; one that fails without the change is `known`, "Failed before" on the page. A repository whose recipe names no check is passed by.
+
+A check that fails because of the change sends the task back to the nearest stage before it that an agent runs, with the end of what the check printed; the check runs again once that agent is done. `retries` is how many times it may do so (3 when left out, 0 for never). After that the task goes to its review as it is, with the failure in its record. `minutes` is how long one run may take (60 when left out): what still runs then is stopped and counts as failed. The count starts again with the operator's next word to the task. On the task's page, the stage's place in the line shows how often it has sent the work back, and the stage the work went back to shows which run of it this is.
+
+The agent whose stage comes after a check is told how the checks went, and need not run them again for their own sake. A check judges no condition: it cannot have a `gate`, and the stage after it cannot have a `skip`; its own `skip` is judged by the agent before it. It cannot be the first stage, which would leave it nothing to send a task back to.
+
 `gates: false` at the top of the definition turns the gates off: no stage judges its gate, and the tasks run on (a stage the operator asked to wait after in the composer still waits). The settings page has it under Advanced, below the model. The composer turns them on or off for one task, which keeps that choice when it is repeated.
 
 ## A repository's own line
@@ -147,7 +163,7 @@ repositories:
           Run `just ci`, read the whole diff, …
 ```
 
-The stage a line ends with (the last one, or the one before it when the last can be skipped) fills in the pull request, so a stage that runs what the template's checklist asks for belongs at the end. On the settings page, the workflows stand under Workflows, with a column of the repositories beside them. "Default" is the factory's own line, which every repository runs on unless it has something of its own. A repository shows everything its tasks go through, in order: the repository (its base branch), its environment (the recipe and the values), the design template and the factory's own workflow (the same for every repository), the workflows of its line, and its pull request (title, branch, body, label). A workflow that is the factory's becomes the repository's own there ("Change it for this repository only"), with its own instructions, model and report, and goes back to the factory's the same way. A line in another order, or with a stage the factory does not have, is written in the YAML.
+The stage a line ends with (the last one an agent runs, or the one before it when that one can be skipped) fills in the pull request, so a stage that runs what the template's checklist asks for belongs at the end. A check actor runs itself writes nothing, wherever it stands. On the settings page, the workflows stand under Workflows, with a column of the repositories beside them. "Default" is the factory's own line, which every repository runs on unless it has something of its own. A repository shows everything its tasks go through, in order: the repository (its base branch), its environment (the recipe and the values), the design template and the factory's own workflow (the same for every repository), the workflows of its line, and its pull request (title, branch, body, label). A workflow that is the factory's becomes the repository's own there ("Change it for this repository only"), with its own instructions, model and report, and goes back to the factory's the same way. A line in another order, or with a stage the factory does not have, is written in the YAML.
 
 ## Self improvement
 

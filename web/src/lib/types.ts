@@ -213,7 +213,12 @@ export interface Stage {
   skip?: string
   /** A condition under which the task waits for the operator after this stage. Edited in the YAML. */
   gate?: string
+  /** Set for a stage actor runs itself, with no agent: the repository's checks. Its settings, where they differ from `CHECK`. */
+  check?: { retries?: number; minutes?: number }
 }
+
+/** What a check stage does where its settings say nothing: how often a failure sends the work back, and the minutes one run may take. */
+export const CHECK = { retries: 3, minutes: 60 }
 
 /** One kind of line in a stage's running record: Claude Code writes it as `[key] …`. */
 export interface LogLine {

@@ -287,7 +287,7 @@ export const definition: typeof ja.definition = {
     blank: "An empty workflow",
     template: "Template",
     templateHelp:
-      "Name it as you like. A template's instructions and report items are copied, to change once added; left without a name, it takes the template's.",
+      "Name it as you like. A template's instructions and report items are copied, to change once added; left without a name, it takes the template's. \"Check\" is a workflow actor runs itself: it has no instructions and no model.",
     nameRequired: "Enter a name, or choose a template.",
     name: "Name",
     namePlaceholder: "e.g. Security check",
@@ -302,6 +302,22 @@ export const definition: typeof ja.definition = {
     logFormat:
       "Running record: {{lines}}. While it works, this workflow writes these lines, and the page shows the work in steps. Change them under log in the YAML.",
     logNone: "No form is set for the running record. This workflow comments as it likes. Set the lines under log in the YAML.",
+  },
+  /** A stage actor runs itself, with no agent: the repository's checks. */
+  check: {
+    standing: "Run by actor · no model",
+    does: "What this workflow does",
+    doesHelp:
+      'actor runs the commands under "Tests and checks" of the repository\'s recipe in the task\'s environment. No model is used, so it costs nothing. What is run is set per repository, in the recipe under "Environment".',
+    retries: "Times it sends back",
+    retriesHelp:
+      "When a check fails because of the change, the task goes back to the agent's workflow before this one with the output. Past this many times, it goes to its review as it is.",
+    minutes: "Minutes one run may take",
+    minutesHelp: "A run that takes longer is stopped and counts as failed.",
+    failed: "What a failed check leads to",
+    failedFresh: "A check that fails only with the change: the task is sent back.",
+    failedKnown: 'A check that fails on the commit the task started from too: not sent back. The report says "Failed before".',
+    failedHelp: "Only when a check has failed is the same check run on the starting commit, to compare.",
   },
   automatic: {
     heading: "Factories",

@@ -26,13 +26,15 @@ const traced = new Set<string>()
 /** When each task's stage began and what the task had cost by then, to say how long the stage took and what it cost. */
 const stageBegan = new Map<
   string,
-  { stage: string; at: number; cost: number; version: { instructions: string; model: string | null; effort: string | null } }
+  { stage: string; at: number; cost: number; version: { instructions: string; model: string | null; effort: string | null } | null }
 >()
 
 /** Which instructions, model and effort a stage of a task runs with now: what a later comparison of runs is made by. */
 function versionOf(task: Task | undefined, stage: string) {
   const factory = loadFactory()
   const own = task ? forTask(factory, task).stages.find(entry => entry.id === stage) : undefined
+  // A stage actor runs itself has no instructions and no model: nothing a later comparison of runs could be made by.
+  if (own?.check) return null
   const prompt = own?.prompt ?? ''
   return { instructions: createHash('sha256').update(prompt).digest('hex').slice(0, 10), ...runsWith(factory, own, task) }
 }

@@ -11,6 +11,7 @@ import { language, localize, t } from "@/i18n"
 import type { Localized } from "@/i18n"
 import { api } from "@/lib/api"
 import { lined, moved } from "@/lib/order"
+import { CHECK } from "@/lib/types"
 import type { Harness, Stage } from "@/lib/types"
 
 /** A stage's ID never shows; it only has to be stable and unlike the others. */
@@ -381,6 +382,116 @@ function ReportItems({ items, onChange }: { items: Item[]; onChange: (next: Item
   )
 }
 
+type Check = NonNullable<Stage["check"]>
+
+/**
+ * A whole number the operator types, from 0 or 1 up to `most`. What is typed stays as typed while it is being
+ * changed; an empty field is no number, and goes back to the one it had when it is left.
+ */
+function Count({
+  id,
+  value,
+  least,
+  most,
+  onChange,
+  describedBy,
+}: {
+  id: string
+  value: number
+  least: number
+  most: number
+  onChange: (next: number) => void
+  describedBy: string
+}) {
+  const [text, setText] = useState(String(value))
+  // Another stage chosen, or the definition put back: the field shows that one's number.
+  const [shown, setShown] = useState(value)
+  if (shown !== value) {
+    setShown(value)
+    setText(String(value))
+  }
+  return (
+    <Input
+      id={id}
+      inputMode="numeric"
+      value={text}
+      aria-describedby={describedBy}
+      className="h-8 w-24 text-sm tabular-nums"
+      onChange={event => {
+        const digits = event.target.value.replace(/\D/g, "").slice(0, 3)
+        setText(digits)
+        if (digits !== "") onChange(Math.min(Math.max(Number(digits), least), most))
+      }}
+      onBlur={() => setText(String(value))}
+    />
+  )
+}
+
+/**
+ * What a stage actor runs itself has in place of a model, instructions and a report form: how often a failed check
+ * may send the work back, and how long one run may take. A number that is actor's own is not written down.
+ */
+function CheckParts({ check, skip, onChange }: { check: Check; skip?: string; onChange: (next: Check) => void }) {
+  const id = useId()
+  const set = (key: keyof Check, value: number) => {
+    const { [key]: _old, ...rest } = check
+    onChange(value === CHECK[key] ? rest : { ...rest, [key]: value })
+  }
+  return (
+    <>
+      <Part>
+        <span className="text-sm">{t("definition.check.does")}</span>
+        <p className="text-xs text-pretty text-muted-foreground">{t("definition.check.doesHelp")}</p>
+        {skip && <p className="text-xs text-muted-foreground">{t("definition.stages.skip", { when: skip })}</p>}
+      </Part>
+      <Part>
+        <div className="grid gap-4 @5xl/page:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-retries`} className="text-sm">
+              {t("definition.check.retries")}
+            </label>
+            <Count
+              id={`${id}-retries`}
+              value={check.retries ?? CHECK.retries}
+              least={0}
+              most={20}
+              onChange={next => set("retries", next)}
+              describedBy={`${id}-retries-help`}
+            />
+            <p id={`${id}-retries-help`} className="text-xs text-pretty text-muted-foreground">
+              {t("definition.check.retriesHelp")}
+            </p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-minutes`} className="text-sm">
+              {t("definition.check.minutes")}
+            </label>
+            <Count
+              id={`${id}-minutes`}
+              value={check.minutes ?? CHECK.minutes}
+              least={1}
+              most={720}
+              onChange={next => set("minutes", next)}
+              describedBy={`${id}-minutes-help`}
+            />
+            <p id={`${id}-minutes-help`} className="text-xs text-pretty text-muted-foreground">
+              {t("definition.check.minutesHelp")}
+            </p>
+          </div>
+        </div>
+      </Part>
+      <Part>
+        <span className="text-sm">{t("definition.check.failed")}</span>
+        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm marker:text-muted-foreground">
+          <li>{t("definition.check.failedFresh")}</li>
+          <li>{t("definition.check.failedKnown")}</li>
+        </ul>
+        <p className="text-xs text-pretty text-muted-foreground">{t("definition.check.failedHelp")}</p>
+      </Part>
+    </>
+  )
+}
+
 /**
  * The parts of one stage's panel: its name and place in the line, the model, agent and effort it runs with, and its
  * instructions. `model`, `harness` and `effort` are the definition's; `onChoose` picks another entry once this one has moved
@@ -471,55 +582,61 @@ export function StageParts({
           )}
         </div>
       </Part>
-      {/* Left empty, the definition's; a task's own choice comes before both. */}
-      <Part>
-        <div className="grid gap-4 @5xl/page:grid-cols-2">
-          <ModelPicker kind="stage" inherited={model} value={stage.model ?? null} onChange={next => set({ model: next ?? undefined })} />
-          <HarnessPicker
-            inherited={{ harness }}
-            model={stage.model ?? model}
-            value={stage.harness ?? null}
-            onChange={next => set({ harness: next ?? undefined })}
-          />
-          <EffortPicker
-            inherited={{ effort }}
-            model={stage.model ?? model}
-            value={stage.effort ?? null}
-            onChange={next => set({ effort: next ?? undefined })}
-          />
-        </div>
-      </Part>
-      <Part>
-        <label htmlFor={`${id}-prompt`} className="text-sm">
-          {t("definition.stages.prompt")}
-        </label>
-        <Textarea
-          id={`${id}-prompt`}
-          value={stage.prompt}
-          onChange={event => set({ prompt: event.target.value })}
-          spellCheck={false}
-          className="max-h-96 min-h-32 text-sm leading-relaxed"
-        />
-        <p className="text-xs text-muted-foreground">
-          <code>{"{{task}}"}</code>
-          {t("definition.stages.taskIs")}
-          <code>{"{{feedback}}"}</code>
-          {t("definition.stages.feedbackIs")}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {stage.log?.length
-            ? t("definition.stages.logFormat", { lines: stage.log.map(line => localize(line.title)).join(t("definition.listSeparator")) })
-            : t("definition.stages.logNone")}
-        </p>
-        {elsewhere.length > 0 && (
-          <p className="text-xs text-pretty">{t("definition.stages.elsewhere", { repos: elsewhere.join(t("definition.listSeparator")) })}</p>
-        )}
-        {stage.skip && <p className="text-xs text-muted-foreground">{t("definition.stages.skip", { when: stage.skip })}</p>}
-        {stage.gate && <p className="text-xs text-muted-foreground">{t("definition.stages.gate", { when: stage.gate })}</p>}
-      </Part>
-      <Part>
-        <ReportItems items={stage.report ?? []} onChange={report => set({ report: report.length ? report : undefined })} />
-      </Part>
+      {stage.check ? (
+        <CheckParts check={stage.check} skip={stage.skip} onChange={check => set({ check })} />
+      ) : (
+        <>
+          {/* Left empty, the definition's; a task's own choice comes before both. */}
+          <Part>
+            <div className="grid gap-4 @5xl/page:grid-cols-2">
+              <ModelPicker kind="stage" inherited={model} value={stage.model ?? null} onChange={next => set({ model: next ?? undefined })} />
+              <HarnessPicker
+                inherited={{ harness }}
+                model={stage.model ?? model}
+                value={stage.harness ?? null}
+                onChange={next => set({ harness: next ?? undefined })}
+              />
+              <EffortPicker
+                inherited={{ effort }}
+                model={stage.model ?? model}
+                value={stage.effort ?? null}
+                onChange={next => set({ effort: next ?? undefined })}
+              />
+            </div>
+          </Part>
+          <Part>
+            <label htmlFor={`${id}-prompt`} className="text-sm">
+              {t("definition.stages.prompt")}
+            </label>
+            <Textarea
+              id={`${id}-prompt`}
+              value={stage.prompt}
+              onChange={event => set({ prompt: event.target.value })}
+              spellCheck={false}
+              className="max-h-96 min-h-32 text-sm leading-relaxed"
+            />
+            <p className="text-xs text-muted-foreground">
+              <code>{"{{task}}"}</code>
+              {t("definition.stages.taskIs")}
+              <code>{"{{feedback}}"}</code>
+              {t("definition.stages.feedbackIs")}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {stage.log?.length
+                ? t("definition.stages.logFormat", { lines: stage.log.map(line => localize(line.title)).join(t("definition.listSeparator")) })
+                : t("definition.stages.logNone")}
+            </p>
+            {elsewhere.length > 0 && (
+              <p className="text-xs text-pretty">{t("definition.stages.elsewhere", { repos: elsewhere.join(t("definition.listSeparator")) })}</p>
+            )}
+            {stage.skip && <p className="text-xs text-muted-foreground">{t("definition.stages.skip", { when: stage.skip })}</p>}
+            {stage.gate && <p className="text-xs text-muted-foreground">{t("definition.stages.gate", { when: stage.gate })}</p>}
+          </Part>
+          <Part>
+            <ReportItems items={stage.report ?? []} onChange={report => set({ report: report.length ? report : undefined })} />
+          </Part>
+        </>
+      )}
     </>
   )
 }
