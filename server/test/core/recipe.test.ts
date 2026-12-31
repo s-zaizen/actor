@@ -107,6 +107,27 @@ describe('parseRecipe', () => {
     assert.deepEqual(read({ resources: { cpus: 5000, memory: 'a lot' } }).resources, { cpus: 1024 })
   })
 
+  it("reads how the repository's CI is run on a node, and keeps apart a recipe that says nothing from one whose CI is not run there", () => {
+    assert.equal('ci' in read({}), false)
+    assert.equal(read({ ci: null }).ci, null)
+    assert.equal(read({ ci: false }).ci, null)
+    assert.deepEqual(read({ ci: {} }).ci, { workflows: [], runners: {}, vars: {} })
+    assert.deepEqual(
+      read({
+        ci: { workflows: [' .github/workflows/ci.yml ', ''], runners: { 'big-runner-8': 'ghcr.io/acme/runner:22.04' }, vars: { NODE_ENV: 'test', SHARDS: 2 } },
+      }).ci,
+      { workflows: ['.github/workflows/ci.yml'], runners: { 'big-runner-8': 'ghcr.io/acme/runner:22.04' }, vars: { NODE_ENV: 'test', SHARDS: '2' } },
+    )
+    assert.match(refusal({ ci: 'ci.yml' }), /Write ci as an object, or as null/)
+    for (const file of ['ci.yml', '.github/workflows/../../etc/passwd.yml', '.github/workflows/ci.sh', '/.github/workflows/ci.yml'])
+      assert.match(refusal({ ci: { workflows: [file] } }), /cannot be used \(a \.yml or \.yaml file under \.github\/workflows\/\)/)
+    assert.match(refusal({ ci: { runners: { 'a label': 'ubuntu:24.04' } } }), /in runners cannot be used/)
+    assert.match(refusal({ ci: { runners: { big: 'ubuntu:24.04 --privileged' } } }), /in runners cannot be used/)
+    assert.match(refusal({ ci: { vars: { 'NODE-ENV': 'test' } } }), /the name "NODE-ENV" in vars cannot be used/)
+    assert.deepEqual(written(read({ ci: null })).ci, null)
+    assert.equal('ci' in written(read({})), false)
+  })
+
   it('reads how the application is started for a preview, and keeps apart a recipe that says nothing from one that says there is nothing', () => {
     assert.equal('preview' in read({}), false)
     assert.equal(read({ preview: null }).preview, null)

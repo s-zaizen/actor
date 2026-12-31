@@ -53,6 +53,27 @@ describe("a recipe in the form", () => {
     assert.deepEqual(made({ command: "npm run dev", port: "5173", env: "no name here" }), { unreadable: "no name here" })
   })
 
+  it("keeps apart a CI that is run, one that is not, and a recipe that says nothing of it", () => {
+    const ci = { workflows: [".github/workflows/ci.yml"], runners: { "big-runner-8": "ghcr.io/acme/runner:22.04" }, vars: { NODE_ENV: "test" } }
+    const written = recipeDraft({ ...RECIPE, ci })
+    assert.ok(written)
+    assert.deepEqual(draftRecipe(written), { recipe: { ...RECIPE, ci } })
+    const made = (draft: NonNullable<ReturnType<typeof recipeDraft>>, change: Partial<typeof draft.ci>) => {
+      const result = draftRecipe({ ...draft, ci: { ...draft.ci, ...change } })
+      return "recipe" in result ? result.recipe.ci : result
+    }
+    // Turned off where the recipe said how it is run: it now says that it is not.
+    assert.equal(made(written, { on: false }), null)
+    const silent = recipeDraft(RECIPE)
+    assert.ok(silent)
+    assert.deepEqual([silent.ci.on, made(silent, {})], [false, undefined])
+    // Turned on with nothing written: every workflow a pull request starts, in the usual image.
+    assert.deepEqual(made(silent, { on: true }), { workflows: [], runners: {}, vars: {} })
+    assert.equal(recipeDraft({ ...RECIPE, ci: null })?.ci.looked, true)
+    assert.deepEqual(made(silent, { on: true, runners: "no image here" }), { unreadable: "no image here" })
+    assert.deepEqual(made(silent, { on: true, vars: "NODE-ENV=test" }), { unreadable: "NODE-ENV=test" })
+  })
+
   it("is not opened for a recipe with a line break in an entry", () => {
     assert.equal(recipeDraft({ ...RECIPE, setup: ["cat <<EOF\nhello\nEOF"] }), undefined)
   })

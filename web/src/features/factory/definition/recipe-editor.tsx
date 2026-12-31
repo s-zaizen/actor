@@ -336,6 +336,47 @@ function Form({
         </Field>
       </Part>
 
+      <Part title={t("definition.editor.ci.title")} help={t("definition.editor.ci.help")}>
+        <label className="flex w-fit cursor-pointer items-center gap-1.5 text-xs">
+          <input type="checkbox" checked={draft.ci.on} onChange={event => onChange({ ci: { ...draft.ci, on: event.target.checked } })} />
+          {t("definition.editor.ci.on")}
+        </label>
+        {draft.ci.on && (
+          <>
+            <Field label={t("definition.editor.ci.workflows")} help={t("definition.editor.ci.workflowsHelp")}>
+              {(props, labelledBy) => (
+                <Lines
+                  aria-labelledby={labelledBy}
+                  aria-describedby={props["aria-describedby"]}
+                  value={draft.ci.workflows}
+                  onChange={workflows => onChange({ ci: { ...draft.ci, workflows } })}
+                />
+              )}
+            </Field>
+            <Field label={t("definition.editor.ci.runners")} help={t("definition.editor.ci.runnersHelp")}>
+              {(props, labelledBy) => (
+                <Lines
+                  aria-labelledby={labelledBy}
+                  aria-describedby={props["aria-describedby"]}
+                  value={draft.ci.runners}
+                  onChange={runners => onChange({ ci: { ...draft.ci, runners } })}
+                />
+              )}
+            </Field>
+            <Field label={t("definition.editor.ci.vars")} help={t("definition.editor.ci.varsHelp")}>
+              {(props, labelledBy) => (
+                <Lines
+                  aria-labelledby={labelledBy}
+                  aria-describedby={props["aria-describedby"]}
+                  value={draft.ci.vars}
+                  onChange={vars => onChange({ ci: { ...draft.ci, vars } })}
+                />
+              )}
+            </Field>
+          </>
+        )}
+      </Part>
+
       <Part title={t("definition.editor.values.title")}>
         <Field label={t("definition.editor.values.env")} help={`${t("definition.editor.values.envHelp")}${t("definition.editor.envHelp")}`}>
           {(props, labelledBy) => (

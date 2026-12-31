@@ -96,6 +96,13 @@ export interface Service {
   caches?: string[]
 }
 
+/** How a repository's own CI is run on a node: which of its workflows, the image a runner's jobs run in where it is not the usual one, and its variables. */
+export interface Ci {
+  workflows: string[]
+  runners: Record<string, string>
+  vars: Record<string, string>
+}
+
 /** How a repository's own application is started for a preview: its command, the port it listens on, and the page to open first. */
 export interface Preview {
   command: string
@@ -142,6 +149,8 @@ export interface Recipe {
   resources?: Partial<Resources>
   /** How the application is started for a preview; null where there is nothing to show, left out where nobody has looked. */
   preview?: Preview | null
+  /** How the repository's own CI is run by a stage that checks the work; null where it is not run on the nodes, left out where nobody has looked. */
+  ci?: Ci | null
   /** The most memory (GiB) one container of a task was seen to hold. */
   measured?: { memory: number; at: string }
   /** Values only the operator has, by the name they are entered under. */

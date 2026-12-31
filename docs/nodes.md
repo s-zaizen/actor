@@ -36,6 +36,8 @@ A node can hold all its tasks in one shared pool instead. Make a cgroup with a m
 
 A repository whose tests start containers asks for a privileged container, and in one, root is root on the node. Install [Sysbox](https://github.com/nestybox/sysbox) on the node and start the agent with `ACTOR_TASK_RUNTIME=sysbox-runc`: the container a task's work runs in is then started with that runtime, where root is an ordinary user on the node and a Docker inside still works. The containers of the recipe's services stay on Docker's default runtime.
 
+The same runtime is what lets a check stage run a repository's CI on the node ([the definition](definition.md#a-stage-actor-runs-itself)): the workflows start containers of their own, and get a Docker of their own to do it in. A node without it runs the recipe's check commands in their place.
+
 ## Saved environments across nodes
 
 A repository's saved environment ([environments](environments.md#caches-and-saved-environments)) crosses nodes through the server. The node that saves one hands it over (`data/snapshots`: one per repository as it was created, and one more with what the repository's recipe has installed in it), and a node that lacks it loads it from there instead of creating the environment from the start. Caches are not shared between nodes; a node that lacks one starts it empty.

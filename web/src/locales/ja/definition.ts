@@ -70,6 +70,9 @@ export const definition = {
     resources: "資源とキャッシュ",
     preview: "プレビュー",
     noPreview: "ブラウザで開けるものはありません",
+    ci: "CI",
+    ciEvery: "プルリクエストで走るワークフローすべて",
+    noCi: "検査では走らせません",
     perTask: "1 タスクに {{cpus}} CPU · メモリ {{memory}} GiB",
     fromMeasured: "（実測から）",
     fromDefault: "（既定）",
@@ -131,7 +134,21 @@ export const definition = {
       setup: "セットアップ",
       setupHelp: "タスクごとに、環境で上から順に実行します。1 行に 1 コマンドです（例: pnpm install）。",
       checks: "テストと検査",
-      checksHelp: "検証で使います。1 行に 1 コマンドです（例: pnpm test）。",
+      checksHelp:
+        "エージェントは、作業中に変更に近いものを走らせます。「検査」のワークフローは、下の CI を走らせないリポジトリで、これを全部走らせます。1 行に 1 コマンドです（例: pnpm test）。",
+    },
+    ci: {
+      title: "CI",
+      help: "「検査」のワークフローが、リポジトリの GitHub Actions のワークフローを、プルリクエストのときと同じ形でノードの上で走らせます（act）。専用のコンテナの中で動き、GitHub のトークンも秘密の値も入れません。入れ子のコンテナ用のランタイムがないノードでは、上の「テストと検査」を走らせます。",
+      on: "このリポジトリの CI を、検査で走らせる",
+      workflows: "ワークフロー",
+      workflowsHelp:
+        "プルリクエストで走るワークフローのうち、検査で走らせるもの。リポジトリのルートからのパスを、1 行に 1 つ書きます（例: .github/workflows/ci.yml）。空なら、プルリクエストで走るものをすべて走らせます。",
+      runners: "ランナーのイメージ",
+      runnersHelp:
+        "ジョブを既定とは別のイメージで走らせたいときだけ書きます。1 行に 1 つ、runs-on のラベル=イメージ です。書いていない Linux のラベルは、既定のイメージで走ります。macOS と Windows のジョブは走らせられません。",
+      vars: "変数",
+      varsHelp: "ワークフローが vars.名前 で読む値。1 行に 1 つ、名前=値 で書きます。秘密の値は渡せません。",
     },
     values: {
       title: "環境変数と、入れてほしい値",
@@ -310,7 +327,7 @@ export const definition = {
     standing: "Actor が実行 · モデルなし",
     does: "このワークフローがすること",
     doesHelp:
-      "リポジトリの手順書の「テストと検査」のコマンドを、Actor がタスクの環境で走らせます。モデルは使わないので、費用はかかりません。何を走らせるかは、リポジトリごとに「環境」の手順書で決めます。",
+      "リポジトリの CI を、プルリクエストのときと同じ形で Actor が走らせます。CI を走らせないリポジトリでは、手順書の「テストと検査」のコマンドを走らせます。モデルは使わないので、費用はかかりません。何を走らせるかは、リポジトリごとに「環境」の手順書で決めます。",
     retries: "戻す回数",
     retriesHelp:
       "変更のせいで落ちた検査があると、その出力を付けて、直前のエージェントのワークフローに戻します。この回数を超えると、落ちたまま確認待ちにします。",
@@ -319,6 +336,7 @@ export const definition = {
     failed: "落ちた検査の扱い",
     failedFresh: "変更したあとだけ落ちる検査: 戻します。",
     failedKnown: "タスクの出発点のコミットでも落ちる検査: 戻しません。報告に「前から失敗」と出します。",
+    failedElsewhere: "このノードでは走らせられない検査（macOS や Windows のジョブ）: 戻しません。報告の「ここでは確かめられない検査」に出します。",
     failedHelp: "落ちた検査があったときだけ、出発点のコミットでも同じ検査を走らせて比べます。",
   },
   /** The goals the factory carries through by itself: where one stops, and which changes of its tasks go to a person. */

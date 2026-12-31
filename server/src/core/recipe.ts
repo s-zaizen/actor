@@ -44,6 +44,19 @@ export interface Preview {
 }
 
 /**
+ * How the repository's own CI is run on a node, by a stage that checks the work with no agent (`node/ci.ts`): its
+ * GitHub Actions workflows, under act, the way a pull request starts them.
+ */
+export interface Ci {
+  /** The workflow files to run, each from the repository's root. Empty: every workflow a pull request starts. */
+  workflows: string[]
+  /** `runs-on` labels and the image a job with that label runs in, where it is not act's usual one. */
+  runners: Record<string, string>
+  /** What the workflows read as `vars.NAME`. Not for secrets: a run is given none. */
+  vars: Record<string, string>
+}
+
+/**
  * What a repository needs running to be developed and verified. Claude Code
  * works it out once, in the repository's first task; later tasks start from it.
  */
@@ -73,6 +86,11 @@ export interface Recipe {
    * left out, nobody has looked yet, and the first preview of a recipe Claude Code wrote has it worked out.
    */
   preview?: Preview | null
+  /**
+   * How the repository's CI is run by a stage that checks the work. `null` says it is not run on the nodes (the
+   * recipe's `checks` are, in its place); left out, nobody has looked yet.
+   */
+  ci?: Ci | null
   /** The most memory (GiB) one container of a task held, as measured on earlier tasks. */
   measured?: { memory: number; at: string }
   /** Values only the operator has, by the name of the environment variable they are entered under on the settings page. */
@@ -118,7 +136,7 @@ export const knownLine = ({ command, failure, cause, commit }: Known) =>
 
 /** The part of a recipe that is written, by Claude Code or the operator, as opposed to found out by running it. */
 export function written(recipe: Recipe) {
-  const { services, env, install, setup, checks, secrets, caches, resources, preview, missing, known, notes } = recipe
+  const { services, env, install, setup, checks, secrets, caches, resources, preview, ci, missing, known, notes } = recipe
   // A recipe written before it had the part has nothing to install.
   return {
     services,
@@ -130,6 +148,7 @@ export function written(recipe: Recipe) {
     caches,
     ...(resources ? { resources } : {}),
     ...(preview !== undefined ? { preview } : {}),
+    ...(ci !== undefined ? { ci } : {}),
     missing,
     known,
     notes,
@@ -195,6 +214,38 @@ export function parsePreview(value: unknown): Preview | null | undefined {
     ...(Object.keys(env).length ? { env } : {}),
     ...(timeout ? { timeout } : {}),
   }
+}
+
+/**
+ * The recipe's `ci` as written: which workflows are run and with what, `null` for a repository whose CI is not run
+ * on the nodes, undefined where it says nothing.
+ */
+export function parseCi(value: unknown): Ci | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null || value === false) return null
+  if (!isRecord(value)) throw new Problem({ ja: 'ci はオブジェクトか null で書いてください。', en: 'Write ci as an object, or as null.' })
+  const workflows = (Array.isArray(value.workflows) ? value.workflows : []).map(entry => String(entry).trim()).filter(Boolean)
+  for (const file of workflows) {
+    // A workflow of this repository, by its place in it: nothing that could name another file.
+    if (!/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(file))
+      throw new Problem({
+        ja: `ci: workflows の「${file}」は使えません（.github/workflows/ の下の .yml か .yaml）。`,
+        en: `ci: "${file}" in workflows cannot be used (a .yml or .yaml file under .github/workflows/).`,
+      })
+  }
+  const runners = stringMap(value.runners, fieldOf('runners', 'ci'))
+  for (const [label, image] of Object.entries(runners)) {
+    if (!/^[\w.-]+$/.test(label) || !/^[\w][\w./:@-]*$/.test(image))
+      throw new Problem({
+        ja: `ci: runners の「${label}=${image}」は使えません（ラベルと、その代わりに使うイメージ）。`,
+        en: `ci: "${label}=${image}" in runners cannot be used (a label, and the image to run it in).`,
+      })
+  }
+  const vars = stringMap(value.vars, fieldOf('vars', 'ci'))
+  for (const name of Object.keys(vars)) {
+    if (!ENV_NAME.test(name)) throw new Problem({ ja: `ci: vars の名前「${name}」は使えません。`, en: `ci: the name "${name}" in vars cannot be used.` })
+  }
+  return { workflows, runners, vars }
 }
 
 /** How much of the memory measured on earlier runs is still believed after a run that held less. */
@@ -277,6 +328,7 @@ export function parseRecipe(input: unknown, github: string, factory: Factory, so
     return { name, description: String(secret.description ?? ''), required: secret.required === true }
   })
   const preview = parsePreview(input.preview)
+  const ci = parseCi(input.ci)
   return {
     services,
     env: stringMap(input.env, fieldOf('env')),
@@ -287,6 +339,7 @@ export function parseRecipe(input: unknown, github: string, factory: Factory, so
     caches: paths(input.caches, fieldOf('caches')),
     ...(resources(input.resources) ? { resources: resources(input.resources) } : {}),
     ...(preview !== undefined ? { preview } : {}),
+    ...(ci !== undefined ? { ci } : {}),
     missing: (Array.isArray(input.missing) ? input.missing : []).map(String).filter(Boolean),
     known: knownList(input.known),
     notes: typeof input.notes === 'string' ? input.notes : '',

@@ -142,7 +142,7 @@ describe('a check stage', () => {
     const task = await reviewed('bare', 'End the greeting with a question mark.')
     assert.equal(task.status, 'review')
     assert.deepEqual(kinds(task.id), ['implement', 'verify'])
-    assert.match(reports(task)[0].said, /names no check to run/)
+    assert.match(reports(task)[0].said, /has no check to run/)
   })
 
   it('is kept in the definition as it was written, and refused where it cannot stand', async () => {

@@ -40,6 +40,7 @@ What a project expects before work can start is the same for every task, and nob
 | `caches` | Folders kept between tasks (below). |
 | `resources` | What one task needs: CPUs, and memory in GiB. |
 | `preview` | How the application is started for the operator to try ([below](#previews)): a command and the port it listens on. `null` for a repository with nothing a browser could open. |
+| `ci` | How the repository's own CI is run by a stage that checks the work ([the definition](definition.md#a-stage-actor-runs-itself)): `workflows`, the GitHub Actions workflow files a pull request has to pass (every workflow a pull request starts when empty); `runners`, a `runs-on` label and the image its jobs run in, where that is not the usual one; `vars`, what the workflows read as `vars.NAME`. `null` for a repository whose CI is not run on the nodes. |
 | `missing` | What could not be set up, and why. |
 | `known` | Checks seen to fail on the unchanged base, so that later tasks do not take them for their own doing. |
 | `notes` | What whoever works there should know. |

@@ -50,6 +50,7 @@ Write it to `.actor/environment.json`, in this form:
   "caches": [".pnpm-store"],
   "resources": { "cpus": 4, "memory": 8 },
   "preview": { "command": "pnpm dev --port 3000", "port": 3000 },
+  "ci": { "workflows": [".github/workflows/ci.yml"], "runners": {}, "vars": {} },
   "missing": [],
   "known": [],
   "notes": ""
@@ -124,6 +125,16 @@ The work of a task is reviewed by a person, who may want to open the application
 - `path`, where the page to open first is not `/`; `env`, where the command needs variables of its own; `timeout`, where the port takes more than 300 seconds to open.
 - A development server is right: a build for production takes longer and hides errors.
 - Write `"preview": null` when the repository has nothing a browser could open (a library, a command-line tool, an API with no pages of its own). You do not have to start the command to try it.
+
+### ci
+
+A stage of a task may run the repository's own CI on the node, with no agent: its GitHub Actions workflows under act (https://github.com/nektos/act), the way a pull request starts them, in a Docker of its own, with no token and no secret. `ci` says which workflows, and with what.
+
+- `workflows`: the workflow files, each from the repository's root (`.github/workflows/ci.yml`), that a pull request has to pass: the ones that lint, build and test a change. Leave out what deploys, publishes, comments on the pull request, or does nothing without a secret. Leave the list empty to run every workflow a pull request starts.
+- `runners`: only where a job has to run in another image than the usual one for Ubuntu runners: its `runs-on` label, and the image. Every other label of a Linux runner gets the usual image by itself, whatever it is called. Jobs for macOS and Windows runners cannot be run, and are reported as not checked.
+- `vars`: what the workflows read as `vars.NAME` and need in order to run as they do on a pull request, each with its value where the repository says it (a README, a workflow's own default). A remote cache or a service a workflow reaches only with GitHub's sign-in is better switched off by its variable, where it has one.
+- Write `"ci": null` when the repository has no GitHub Actions workflow that checks a change, or when none of them can run without a secret: the commands under `checks` are run in its place. You do not have to run the workflows to try them.
+- Keep `checks` as it is either way: an agent runs the ones its change touches while it works.
 
 ### missing, known and notes
 

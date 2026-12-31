@@ -485,6 +485,7 @@ function CheckParts({ check, skip, onChange }: { check: Check; skip?: string; on
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm marker:text-muted-foreground">
           <li>{t("definition.check.failedFresh")}</li>
           <li>{t("definition.check.failedKnown")}</li>
+          <li>{t("definition.check.failedElsewhere")}</li>
         </ul>
         <p className="text-xs text-pretty text-muted-foreground">{t("definition.check.failedHelp")}</p>
       </Part>

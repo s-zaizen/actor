@@ -70,6 +70,18 @@ export function Companions({
           </span>
         </div>
       )}
+      {recipe && recipe.ci !== undefined && (
+        <div className="flex flex-wrap items-center gap-x-2">
+          <span className="label">{t("definition.recipe.ci")}</span>
+          {recipe.ci ? (
+            <span className="min-w-0 font-mono text-xs wrap-anywhere text-muted-foreground">
+              {recipe.ci.workflows.length ? recipe.ci.workflows.join(" · ") : t("definition.recipe.ciEvery")}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">{t("definition.recipe.noCi")}</span>
+          )}
+        </div>
+      )}
       {recipe && recipe.preview !== undefined && (
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="label">{t("definition.recipe.preview")}</span>

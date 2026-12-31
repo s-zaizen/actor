@@ -13,6 +13,7 @@ export const recipeText = (recipe: Recipe | null) =>
       caches: recipe?.caches ?? [],
       ...(recipe?.resources ? { resources: recipe.resources } : {}),
       ...(recipe?.preview !== undefined ? { preview: recipe.preview } : {}),
+      ...(recipe?.ci !== undefined ? { ci: recipe.ci } : {}),
       missing: recipe?.missing ?? [],
       known: recipe?.known ?? [],
       notes: recipe?.notes ?? "",
@@ -29,6 +30,18 @@ export interface PreviewDraft {
   path: string
   timeout: string
   env: string
+}
+
+/**
+ * How the repository's CI is run by a stage that checks the work, as the form holds it. `on` says it is run;
+ * `looked` that the recipe said something of it before, so that turning it off says "not run" and not nothing.
+ */
+export interface CiDraft {
+  on: boolean
+  looked: boolean
+  workflows: string
+  runners: string
+  vars: string
 }
 
 /** A service as the form holds it: every field a text, so that a half-typed number is not lost. */
@@ -56,6 +69,7 @@ export interface RecipeDraft {
   cpus: string
   memory: string
   preview: PreviewDraft
+  ci: CiDraft
   secrets: Recipe["secrets"]
   known: Recipe["known"]
   missing: string
@@ -72,6 +86,17 @@ const envText = (env: Record<string, string> = {}) =>
   Object.entries(env)
     .map(([name, value]) => `${name}=${value}`)
     .join("\n")
+
+/** `label=image` lines as a map: a runner's label, which may have a `-` or a `.` in it, and the image its jobs run in. */
+function parsePairs(text: string): { pairs: Record<string, string> } | { unreadable: string } {
+  const pairs: Record<string, string> = {}
+  for (const line of lines(text)) {
+    const at = line.indexOf("=")
+    if (at < 1 || !line.slice(at + 1).trim()) return { unreadable: line }
+    pairs[line.slice(0, at).trim()] = line.slice(at + 1).trim()
+  }
+  return { pairs }
+}
 
 /** `NAME=value` lines as a map; a line without `=` or without a name is handed back as the one that cannot be read. */
 export function parseEnv(text: string): { env: Record<string, string> } | { unreadable: string } {
@@ -113,7 +138,7 @@ export const newService = (): ServiceDraft => ({
 export function recipeDraft(
   recipe: Pick<
     Recipe,
-    "services" | "env" | "install" | "setup" | "checks" | "caches" | "resources" | "preview" | "secrets" | "known" | "missing" | "notes"
+    "services" | "env" | "install" | "setup" | "checks" | "caches" | "resources" | "preview" | "ci" | "secrets" | "known" | "missing" | "notes"
   > | null,
 ): RecipeDraft | undefined {
   const services = recipe?.services ?? []
@@ -125,6 +150,9 @@ export function recipeDraft(
     ...(recipe?.missing ?? []),
     ...Object.values(recipe?.env ?? {}),
     ...Object.values(recipe?.preview?.env ?? {}),
+    ...(recipe?.ci?.workflows ?? []),
+    ...Object.values(recipe?.ci?.runners ?? {}),
+    ...Object.values(recipe?.ci?.vars ?? {}),
     ...services.flatMap(service => [...Object.values(service.env ?? {}), ...(service.caches ?? [])]),
   ]
   if (single.some(entry => entry.includes("\n"))) return undefined
@@ -154,6 +182,13 @@ export function recipeDraft(
       path: recipe?.preview?.path ?? "",
       timeout: recipe?.preview?.timeout === undefined ? "" : String(recipe.preview.timeout),
       env: envText(recipe?.preview?.env),
+    },
+    ci: {
+      on: Boolean(recipe?.ci),
+      looked: recipe?.ci !== undefined,
+      workflows: (recipe?.ci?.workflows ?? []).join("\n"),
+      runners: envText(recipe?.ci?.runners),
+      vars: envText(recipe?.ci?.vars),
     },
     secrets: (recipe?.secrets ?? []).map(secret => ({ ...secret })),
     known: (recipe?.known ?? []).map(entry => ({ ...entry })),
@@ -199,6 +234,12 @@ export function draftRecipe(draft: RecipeDraft): { recipe: Record<string, unknow
           ...(draft.preview.timeout.trim() ? { timeout: Number(draft.preview.timeout) } : {}),
         }
       : undefined
+  const runners = parsePairs(draft.ci.runners)
+  if ("unreadable" in runners) return runners
+  const vars = parseEnv(draft.ci.vars)
+  if ("unreadable" in vars) return vars
+  // Turned off, the recipe says that the CI is not run; one that never said anything of it still says nothing.
+  const ci = draft.ci.on ? { workflows: lines(draft.ci.workflows), runners: runners.pairs, vars: vars.env } : draft.ci.looked ? null : undefined
   return {
     recipe: {
       services,
@@ -210,6 +251,7 @@ export function draftRecipe(draft: RecipeDraft): { recipe: Record<string, unknow
       caches: lines(draft.caches),
       ...(Object.keys(resources).length ? { resources } : {}),
       ...(preview !== undefined ? { preview } : {}),
+      ...(ci !== undefined ? { ci } : {}),
       missing: lines(draft.missing),
       known: draft.known.filter(entry => entry.command.trim()),
       notes: draft.notes,

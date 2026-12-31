@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { connect } from 'node:net'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { GIB, notUnderstood, ownState, pairs, valuesOf } from './state.ts'
 import type { Container, Docker } from './state.ts'
 
@@ -93,8 +93,8 @@ switch (command) {
     } else if (rest.includes('busybox')) {
       // Opening a new cache to the environment's user.
     } else if (rest.includes('-d')) {
-      // A service of a recipe, from an image.
-      const [image] = operands(rest, ['--name', '--label', '--network', '--network-alias', '-e'])
+      // A service of a recipe, from an image; or the container a repository's CI is run in, with a Docker of its own.
+      const [image] = operands(rest, ['--name', '--label', '--network', '--network-alias', '-e', '-v'])
       const container: Container = {
         id: randomBytes(6).toString('hex'),
         name: valuesOf(rest, '--name')[0],
@@ -247,9 +247,11 @@ switch (command) {
     break
 
   case 'exec': {
-    // `-i` joins the command's input to this one's; `-u` says who runs it, which makes no difference here.
+    // `-i` joins the command's input to this one's; `-u` says who runs it and `-e` with what set, which make no
+    // difference here; `-w` says in which folder.
     let first = 0
-    while (rest[first]?.startsWith('-')) first += rest[first] === '-u' ? 2 : 1
+    while (rest[first]?.startsWith('-')) first += ['-u', '-w', '-e'].includes(rest[first]) ? 2 : 1
+    const folder = valuesOf(rest.slice(0, first), '-w')[0] ?? ''
     const [name, ...inside] = rest.slice(first)
     const container = state.docker(docker => find(docker, name))
     if (!container?.running) fail(`Error response from daemon: container ${name} is not running`)
@@ -278,6 +280,20 @@ switch (command) {
     }
     // The folders of a cache handed to the environment's user: there is nothing to hand over here, and the call is noted.
     if (script.includes('chown "$uid:$gid"')) break
+    // The container a repository's CI is run in: its own Docker is up as soon as it is, and act is there without being fetched.
+    if ((inside[0] === 'docker' && inside[1] === 'info') || (inside[0] === 'sh' && script.includes('act_Linux'))) break
+    if (inside[0]?.endsWith('/act')) {
+      // act prints what a test said a run in this copy of the repository prints (`head`, the work; `base`, the commit
+      // before it): the runs in turn, the last of them for every run after it. It fails when a job did, and when it
+      // says it could not run.
+      const lines = state.update('act', {} as Record<string, string[][]>, runs => {
+        const kept = runs[basename(folder)] ?? []
+        return (kept.length > 1 ? kept.shift() : kept[0]) ?? []
+      })
+      out(lines.join('\n'))
+      if (lines.some(line => line.includes('"jobResult":"failure"') || line.startsWith('Error:'))) process.exit(1)
+      break
+    }
     if (script.includes('memory.peak')) out(`${1 * GIB}\n\n${8 * GIB}\n\n${events()}`)
     else if (script.includes('memory.events')) out(events())
     else if (inside[0] === 'df') out(`Filesystem 1024-blocks Used Available Capacity Mounted on\noverlay 524288000 104857600 419430400 20% /`)

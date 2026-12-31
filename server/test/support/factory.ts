@@ -214,6 +214,15 @@ export class Machine {
     this.standins.update('codex', [] as CodexStep[], kept => void kept.splice(0, kept.length, ...steps))
   }
 
+  /**
+   * What the stand-in for act prints on this machine from now on, a line an event as act prints them with `--json`:
+   * for the runs on the task's work (`head`) and on the commit it started from (`base`), the runs in turn, the
+   * last of them for every run after it.
+   */
+  ci(runs: { head?: string[][]; base?: string[][] }): void {
+    this.standins.update('act', {} as Record<string, string[][]>, kept => void Object.assign(kept, { head: [], base: [], ...runs }))
+  }
+
   /** What OpenRouter has, for this machine, from now on; `null` takes OpenRouter away again. */
   openrouter(router: Router | null): void {
     writeFileSync(join(this.standins.dir, 'openrouter.json'), JSON.stringify(router))

@@ -70,6 +70,9 @@ export const definition: typeof ja.definition = {
     resources: "Resources and caches",
     preview: "Preview",
     noPreview: "Nothing a browser could open",
+    ci: "CI",
+    ciEvery: "Every workflow a pull request starts",
+    noCi: "Not run by the checks",
     perTask: "Per task: {{cpus}} CPU · {{memory}} GiB memory",
     fromMeasured: " (from measurements)",
     fromDefault: " (default)",
@@ -131,7 +134,21 @@ export const definition: typeof ja.definition = {
       setup: "Setup",
       setupHelp: "Run in the environment in every task, in order from the top. One command to a line (e.g. pnpm install).",
       checks: "Tests and checks",
-      checksHelp: "Used for verification. One command to a line (e.g. pnpm test).",
+      checksHelp:
+        'An agent runs the ones near its change while it works. A "Check" workflow runs them all for a repository whose CI, below, is not run. One command to a line (e.g. pnpm test).',
+    },
+    ci: {
+      title: "CI",
+      help: 'A "Check" workflow runs the repository\'s GitHub Actions workflows on the node, the way a pull request starts them (act). They run in a container of their own, with no GitHub token and no secret. On a node without a runtime for containers within containers, "Tests and checks" above are run in their place.',
+      on: "Run this repository's CI in the checks",
+      workflows: "Workflows",
+      workflowsHelp:
+        "Of the workflows a pull request starts, the ones the checks run: each by its path from the repository's root, one to a line (e.g. .github/workflows/ci.yml). Left empty, every workflow a pull request starts is run.",
+      runners: "Runner images",
+      runnersHelp:
+        "Only where a job has to run in another image than the usual one: one to a line, the runs-on label=the image. A Linux label not written here runs in the usual image. Jobs for macOS and Windows cannot be run.",
+      vars: "Variables",
+      varsHelp: "What the workflows read as vars.NAME, one to a line as NAME=value. Secrets cannot be passed.",
     },
     values: {
       title: "Environment variables, and values to be entered",
@@ -308,7 +325,7 @@ export const definition: typeof ja.definition = {
     standing: "Run by actor · no model",
     does: "What this workflow does",
     doesHelp:
-      'actor runs the commands under "Tests and checks" of the repository\'s recipe in the task\'s environment. No model is used, so it costs nothing. What is run is set per repository, in the recipe under "Environment".',
+      'actor runs the repository\'s CI, the way a pull request starts it. For a repository whose CI is not run, it runs the commands under "Tests and checks" of its recipe. No model is used, so it costs nothing. What is run is set per repository, in the recipe under "Environment".',
     retries: "Times it sends back",
     retriesHelp:
       "When a check fails because of the change, the task goes back to the agent's workflow before this one with the output. Past this many times, it goes to its review as it is.",
@@ -317,6 +334,7 @@ export const definition: typeof ja.definition = {
     failed: "What a failed check leads to",
     failedFresh: "A check that fails only with the change: the task is sent back.",
     failedKnown: 'A check that fails on the commit the task started from too: not sent back. The report says "Failed before".',
+    failedElsewhere: 'A check this node cannot run (a job for macOS or Windows): not sent back. The report lists it under "Not checked here".',
     failedHelp: "Only when a check has failed is the same check run on the starting commit, to compare.",
   },
   automatic: {
